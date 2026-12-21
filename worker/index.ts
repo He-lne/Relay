@@ -295,7 +295,7 @@ async function connectLobby(request: Request, env: Env, url: URL): Promise<Respo
   if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
     throw new HttpError(426, "Expected a WebSocket upgrade.");
   }
-  if (request.headers.get("Origin") !== url.origin) throw new HttpError(403, "Cross-origin request blocked.");
+  if (request.headers.get("Origin") !== url.origin) return json({ error: "Cross-origin request blocked." }, 403);
   const me = await loadMe(env, (await requireUser(request, env)).id);
 
   const forwarded = new Request(request);

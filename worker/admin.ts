@@ -13,7 +13,7 @@ import {
   type User,
 } from "../shared/types";
 import { hashPassword, requireAdmin, requireSuperAdmin } from "./auth";
-import { lobby, room, type Env } from "./env";
+import { invalidateRooms, invalidateUserRooms, lobby, room, type Env } from "./env";
 import { HttpError, json, readJson } from "./http";
 import { mediaHeaders, parseRange } from "./media";
 import { hydrateMessages, MESSAGE_SELECT, type MessageRow } from "./messages";
@@ -386,6 +386,8 @@ async function updateUser(request: Request, env: Env, admin: User, id: string): 
   }
 
   if (revoke) await revokeAccess(env, id);
+  // Chats cache member usernames (for @mentions).
+  if (sets.some((x) => x.startsWith("username"))) await invalidateUserRooms(env, id);
   await audit(env, admin, "user.update", target, changes.join("; "));
   return json({ user: await getUser(env, id) });
 }
@@ -459,14 +461,19 @@ export async function removeAccount(env: Env, id: string): Promise<void> {
     "DELETE FROM rooms WHERE type = 'group' AND NOT EXISTS (SELECT 1 FROM room_members WHERE room_id = rooms.id)",
   ).run();
 
-  // Remove the deleted DMs' photos/voice notes and refresh everyone's sidebar.
-  await Promise.all(
-    dms.map((d) =>
+  // Remove the deleted DMs' photos/voice notes (this also drops their cached state), and tell the
+  // groups they were in that their member list changed. One deduplicated, capped fan-out.
+  await Promise.all([
+    ...dms.map((d) =>
       room(env, d.id)
         .wipeMedia()
         .catch(() => undefined),
     ),
-  );
+    invalidateRooms(
+      env,
+      groups.map((g) => g.room_id),
+    ),
+  ]);
   const others = dms.map((d) => d.other_id).filter((x): x is string => !!x);
   const groupMembers = groups.length
     ? (

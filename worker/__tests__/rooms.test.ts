@@ -149,10 +149,7 @@ describe("sending messages (live socket)", () => {
     wa.ws!.close();
   });
 
-  // Skipped: the guard works (403), but workerd's test harness reports the HttpError thrown by connectSocket's
-  // synchronous Origin check as an "unhandled rejection", which fails the whole run. Un-skip once the worker
-  // source awaits/returns that path differently (see report). The POST-based origin tests below cover assertSameOrigin.
-  it.skip("the socket upgrade is refused from another origin", async () => {
+  it("the socket upgrade is refused from another origin", async () => {
     const [a, b] = [await register("alice"), await register("bobby")];
     const roomId = await acceptedDm(a, b);
     const evil = await connectRoom(a, roomId, "https://evil.example");
@@ -260,7 +257,9 @@ describe("same-origin enforcement", () => {
 
   it("rejects foreign-origin login and register", async () => {
     const evil = { Origin: "https://evil.example" };
-    expect((await api(newClient(), "POST", "/api/auth/login", { username: "a", password: "b" }, evil)).status).toBe(403);
+    expect((await api(newClient(), "POST", "/api/auth/login", { username: "a", password: "b" }, evil)).status).toBe(
+      403,
+    );
     expect(
       (await api(newClient(), "POST", "/api/auth/register", { username: "zed", password: PASSWORD }, evil)).status,
     ).toBe(403);

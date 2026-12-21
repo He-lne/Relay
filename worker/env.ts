@@ -23,3 +23,32 @@ export function lobby(env: Env) {
 export function room(env: Env, roomId: string) {
   return env.CHAT_ROOM.get(env.CHAT_ROOM.idFromName(roomId));
 }
+
+/** Free plan allows 50 subrequests per request; keep room for the caller's own work. */
+const MAX_INVALIDATIONS = 40;
+
+/**
+ * Tells chat rooms their cached membership / rules / block / DND lookups are stale. Fan-out is
+ * deduplicated, run in parallel and capped; any room past the cap fixes itself within the 60 s TTL.
+ */
+export async function invalidateRooms(env: Env, roomIds: Iterable<string>): Promise<void> {
+  const ids = [...new Set(roomIds)].slice(0, MAX_INVALIDATIONS);
+  await Promise.all(
+    ids.map((id) =>
+      room(env, id)
+        .membersChanged()
+        .catch(() => undefined),
+    ),
+  );
+}
+
+/** Every chat this person is in (one D1 read, only on rare settings or account changes). */
+export async function invalidateUserRooms(env: Env, userId: string): Promise<void> {
+  const { results } = await env.DB.prepare("SELECT room_id FROM room_members WHERE user_id = ?1")
+    .bind(userId)
+    .all<{ room_id: string }>();
+  await invalidateRooms(
+    env,
+    results.map((r) => r.room_id),
+  );
+}

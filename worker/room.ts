@@ -35,6 +35,24 @@ const UNATTACHED_MEDIA_TTL_MS = 60 * 60 * 1000;
 const CHUNK_BYTES = 1_000_000;
 const EMOJI_RE = /^\p{Extended_Pictographic}/u;
 
+/** The cached lookups are dropped after this long even if nobody called membersChanged() (backstop). */
+const STATE_TTL_MS = 60_000;
+
+/** What a send needs to know about the chat. Loaded with one D1 batch, kept in memory. */
+interface RoomState {
+  loadedAt: number;
+  exists: boolean;
+  status: string;
+  secret: boolean;
+  isDm: boolean;
+  disappearMs: number | null;
+  adminsOnly: boolean;
+  slowModeMs: number;
+  /** A 1:1 chat where either person blocked the other. */
+  blocked: boolean;
+  members: Map<string, { username: string; role: string; mutedUntil: number | null; dnd: boolean }>;
+}
+
 class UserError extends Error {}
 
 /**
@@ -55,6 +73,11 @@ export class ChatRoom extends DurableObject<Env> {
   private accepted = false;
   /** Secret (end-to-end encrypted) chat: only ciphertext is accepted. Never changes once created. */
   private secret: boolean | null = null;
+  /** Cached membership, rules, block and DND state (see roomState). Dropped by membersChanged() and after 60 s. */
+  private state: RoomState | null = null;
+  private stateGen = 0;
+  /** Last time each person sent here, seeded from D1 the first time slow mode needs it. */
+  private lastSent = new Map<string, number>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -340,24 +363,95 @@ export class ChatRoom extends DurableObject<Env> {
   /** Called by the Worker when a message request is accepted. */
   async setAccepted(): Promise<void> {
     this.accepted = true;
+    this.state = null;
+    this.stateGen++;
+  }
+
+  /**
+   * Called by the Worker after any write that changes who is in the chat, their roles, mute or Do Not
+   * Disturb state, blocks, or the chat's rules (admins-only, slow mode, timer). Drops the cached lookups.
+   */
+  async membersChanged(): Promise<void> {
+    this.state = null;
+    this.stateGen++;
+  }
+
+  /** Membership, rules, blocks and DND for this chat: one D1 batch, then memory for up to 60 s. */
+  private async roomState(roomId: string): Promise<RoomState> {
+    for (let attempt = 0; ; attempt++) {
+      const cached = this.state;
+      if (cached && Date.now() - cached.loadedAt < STATE_TTL_MS) return cached;
+      const gen = this.stateGen;
+      const fresh = await this.loadState(roomId);
+      // An invalidation arrived while loading: the data may predate it, so load once more.
+      if (gen !== this.stateGen && attempt < 2) continue;
+      if (gen === this.stateGen) this.state = fresh;
+      return fresh;
+    }
+  }
+
+  private async loadState(roomId: string): Promise<RoomState> {
+    const [roomRes, memberRes, blockRes] = await this.env.DB.batch([
+      this.env.DB.prepare(
+        "SELECT type, status, dm_key, disappear_ms, admins_only, slow_mode_ms FROM rooms WHERE id = ?1",
+      ).bind(roomId),
+      this.env.DB.prepare(
+        `SELECT m.user_id, u.username, m.role, m.muted_until, json_extract(u.settings, '$.presence') = 'dnd' AS dnd
+           FROM room_members m JOIN users u ON u.id = m.user_id WHERE m.room_id = ?1`,
+      ).bind(roomId),
+      this.env.DB.prepare(
+        `SELECT 1 FROM room_members a
+           JOIN rooms r ON r.id = a.room_id AND r.type = 'dm'
+           JOIN room_members c ON c.room_id = a.room_id AND c.user_id != a.user_id
+           JOIN blocks b ON b.blocker_id = a.user_id AND b.blocked_id = c.user_id
+          WHERE a.room_id = ?1 LIMIT 1`,
+      ).bind(roomId),
+    ]);
+    const r = roomRes.results[0] as
+      | {
+          type: string;
+          status: string;
+          dm_key: string | null;
+          disappear_ms: number | null;
+          admins_only: number;
+          slow_mode_ms: number;
+        }
+      | undefined;
+    const members = new Map<string, { username: string; role: string; mutedUntil: number | null; dnd: boolean }>();
+    for (const m of memberRes.results as {
+      user_id: string;
+      username: string;
+      role: string;
+      muted_until: number | null;
+      dnd: number | null;
+    }[]) {
+      members.set(m.user_id, { username: m.username, role: m.role, mutedUntil: m.muted_until, dnd: m.dnd === 1 });
+    }
+    const secret = !!r?.dm_key?.startsWith("secret:");
+    if (r) this.secret = secret;
+    if (r?.status === "accepted") this.accepted = true;
+    return {
+      loadedAt: Date.now(),
+      exists: !!r,
+      status: r?.status ?? "",
+      secret,
+      isDm: r?.type === "dm",
+      disappearMs: r?.disappear_ms ?? null,
+      adminsOnly: r?.admins_only === 1,
+      slowModeMs: r?.slow_mode_ms ?? 0,
+      blocked: blockRes.results.length > 0,
+      members,
+    };
   }
 
   private async isAccepted(roomId: string): Promise<boolean> {
     if (this.accepted) return true;
-    const row = await this.env.DB.prepare("SELECT status FROM rooms WHERE id = ?1")
-      .bind(roomId)
-      .first<{ status: string }>();
-    this.accepted = row?.status === "accepted";
-    return this.accepted;
+    return (await this.roomState(roomId)).status === "accepted";
   }
 
   private async isSecret(roomId: string): Promise<boolean> {
     if (this.secret !== null) return this.secret;
-    const row = await this.env.DB.prepare("SELECT dm_key FROM rooms WHERE id = ?1")
-      .bind(roomId)
-      .first<{ dm_key: string | null }>();
-    this.secret = !!row?.dm_key?.startsWith("secret:");
-    return this.secret;
+    return (await this.roomState(roomId)).secret;
   }
 
   /**
@@ -376,22 +470,28 @@ export class ChatRoom extends DurableObject<Env> {
     if (isEncrypted(body)) throw new UserError("That message can't be sent here.");
   }
 
-  /** 1:1 chats only: true if the other person has blocked, or is blocked by, the given user. */
-  private async isBlocked(roomId: string, userId: string): Promise<boolean> {
+  /** 1:1 chats only: true if either person has blocked the other. */
+  private async isBlocked(roomId: string, _userId: string): Promise<boolean> {
+    return (await this.roomState(roomId)).blocked;
+  }
+
+  /** When this person last sent a (non-call) message here. Read from D1 once, then kept up to date in memory. */
+  private async lastSentAt(roomId: string, userId: string): Promise<number | null> {
+    const known = this.lastSent.get(userId);
+    if (known !== undefined) return known;
     const row = await this.env.DB.prepare(
-      `SELECT 1 FROM room_members other
-         JOIN rooms r ON r.id = other.room_id AND r.type = 'dm'
-         JOIN blocks b ON (b.blocker_id = other.user_id AND b.blocked_id = ?2)
-                       OR (b.blocker_id = ?2 AND b.blocked_id = other.user_id)
-        WHERE other.room_id = ?1 AND other.user_id != ?2 LIMIT 1`,
+      "SELECT MAX(created_at) AS t FROM messages WHERE room_id = ?1 AND user_id = ?2 AND kind != 'call'",
     )
       .bind(roomId, userId)
-      .first();
-    return !!row;
+      .first<{ t: number | null }>();
+    this.lastSent.set(userId, row?.t ?? 0);
+    return row?.t ?? 0;
   }
 
   /** Someone left or was removed from a group: close their sockets (4003 = removed, don't reconnect). */
   async removeMember(userId: string): Promise<void> {
+    this.state = null;
+    this.stateGen++;
     for (const s of this.ctx.getWebSockets()) {
       if ((s.deserializeAttachment() as Attachment).userId !== userId) continue;
       try {
@@ -416,6 +516,9 @@ export class ChatRoom extends DurableObject<Env> {
 
   /** Called when the whole conversation is deleted. */
   async wipeMedia(): Promise<void> {
+    this.state = null;
+    this.stateGen++;
+    this.lastSent.clear();
     this.sql.exec("DELETE FROM media_chunks");
     this.sql.exec("DELETE FROM media");
     this.sql.exec("DELETE FROM scheduled");
@@ -446,6 +549,8 @@ export class ChatRoom extends DurableObject<Env> {
    * Close code 4001 tells the client not to reconnect.
    */
   async kick(userId: string): Promise<number> {
+    this.state = null;
+    this.stateGen++;
     let closed = 0;
     for (const s of this.ctx.getWebSockets()) {
       if ((s.deserializeAttachment() as Attachment).userId !== userId) continue;
@@ -585,24 +690,13 @@ export class ChatRoom extends DurableObject<Env> {
     }
 
     // Group rules: announcement channels (only admins post) and slow mode. Admins are exempt from both.
-    const rules = await this.env.DB.prepare(
-      `SELECT r.disappear_ms, r.admins_only, r.slow_mode_ms, m.role,
-              (SELECT MAX(created_at) FROM messages WHERE room_id = r.id AND user_id = ?2 AND kind != 'call') AS last_sent
-         FROM rooms r JOIN room_members m ON m.room_id = r.id AND m.user_id = ?2
-        WHERE r.id = ?1`,
-    )
-      .bind(att.roomId, att.userId)
-      .first<{
-        disappear_ms: number | null;
-        admins_only: number;
-        slow_mode_ms: number;
-        role: string;
-        last_sent: number | null;
-      }>();
-    if (!rules) throw new UserError("You're not in this chat anymore.");
-    if (rules.role !== "admin" && kind !== "call") {
-      if (rules.admins_only === 1) throw new UserError("Only admins can send messages in this group.");
-      const wait = rules.slow_mode_ms && rules.last_sent ? rules.last_sent + rules.slow_mode_ms - Date.now() : 0;
+    const rules = await this.roomState(att.roomId);
+    const me = rules.members.get(att.userId);
+    if (!me) throw new UserError("You're not in this chat anymore.");
+    if (me.role !== "admin" && kind !== "call") {
+      if (rules.adminsOnly) throw new UserError("Only admins can send messages in this group.");
+      const last = rules.slowModeMs ? await this.lastSentAt(att.roomId, att.userId) : null;
+      const wait = rules.slowModeMs && last ? last + rules.slowModeMs - Date.now() : 0;
       if (wait > 0) throw new UserError(`Slow mode is on. You can send another message in ${formatWait(wait)}.`);
     }
 
@@ -671,7 +765,7 @@ export class ChatRoom extends DurableObject<Env> {
     if (silent) meta = { ...(meta ?? { mime: "", size: 0 }), silent: true };
 
     // Disappearing messages: the chat's timer at the moment of sending.
-    const expiresAt = rules.disappear_ms ? now + rules.disappear_ms : null;
+    const expiresAt = rules.disappearMs ? now + rules.disappearMs : null;
 
     const id = crypto.randomUUID();
     await this.env.DB.batch([
@@ -696,6 +790,7 @@ export class ChatRoom extends DurableObject<Env> {
       ).bind(now, att.roomId, att.userId),
     ]);
     if (mediaId) this.sql.exec("UPDATE media SET attached = 1 WHERE id = ?", mediaId);
+    if (kind !== "call" && this.lastSent.has(att.userId)) this.lastSent.set(att.userId, now);
 
     const message: Message = {
       id,
@@ -722,12 +817,12 @@ export class ChatRoom extends DurableObject<Env> {
     this.broadcast({ type: "read", userId: att.userId, at: now });
 
     // Who's @mentioned (or replied to): they're alerted even if they muted the chat.
-    const { results: people } = await this.env.DB.prepare(
-      `SELECT m.user_id, u.username, m.muted_until > ?2 AS muted, json_extract(u.settings, '$.presence') = 'dnd' AS dnd
-         FROM room_members m JOIN users u ON u.id = m.user_id WHERE m.room_id = ?1`,
-    )
-      .bind(att.roomId, now)
-      .all<{ user_id: string; username: string; muted: number | null; dnd: number | null }>();
+    const people = [...rules.members].map(([user_id, m]) => ({
+      user_id,
+      username: m.username,
+      muted: m.mutedUntil !== null && m.mutedUntil > now ? 1 : 0,
+      dnd: m.dnd ? 1 : 0,
+    }));
     const members = people.map((p) => p.user_id);
     const named = new Set(kind === "text" && !isEncrypted(body) ? mentionedUsernames(body) : []);
     const mentions = people

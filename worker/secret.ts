@@ -1,6 +1,6 @@
 import { MUTE_FOREVER, type SecretInfo } from "../shared/types";
 import { rateLimit, requireUser } from "./auth";
-import { lobby, room, type Env } from "./env";
+import { invalidateRooms, lobby, room, type Env } from "./env";
 import { HttpError, json, readJson } from "./http";
 import { roomMemberIds } from "./messages";
 import { assertMember, blockState, listRooms } from "./rooms";
@@ -113,6 +113,7 @@ export async function updatePrefs(request: Request, env: Env, roomId: string): P
   await env.DB.prepare(`UPDATE room_members SET ${sets.join(", ")} WHERE room_id = ? AND user_id = ?`)
     .bind(...binds, roomId, me.id)
     .run();
+  if (body.mutedUntil !== undefined) await invalidateRooms(env, [roomId]);
   // Your other devices update their chat list too.
   await lobby(env).notify([me.id], { type: "rooms-changed" });
   const [result] = await listRooms(env, me.id, roomId);

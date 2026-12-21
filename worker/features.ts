@@ -11,7 +11,7 @@ import {
   type InvitePreview,
 } from "../shared/types";
 import { rateLimit, requireUser, verifyPassword } from "./auth";
-import { lobby, room, type Env } from "./env";
+import { invalidateRooms, lobby, room, type Env } from "./env";
 import { HttpError, json, readJson } from "./http";
 import { hydrateMessages, MESSAGE_SELECT, NOT_EXPIRED, roomMemberIds, type MessageRow } from "./messages";
 import { assertAccepted, assertMember, listRooms, roomHasBlock } from "./rooms";
@@ -152,6 +152,7 @@ export async function joinInvite(request: Request, env: Env, code: string): Prom
     )
       .bind(row.id, me.id, now)
       .run();
+    await invalidateRooms(env, [row.id]);
     await lobby(env).notify([...before, me.id], { type: "rooms-changed" });
   }
   const [result] = await listRooms(env, me.id, row.id);
@@ -214,6 +215,7 @@ export async function addMembers(request: Request, env: Env, roomId: string): Pr
       ),
     );
   }
+  if (fresh.length) await invalidateRooms(env, [roomId]);
   await lobby(env).notify([...existing, ...fresh], { type: "rooms-changed" });
   return json({ added: fresh.length });
 }
@@ -284,6 +286,7 @@ export async function setMemberRole(request: Request, env: Env, roomId: string, 
     .bind(role, roomId, userId)
     .run();
   if (!res.meta.changes) throw new HttpError(404, "That person isn't in this group.");
+  await invalidateRooms(env, [roomId]);
   await lobby(env).notify(await roomMemberIds(env.DB, roomId), { type: "rooms-changed" });
   return json({ ok: true });
 }
@@ -322,6 +325,7 @@ export async function updateRoom(request: Request, env: Env, roomId: string): Pr
     await assertAccepted(env, roomId);
     await env.DB.prepare("UPDATE rooms SET disappear_ms = ?1 WHERE id = ?2").bind(ms, roomId).run();
   }
+  await invalidateRooms(env, [roomId]);
   await lobby(env).notify(await roomMemberIds(env.DB, roomId), { type: "rooms-changed" });
   const [result] = await listRooms(env, me.id, roomId);
   return json({ room: result });

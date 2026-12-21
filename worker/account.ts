@@ -9,7 +9,7 @@ import {
   type User,
 } from "../shared/types";
 import { hashPassword, loadMe, parseSettings, rateLimit, requireUser, type SessionUser, verifyPassword } from "./auth";
-import { lobby, type Env } from "./env";
+import { invalidateUserRooms, lobby, type Env } from "./env";
 import { HttpError, json, readJson } from "./http";
 import { readUpload } from "./media";
 import { routeSecurity, signOutOtherDevices } from "./security";
@@ -55,6 +55,7 @@ async function updateProfile(request: Request, env: Env, me: User): Promise<Resp
   const sets: string[] = [];
   const binds: unknown[] = [];
   let publicChange = false;
+  let dndChanged = false;
 
   if (body.displayName !== undefined) {
     sets.push("display_name = ?");
@@ -94,7 +95,10 @@ async function updateProfile(request: Request, env: Env, me: User): Promise<Resp
     // "Last seen" privacy applies right away to your open app.
     const hidden = (x: Settings) => x.lastSeen === "nobody" || x.presence === "invisible";
     if (hidden(next) !== hidden(current)) await lobby(env).setHidden(me.id, hidden(next));
-    if (next.presence !== current.presence) publicChange = true;
+    if (next.presence !== current.presence) {
+      publicChange = true;
+      dndChanged = (next.presence === "dnd") !== (current.presence === "dnd");
+    }
     // Your bubble color is visible to the people you chat with, so tell them to refresh.
     if (patch.bubbleColor !== undefined && patch.bubbleColor !== current.bubbleColor) publicChange = true;
     sets.push("settings = ?");
@@ -106,6 +110,7 @@ async function updateProfile(request: Request, env: Env, me: User): Promise<Resp
     await env.DB.prepare(`UPDATE users SET ${sets.join(", ")} WHERE id = ?`)
       .bind(...binds)
       .run();
+    if (dndChanged) await invalidateUserRooms(env, me.id);
     if (publicChange) await announceProfileChange(env, me.id);
   }
   return json({ user: await loadMe(env, me.id) });

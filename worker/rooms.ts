@@ -10,7 +10,7 @@ import {
   type User,
 } from "../shared/types";
 import { parseSettings, rateLimit, requireUser } from "./auth";
-import { lobby, room, type Env } from "./env";
+import { invalidateRooms, lobby, room, type Env } from "./env";
 import { HttpError, json, readJson } from "./http";
 import { cleanFileName, mediaHeaders, parseRange, readUpload } from "./media";
 import { hydrateMessages, MESSAGE_SELECT, NOT_EXPIRED, roomMemberIds, type MessageRow } from "./messages";
@@ -343,7 +343,7 @@ export async function connectSocket(request: Request, env: Env, url: URL, roomId
     throw new HttpError(426, "Expected a WebSocket upgrade.");
   }
   // Browsers always send Origin on WebSocket handshakes; reject other sites.
-  if (request.headers.get("Origin") !== url.origin) throw new HttpError(403, "Cross-origin request blocked.");
+  if (request.headers.get("Origin") !== url.origin) return json({ error: "Cross-origin request blocked." }, 403);
 
   const me = await requireUser(request, env);
   await assertMember(env, roomId, me.id);
@@ -498,6 +498,7 @@ export async function declineRequest(request: Request, env: Env, roomId: string)
   if (row.status !== "pending") throw new HttpError(400, "This conversation was already accepted.");
   const members = await roomMemberIds(env.DB, roomId);
   await env.DB.prepare("DELETE FROM rooms WHERE id = ?1").bind(roomId).run();
+  await invalidateRooms(env, [roomId]);
   await lobby(env).notify(members, { type: "rooms-changed" });
   return json({ ok: true });
 }
@@ -541,6 +542,20 @@ export async function roomHasBlock(env: Env, roomId: string, userId: string): Pr
   return !!row;
 }
 
+/** A block or unblock changes what the two people may do in their shared 1:1 chat. */
+async function invalidateSharedRooms(env: Env, a: string, b: string): Promise<void> {
+  const { results } = await env.DB.prepare(
+    `SELECT x.room_id FROM room_members x JOIN room_members y ON y.room_id = x.room_id AND y.user_id = ?2
+      WHERE x.user_id = ?1`,
+  )
+    .bind(a, b)
+    .all<{ room_id: string }>();
+  await invalidateRooms(
+    env,
+    results.map((r) => r.room_id),
+  );
+}
+
 export async function blockUser(request: Request, env: Env, targetId: string): Promise<Response> {
   const me = await requireUser(request, env);
   if (targetId === me.id) throw new HttpError(400, "You can't block yourself.");
@@ -549,6 +564,7 @@ export async function blockUser(request: Request, env: Env, targetId: string): P
   await env.DB.prepare("INSERT OR IGNORE INTO blocks (blocker_id, blocked_id, created_at) VALUES (?1, ?2, ?3)")
     .bind(me.id, targetId, Date.now())
     .run();
+  await invalidateSharedRooms(env, me.id, targetId);
   // Refresh both sidebars; they stop seeing each other's presence.
   await lobby(env).notify([me.id, targetId], { type: "rooms-changed" });
   return json({ ok: true });
@@ -557,6 +573,7 @@ export async function blockUser(request: Request, env: Env, targetId: string): P
 export async function unblockUser(request: Request, env: Env, targetId: string): Promise<Response> {
   const me = await requireUser(request, env);
   await env.DB.prepare("DELETE FROM blocks WHERE blocker_id = ?1 AND blocked_id = ?2").bind(me.id, targetId).run();
+  await invalidateSharedRooms(env, me.id, targetId);
   await lobby(env).notify([me.id, targetId], { type: "rooms-changed" });
   return json({ ok: true });
 }
