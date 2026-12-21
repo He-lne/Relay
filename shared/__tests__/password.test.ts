@@ -12,3 +12,20 @@ describe("password rules", () => {
     expect(passwordStrength("correct-Horse-9-battery")).toBeGreaterThan(passwordStrength("password123"));
   });
 });
+
+describe("password rules, edge cases", () => {
+  it("enforces length bounds", () => {
+    expect(passwordProblem("short1!")).toMatch(/at least/);
+    expect(passwordProblem("a1!".repeat(100))).toMatch(/at most/);
+  });
+  it("rejects repeated characters and low variety", () => {
+    expect(passwordProblem("aaaaaaaaaaaa")).toMatch(/too common/);
+    expect(passwordProblem("abababababab")).toMatch(/mix of different/);
+  });
+  it("scores 0 for refused passwords and stays within 1-4 otherwise", () => {
+    expect(passwordStrength("password123")).toBe(0);
+    const s = passwordStrength("correct-Horse-9-battery-staple");
+    expect(s).toBeGreaterThanOrEqual(1);
+    expect(s).toBeLessThanOrEqual(4);
+  });
+});

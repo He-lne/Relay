@@ -21,7 +21,7 @@ export default defineConfig({
     })),
   ),
   webServer: {
-    command: `npm run db:migrate:local && npm run dev -- --port ${PORT} --strictPort`,
+    command: `npm run db:migrate:local && npx wrangler d1 execute relay-chat-db --local --command "DELETE FROM rate_limits" && npm run dev -- --port ${PORT} --strictPort`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
