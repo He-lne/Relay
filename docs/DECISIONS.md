@@ -22,3 +22,4 @@
 - Finding: owner endpoint GET /api/admin/rooms/:id/messages returns plaintext (audited). Kept as-is for now (pinned by test); removed in Phase 2 when all content becomes ciphertext, so no endpoint can return content.
 - WS origin failures to return a 403 Response instead of throwing (fixes skipped test).
 - Phase 1 (agent): server stores HMAC-SHA256(pepper, authKey) not PBKDF2 (auditor: 100k PBKDF2 can exceed the 10 ms free CPU limit; authKey is already 256-bit). Argon2id via @noble/hashes (pure JS, no WASM). Recovery key is base32 groups (no wordlist). Sender keys moved to Phase 2 (channels do not exist yet).
+- Settings page budget: main raw budget 462 kB (i18n pack loader pushed 460.2); gzip 134.9/135.
