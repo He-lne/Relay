@@ -14,3 +14,4 @@ Phase 0 steps 2+3 (tests) and 4+5 (split, lazy) in parallel; then 6,7,9,10,11,12
 - Phase 0 step 2 done (42 worker tests, 0022b5a). Step 3-5 agent running; then 6 (needs client split done), 7 (worker, running), 9, 10, 11, 12.
 - Phase 0 step 7 done (131537d, room cache; 58 worker tests). Waiting on client agent (steps 3-5).
 - Phase 0 steps 3,4,5 done (client tests 21, e2e 8, splits, lazy; main 449kB/131kB gz). Next: 6, 9 (engine then UI), 10, 11, 12 with agents.
+- Phase 0 steps 6,11 done (6629c5f). Running: step 9 engine core, step 10 i18n. Then: settings UI, full gate (run e2e with agents idle, --workers=1).
