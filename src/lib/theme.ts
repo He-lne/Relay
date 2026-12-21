@@ -61,7 +61,7 @@ function variables(a: Appearance, dark: boolean): Record<string, string> {
     "--bubble": bubble.solid,
     "--bubble-bg": bubble.background,
     "--bubble-ink": bubble.ink,
-    "--font-sans": (FONTS[a.font] ?? FONTS.system).stack,
+    "--font-sans": withArabicFallback((FONTS[a.font] ?? FONTS.system).stack),
     "--ui-scale": String((a.uiScale || 100) / 100),
     "--msg-size": `${a.messageSize || 15}px`,
     "--bubble-radius": `${a.bubbleRadius ?? 18}px`,
@@ -72,6 +72,14 @@ function variables(a: Appearance, dark: boolean): Record<string, string> {
     "--chat-max": WIDTH[a.chatWidth] ?? WIDTH.normal,
     "--avatar-radius": AVATAR[a.avatarShape] ?? AVATAR.circle,
   };
+}
+
+/** Arabic-capable system fonts go before the generic family so Arabic text never falls to a random face. */
+function withArabicFallback(stack: string): string {
+  return stack.replace(
+    /,\s*(sans-serif|serif|monospace)\s*$/,
+    ', "Noto Sans Arabic", "Noto Naskh Arabic", Tajawal, Tahoma, $1',
+  );
 }
 
 function isDark(theme: Theme) {

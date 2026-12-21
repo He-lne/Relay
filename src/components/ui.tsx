@@ -513,6 +513,13 @@ export const DatabaseIcon = (p: IconProps) => (
     <path d="M3 12a9 3 0 0 0 18 0" />
   </svg>
 );
+export const GlobeIcon = (p: IconProps) => (
+  <svg {...base} {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M3 12h18" />
+    <path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18" />
+  </svg>
+);
 export const PaletteIcon = (p: IconProps) => (
   <svg {...base} {...p}>
     <circle cx="13.5" cy="6.5" r=".5" fill="currentColor" />

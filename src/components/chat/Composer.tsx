@@ -10,6 +10,7 @@ import {
 } from "react";
 import { BLOCKED_EXTENSIONS, fileExtension, formatBytes, LIMITS, type User } from "../../../shared/types";
 import { getDraft, setDraft as saveDraft } from "../../lib/drafts";
+import { useT } from "../../i18n";
 import {
   canUseDevices,
   deviceProblem,
@@ -109,6 +110,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
   },
   ref,
 ) {
+  const t = useT();
   const [draft, setDraft] = useState(() => (draftKey ? getDraft(draftKey) : ""));
   const [sendMenu, setSendMenu] = useState(false);
   const [mention, setMention] = useState<{ query: string; start: number } | null>(null);
@@ -296,7 +298,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
 
   async function addFile(file: File) {
     if (editing) return;
-    if (textOnly) return onError("Secret chats are text-only, so nothing ever reaches the server unencrypted.");
+    if (textOnly) return onError(t("composer.secretTextOnly"));
     setMenuOpen(false);
     if (file.type.startsWith("image/")) {
       setPreparing(true);
@@ -326,15 +328,15 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
   function sendDocument(file: File) {
     setMenuOpen(false);
     if (BLOCKED_EXTENSIONS.includes(fileExtension(file.name))) {
-      onError("For safety, programs and scripts can't be sent.");
+      onError(t("composer.blockedFile"));
       return;
     }
     if (file.size > LIMITS.uploadMaxBytes.file) {
-      onError(`Files can be up to ${formatBytes(LIMITS.uploadMaxBytes.file)}.`);
+      onError(t("composer.fileTooBig", { size: formatBytes(LIMITS.uploadMaxBytes.file) }));
       return;
     }
     if (file.size === 0) {
-      onError("That file is empty.");
+      onError(t("composer.fileEmpty"));
       return;
     }
     onSendFile(file);
@@ -391,16 +393,16 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
     try {
       const rec = await recorder.stop();
       if (rec.duration < 0.7) {
-        onError("Hold on — that was too short to send.");
+        onError(t("composer.recordingShort"));
         return;
       }
       if (rec.blob.size > LIMITS.uploadMaxBytes.voice) {
-        onError("That recording is too long.");
+        onError(t("composer.recordingLong"));
         return;
       }
       onSendVoice(rec);
     } catch {
-      onError("Couldn't save the recording.");
+      onError(t("composer.recordingFailed"));
     }
   }
 
@@ -415,15 +417,15 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
   const contextText = !context
     ? ""
     : context.kind === "voice"
-      ? "🎤 Voice message"
+      ? t("composer.voiceMessage")
       : context.kind === "image"
         ? context.meta?.viewOnce
-          ? "📷 View-once photo"
-          : `📷 ${context.body || "Photo"}`
+          ? t("composer.viewOncePhoto")
+          : `📷 ${context.body || t("composer.photo")}`
         : context.kind === "video"
-          ? `🎥 ${context.body || "Video"}`
+          ? `🎥 ${context.body || t("composer.video")}`
           : context.kind === "file"
-            ? `📄 ${context.meta?.name ?? "Document"}`
+            ? `📄 ${context.meta?.name ?? t("composer.document")}`
             : context.body;
 
   return (
@@ -442,8 +444,10 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
             <div className="min-w-0 flex-1 border-l-2 border-accent pl-2.5">
               <p className="text-xs font-semibold text-accent-fg">
                 {editing
-                  ? "Editing message"
-                  : `Replying to ${context.userId === meId ? "yourself" : context.displayName}`}
+                  ? t("composer.editing")
+                  : t("composer.replyingTo", {
+                      name: context.userId === meId ? t("composer.yourself") : context.displayName,
+                    })}
               </p>
               <p className="truncate text-sm text-zinc-600 dark:text-zinc-300">{contextText}</p>
             </div>
@@ -453,7 +457,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
                 onCancelContext();
               }}
               className="rounded-full p-1 text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700 dark:hover:bg-zinc-700 dark:hover:text-zinc-200"
-              aria-label="Cancel"
+              aria-label={t("common.cancel")}
             >
               <XIcon className="size-4" />
             </button>
@@ -465,7 +469,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
             <button
               onClick={cancelRecording}
               className="flex size-11 shrink-0 items-center justify-center rounded-full text-red-500 transition hover:bg-red-50 dark:hover:bg-red-950/40"
-              aria-label="Discard recording"
+              aria-label={t("composer.discard")}
             >
               <TrashIcon className="size-5" />
             </button>
@@ -473,9 +477,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
               {recording === "starting" ? (
                 <>
                   <Spinner className="size-4 text-zinc-400" />
-                  <span className="text-sm text-zinc-500 dark:text-zinc-400">
-                    Allow the microphone to start recording…
-                  </span>
+                  <span className="text-sm text-zinc-500 dark:text-zinc-400">{t("composer.allowMic")}</span>
                 </>
               ) : (
                 <>
@@ -500,7 +502,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
               onClick={finishRecording}
               disabled={recording !== "on"}
               className="flex size-11 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink shadow-sm transition hover:opacity-90 active:scale-95 disabled:opacity-40"
-              aria-label="Send voice message"
+              aria-label={t("composer.sendVoice")}
             >
               <SendIcon className="size-5 -translate-x-px translate-y-px" />
             </button>
@@ -523,8 +525,8 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
                   className={`flex size-11 shrink-0 items-center justify-center rounded-full transition hover:bg-zinc-100 hover:text-accent-fg disabled:opacity-50 dark:hover:bg-zinc-800 ${
                     menuOpen ? "bg-zinc-100 text-accent-fg dark:bg-zinc-800" : "text-zinc-500 dark:text-zinc-400"
                   }`}
-                  aria-label="Attach"
-                  title="Attach"
+                  aria-label={t("composer.attach")}
+                  title={t("composer.attach")}
                 >
                   {preparing ? <Spinner className="size-5" /> : <PaperclipIcon className="size-5" />}
                 </button>
@@ -538,26 +540,26 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
                       <AttachItem
                         icon={<ImageIcon className="size-5" />}
                         color="bg-violet-500"
-                        label="Photos & videos"
+                        label={t("composer.attach.media")}
                         onClick={() => mediaInputRef.current?.click()}
                       />
                       <AttachItem
                         icon={<CameraIcon className="size-5" />}
                         color="bg-rose-500"
-                        label="Camera"
+                        label={t("composer.attach.camera")}
                         onClick={() => cameraInputRef.current?.click()}
                       />
                       <AttachItem
                         icon={<FileIcon className="size-5" />}
                         color="bg-sky-500"
-                        label="Document"
+                        label={t("composer.attach.document")}
                         onClick={() => docInputRef.current?.click()}
                       />
                       {onCreatePoll && (
                         <AttachItem
                           icon={<ChartIcon className="size-5" />}
                           color="bg-amber-500"
-                          label="Poll"
+                          label={t("composer.attach.poll")}
                           onClick={() => {
                             setMenuOpen(false);
                             onCreatePoll();
@@ -607,7 +609,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
                 <ul
                   className="pop-in absolute right-0 bottom-full left-0 z-40 mb-2 overflow-hidden rounded-2xl bg-white p-1 shadow-xl ring-1 ring-zinc-900/10 dark:bg-zinc-800 dark:ring-white/10"
                   role="listbox"
-                  aria-label="Mention someone"
+                  aria-label={t("composer.mention")}
                 >
                   {mentionList.map((u, i) => (
                     <li key={u.id} role="option" aria-selected={i === mentionIndex}>
@@ -637,8 +639,8 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
                 onPaste={onPaste}
                 onBlur={stopTyping}
                 rows={1}
-                placeholder={editing ? "Edit message" : (placeholder ?? "Message")}
-                aria-label="Message"
+                placeholder={editing ? t("composer.placeholderEdit") : (placeholder ?? t("composer.placeholder"))}
+                aria-label={t("composer.placeholder")}
                 enterKeyHint="send"
                 className={`msg-text no-scrollbar block w-full resize-none overflow-hidden rounded-[1.375rem] border bg-zinc-50 px-4 py-2.5 leading-6 placeholder:truncate outline-none transition placeholder:text-zinc-400 focus:bg-white focus:ring-4 dark:bg-zinc-800 dark:focus:bg-zinc-800 ${
                   tooLong
@@ -678,8 +680,8 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
                   }}
                   onTouchMove={() => window.clearTimeout(sendPress.current)}
                   className="pop-in flex size-11 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink shadow-sm transition hover:opacity-90 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
-                  aria-label={editing ? "Save edit" : "Send message"}
-                  title={editing ? undefined : "Send (right-click for more)"}
+                  aria-label={editing ? t("composer.saveEdit") : t("composer.send")}
+                  title={editing ? undefined : t("composer.sendTitle")}
                 >
                   <SendIcon className="size-5 -translate-x-px translate-y-px" />
                 </button>
@@ -697,7 +699,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
                         className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition hover:bg-zinc-100 dark:hover:bg-zinc-700/60"
                       >
                         <BellOffIcon className="size-5 text-zinc-500" />
-                        Send without sound
+                        {t("composer.sendSilent")}
                       </button>
                       {onSchedule && (
                         <button
@@ -715,7 +717,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
                           className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition hover:bg-zinc-100 dark:hover:bg-zinc-700/60"
                         >
                           <ClockIcon className="size-5 text-zinc-500" />
-                          Schedule message
+                          {t("composer.schedule")}
                         </button>
                       )}
                     </div>
@@ -727,8 +729,8 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
                 type="button"
                 onClick={startRecording}
                 className="pop-in flex size-11 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink shadow-sm transition hover:opacity-90 active:scale-95"
-                aria-label="Record a voice message"
-                title="Record a voice message"
+                aria-label={t("composer.record")}
+                title={t("composer.record")}
               >
                 <MicIcon className="size-5" />
               </button>

@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const PORT = 5199;
+const PORT = Number(process.env.E2E_PORT ?? 5199);
 
 // Every test runs at desktop (1440) and phone (390) width, in light and dark.
 const sizes = {

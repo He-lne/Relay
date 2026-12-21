@@ -1,13 +1,16 @@
 import type { Room } from "../../shared/types";
 import { groupPhotoUrl } from "../lib/api";
+import { translate } from "../i18n";
 import { Avatar, BookmarkIcon, LockIcon, UsersIcon } from "./ui";
 
 const SIZES = { xs: "size-6", sm: "size-8", md: "size-10", lg: "size-12", xl: "size-24" } as const;
 const ICONS = { xs: "size-3.5", sm: "size-4", md: "size-5", lg: "size-6", xl: "size-11" } as const;
 
 export function roomTitle(room: Room): string {
-  if (room.saved) return "Saved Messages";
-  return room.type === "dm" ? (room.peer?.displayName ?? "Deleted account") : (room.name ?? "Group");
+  if (room.saved) return translate("room.saved");
+  return room.type === "dm"
+    ? (room.peer?.displayName ?? translate("room.deletedAccount"))
+    : (room.name ?? translate("room.group"));
 }
 
 /** Avatar for any chat: Saved Messages (bookmark), groups (initials), secret chats (with a lock badge). */

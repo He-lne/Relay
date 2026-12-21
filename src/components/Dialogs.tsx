@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { LIMITS, type Room, type User } from "../../shared/types";
 import { api, ApiError } from "../lib/api";
+import { useT } from "../i18n";
 import { RoomAvatar, roomTitle } from "./RoomAvatar";
 import { Avatar, CheckIcon, SearchIcon, Spinner, XIcon } from "./ui";
 
@@ -38,6 +39,7 @@ export function Sheet({
   footer?: ReactNode;
   wide?: boolean;
 }) {
+  const t = useT();
   useEscape(onClose);
   return (
     <div
@@ -62,7 +64,7 @@ export function Sheet({
           <button
             onClick={onClose}
             className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
-            aria-label="Close"
+            aria-label={t("common.close")}
           >
             <XIcon className="size-5" />
           </button>
@@ -217,6 +219,7 @@ export function PeoplePicker({
   onToggle: (u: User) => void;
   empty: string;
 }) {
+  const t = useT();
   const [q, setQ] = useState("");
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -235,7 +238,7 @@ export function PeoplePicker({
               key={u.id}
               onClick={() => onToggle(u)}
               className="pop-in flex items-center gap-1.5 rounded-full bg-accent/15 py-0.5 pr-2 pl-0.5 text-sm font-medium text-accent-fg"
-              aria-label={`Remove ${u.displayName}`}
+              aria-label={t("dialog.remove", { name: u.displayName })}
             >
               <Avatar name={u.displayName} seed={u.id} user={u} size="xs" />
               {u.displayName.split(" ")[0]}
@@ -244,7 +247,7 @@ export function PeoplePicker({
           ))}
         </div>
       )}
-      {people.length > 6 && <SearchBox value={q} onChange={setQ} placeholder="Search friends" />}
+      {people.length > 6 && <SearchBox value={q} onChange={setQ} placeholder={t("dialog.searchFriends")} />}
       {people.length === 0 ? (
         <p className="rounded-xl bg-zinc-50 px-4 py-8 text-center text-sm text-zinc-500 dark:bg-zinc-800/60 dark:text-zinc-400">
           {empty}
@@ -294,6 +297,7 @@ export function NewGroupDialog({
   onCreated: (room: Room) => void;
   onClose: () => void;
 }) {
+  const t = useT();
   const people = useMemo(() => friendsFrom(rooms), [rooms]);
   const [name, setName] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -308,7 +312,7 @@ export function NewGroupDialog({
       onCreated(room);
       onClose();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Couldn't create the group.");
+      setError(err instanceof ApiError ? err.message : t("dialog.createGroupError"));
     } finally {
       setBusy(false);
     }
@@ -316,30 +320,30 @@ export function NewGroupDialog({
 
   return (
     <Sheet
-      title="New group"
+      title={t("dialog.newGroup")}
       onClose={onClose}
       footer={
         <>
           {error && <p className="mb-2 text-sm text-red-600 dark:text-red-400">{error}</p>}
           <button className={primary} disabled={busy || !name.trim() || selected.size === 0} onClick={create}>
             {busy && <Spinner />}
-            Create group{selected.size ? ` · ${selected.size + 1} people` : ""}
+            {selected.size ? t("dialog.createGroupCount", { count: selected.size + 1 }) : t("dialog.createGroup")}
           </button>
         </>
       }
     >
       <label className="mb-4 block">
-        <span className="mb-1.5 block text-sm font-medium">Group name</span>
+        <span className="mb-1.5 block text-sm font-medium">{t("dialog.groupName")}</span>
         <input
           autoFocus
           value={name}
           onChange={(e) => setName(e.target.value)}
           maxLength={LIMITS.groupNameMax}
-          placeholder="Weekend plans 🌴"
+          placeholder={t("dialog.groupName.placeholder")}
           className="w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-accent focus:ring-4 focus:ring-accent/15 dark:border-zinc-700 dark:bg-zinc-800"
         />
       </label>
-      <p className="mb-2 text-sm font-medium">Add friends</p>
+      <p className="mb-2 text-sm font-medium">{t("dialog.addFriends")}</p>
       <PeoplePicker
         people={people}
         selected={selected}
@@ -351,7 +355,7 @@ export function NewGroupDialog({
             return n;
           })
         }
-        empty="Groups are made from friends. Add a friend first, then come back."
+        empty={t("dialog.noFriendsForGroup")}
       />
     </Sheet>
   );
@@ -370,6 +374,7 @@ export function AddMembersDialog({
   onAdded: () => void;
   onClose: () => void;
 }) {
+  const t = useT();
   const people = useMemo(() => friendsFrom(rooms).filter((u) => !existing.includes(u.id)), [rooms, existing]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -383,7 +388,7 @@ export function AddMembersDialog({
       onAdded();
       onClose();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Couldn't add them.");
+      setError(err instanceof ApiError ? err.message : t("dialog.addError"));
     } finally {
       setBusy(false);
     }
@@ -391,14 +396,14 @@ export function AddMembersDialog({
 
   return (
     <Sheet
-      title={`Add to ${roomTitle(room)}`}
+      title={t("dialog.addTo", { name: roomTitle(room) })}
       onClose={onClose}
       footer={
         <>
           {error && <p className="mb-2 text-sm text-red-600 dark:text-red-400">{error}</p>}
           <button className={primary} disabled={busy || selected.size === 0} onClick={add}>
             {busy && <Spinner />}
-            Add{selected.size ? ` ${selected.size}` : ""}
+            {selected.size ? t("dialog.addCount", { count: selected.size }) : t("dialog.add")}
           </button>
         </>
       }
@@ -414,7 +419,7 @@ export function AddMembersDialog({
             return n;
           })
         }
-        empty="All your friends are already in this group."
+        empty={t("dialog.allFriendsIn")}
       />
     </Sheet>
   );
@@ -432,6 +437,7 @@ export function ForwardDialog({
   onPick: (room: Room) => Promise<void>;
   onClose: () => void;
 }) {
+  const t = useT();
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -450,15 +456,15 @@ export function ForwardDialog({
       await onPick(r);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't forward.");
+      setError(err instanceof Error ? err.message : t("dialog.forwardError"));
       setBusy(null);
     }
   }
 
   return (
-    <Sheet title="Forward to…" onClose={onClose}>
+    <Sheet title={t("dialog.forwardTo")} onClose={onClose}>
       <div className="sticky top-0 z-10 bg-white pb-2 dark:bg-zinc-900">
-        <SearchBox value={q} onChange={setQ} placeholder="Search chats" />
+        <SearchBox value={q} onChange={setQ} placeholder={t("dialog.searchChats")} />
         {error && <p className="mt-2 text-sm text-red-600 dark:text-red-400">{error}</p>}
       </div>
       <ul className="-mx-2 space-y-0.5">
@@ -475,7 +481,7 @@ export function ForwardDialog({
             </button>
           </li>
         ))}
-        {targets.length === 0 && <li className="py-8 text-center text-sm text-zinc-500">No chats found.</li>}
+        {targets.length === 0 && <li className="py-8 text-center text-sm text-zinc-500">{t("dialog.noChats")}</li>}
       </ul>
     </Sheet>
   );
@@ -497,6 +503,7 @@ export function ConfirmDialog({
   onConfirm: () => Promise<void> | void;
   onClose: () => void;
 }) {
+  const t = useT();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
@@ -509,7 +516,7 @@ export function ConfirmDialog({
             onClick={onClose}
             className="flex-1 rounded-xl px-4 py-3 text-sm font-semibold ring-1 ring-zinc-200 transition hover:bg-zinc-50 dark:ring-zinc-700 dark:hover:bg-zinc-800"
           >
-            Cancel
+            {t("common.cancel")}
           </button>
           <button
             disabled={busy}
@@ -520,7 +527,7 @@ export function ConfirmDialog({
                 await onConfirm();
                 onClose();
               } catch (err) {
-                setError(err instanceof Error ? err.message : "Something went wrong.");
+                setError(err instanceof Error ? err.message : t("common.error"));
                 setBusy(false);
               }
             }}

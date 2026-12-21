@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { formatBytes, LIMITS } from "../../../shared/types";
+import { useT } from "../../i18n";
 import { OnceIcon, SendIcon, XIcon } from "../ui";
 import type { PreparedImage, PreparedVideo } from "../../lib/media";
 
@@ -38,6 +39,7 @@ export function MediaPreview({
   onCancel: () => void;
   onSend: (caption: string, viewOnce: boolean) => void;
 }) {
+  const t = useT();
   const [caption, setCaption] = useState("");
   const [viewOnce, setViewOnce] = useState(false);
   const isImage = pending.kind === "image";
@@ -53,10 +55,14 @@ export function MediaPreview({
       className="fade-in fixed inset-0 z-50 flex flex-col bg-zinc-950"
       role="dialog"
       aria-modal="true"
-      aria-label={isImage ? "Send photo" : "Send video"}
+      aria-label={isImage ? t("composer.sendPhoto") : t("composer.sendVideo")}
     >
       <div className="flex items-center justify-between p-3 text-white">
-        <button onClick={onCancel} className="rounded-full bg-white/10 p-2 hover:bg-white/20" aria-label="Cancel">
+        <button
+          onClick={onCancel}
+          className="rounded-full bg-white/10 p-2 hover:bg-white/20"
+          aria-label={t("common.cancel")}
+        >
           <XIcon className="size-5" />
         </button>
         <span className="text-sm text-white/80">
@@ -69,7 +75,7 @@ export function MediaPreview({
         {isImage ? (
           <img
             src={pending.url}
-            alt="Preview"
+            alt={t("composer.preview")}
             className={`pop-in max-h-full max-w-full rounded-lg object-contain transition ${viewOnce ? "blur-sm" : ""}`}
           />
         ) : (
@@ -96,15 +102,19 @@ export function MediaPreview({
           className={`flex h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium transition ${
             viewOnce ? "bg-accent text-accent-ink" : "bg-white/10 text-white hover:bg-white/20"
           }`}
-          title="View once: they can open it one time, then it's gone"
+          title={t("composer.viewOnceTitle")}
         >
           <OnceIcon className="size-5" />
-          {viewOnce ? "View once" : "Keep"}
+          {viewOnce ? t("composer.viewOnce") : t("composer.keep")}
         </button>
         <input
           value={caption}
           onChange={(e) => setCaption(e.target.value)}
-          placeholder={viewOnce ? `View-once ${isImage ? "photos" : "videos"} can't have captions` : "Add a caption…"}
+          placeholder={
+            viewOnce
+              ? t(isImage ? "composer.captionBlockedPhoto" : "composer.captionBlockedVideo")
+              : t("composer.captionPlaceholder")
+          }
           disabled={viewOnce}
           maxLength={LIMITS.messageMax}
           autoFocus
@@ -113,7 +123,7 @@ export function MediaPreview({
         <button
           type="submit"
           className="flex size-11 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink shadow-sm transition hover:opacity-90 active:scale-95"
-          aria-label={isImage ? "Send photo" : "Send video"}
+          aria-label={isImage ? t("composer.sendPhoto") : t("composer.sendVideo")}
         >
           <SendIcon className="size-5 -translate-x-px translate-y-px" />
         </button>

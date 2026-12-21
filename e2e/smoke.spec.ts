@@ -19,7 +19,7 @@ test("sign up, start a DM, send a message, open settings", async ({ page, playwr
   const me = `me_${uid()}`;
 
   // A second account, created through the API, to message.
-  const other = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { Origin: baseURL! } });
+  const other = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { Origin: baseURL!, "CF-Connecting-IP": `10.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}.7` } });
   const reg = await other.post("/api/auth/register", {
     data: { username: friend, password: PASSWORD, displayName: "Friend" },
   });

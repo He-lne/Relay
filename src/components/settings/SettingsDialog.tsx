@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { type Me } from "../../../shared/types";
 import { hasAnySecretKeys } from "../../lib/e2e";
+import { LanguagePicker } from "../../i18n/LanguagePicker";
+import { useT, type BaseKey } from "../../i18n";
 import { ConfirmDialog } from "../Dialogs";
 import {
   Avatar,
@@ -9,6 +11,7 @@ import {
   ChatIcon,
   ChevronRightIcon,
   DatabaseIcon,
+  GlobeIcon,
   LockIcon,
   LogoutIcon,
   MicIcon,
@@ -24,49 +27,62 @@ import { NotificationsTab } from "./NotificationsTab";
 import { PrivacyTab, StatusSection } from "./PrivacyTab";
 import { DataTab } from "./DataTab";
 
-type Section = "profile" | "appearance" | "chats" | "notifications" | "privacy" | "voice" | "data";
+type Section = "profile" | "appearance" | "chats" | "notifications" | "privacy" | "voice" | "language" | "data";
 
-const SECTIONS: { id: Section; label: string; hint: string; icon: ReactNode; color: string }[] = [
-  { id: "profile", label: "Profile", hint: "Photo, name and bio", icon: <UserIcon />, color: "bg-sky-500" },
+const SECTIONS: { id: Section; label: BaseKey; hint: BaseKey; icon: ReactNode; color: string }[] = [
+  {
+    id: "profile",
+    label: "settings.section.profile",
+    hint: "settings.section.profileHint",
+    icon: <UserIcon />,
+    color: "bg-sky-500",
+  },
   {
     id: "appearance",
-    label: "Appearance",
-    hint: "Theme, colors, bubbles, wallpaper",
+    label: "settings.section.appearance",
+    hint: "settings.section.appearanceHint",
     icon: <PaletteIcon />,
     color: "bg-fuchsia-500",
   },
   {
     id: "chats",
-    label: "Chats & text",
-    hint: "Text size, font, layout, keys",
+    label: "settings.section.chats",
+    hint: "settings.section.chatsHint",
     icon: <ChatIcon />,
     color: "bg-emerald-500",
   },
   {
     id: "notifications",
-    label: "Notifications",
-    hint: "Alerts, sounds, install app",
+    label: "settings.section.notifications",
+    hint: "settings.section.notificationsHint",
     icon: <BellIcon />,
     color: "bg-rose-500",
   },
   {
     id: "privacy",
-    label: "Privacy & security",
-    hint: "2-step, devices, passcode, blocked",
+    label: "settings.section.privacy",
+    hint: "settings.section.privacyHint",
     icon: <LockIcon />,
     color: "bg-amber-500",
   },
   {
     id: "voice",
-    label: "Voice & video",
-    hint: "Noise suppression, mic test",
+    label: "settings.section.voice",
+    hint: "settings.section.voiceHint",
     icon: <MicIcon />,
     color: "bg-violet-500",
   },
   {
+    id: "language",
+    label: "settings.section.language",
+    hint: "settings.section.languageHint",
+    icon: <GlobeIcon />,
+    color: "bg-teal-500",
+  },
+  {
     id: "data",
-    label: "Your data",
-    hint: "Export or delete your account",
+    label: "settings.section.data",
+    hint: "settings.section.dataHint",
     icon: <DatabaseIcon />,
     color: "bg-zinc-500",
   },
@@ -84,6 +100,7 @@ export function SettingsDialog({
   onMeUpdated: (me: Me) => void;
   onLogout: () => void;
 }) {
+  const t = useT();
   const [section, setSection] = useState<Section | null>(() =>
     window.matchMedia("(min-width: 768px)").matches ? "profile" : null,
   );
@@ -102,11 +119,7 @@ export function SettingsDialog({
   }, [onClose, section]);
 
   async function signOut() {
-    setConfirmLogout(
-      (await hasAnySecretKeys())
-        ? "Signing out removes your secret chats' keys from this device, so you won't be able to read them here again (like Telegram). Your normal chats are kept."
-        : "You can sign back in any time.",
-    );
+    setConfirmLogout((await hasAnySecretKeys()) ? t("settings.signOutKeys") : t("settings.signOutSimple"));
   }
 
   const current = SECTIONS.find((s) => s.id === section);
@@ -119,21 +132,21 @@ export function SettingsDialog({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Settings"
+        aria-label={t("settings.title")}
         onClick={(e) => e.stopPropagation()}
         className="safe-top flex w-full flex-col overflow-hidden bg-white shadow-2xl md:h-[min(760px,92dvh)] md:max-w-4xl md:flex-row md:rounded-3xl dark:bg-zinc-900"
       >
         {/* Section list */}
         <nav
           className={`flex-col border-zinc-200 md:flex md:w-64 md:shrink-0 md:border-r dark:border-zinc-800 ${section ? "hidden" : "flex"} min-h-0 flex-1 md:flex-none`}
-          aria-label="Settings sections"
+          aria-label={t("settings.sections")}
         >
           <div className="flex items-center justify-between px-4 pt-4 pb-2">
-            <h2 className="text-lg font-semibold">Settings</h2>
+            <h2 className="text-lg font-semibold">{t("settings.title")}</h2>
             <button
               onClick={onClose}
               className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 md:hidden dark:hover:bg-zinc-800"
-              aria-label="Close"
+              aria-label={t("common.close")}
             >
               <XIcon className="size-5" />
             </button>
@@ -165,9 +178,9 @@ export function SettingsDialog({
                       {s.icon}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-medium">{s.label}</span>
+                      <span className="block text-sm font-medium">{t(s.label)}</span>
                       <span className="block truncate text-xs text-zinc-500 md:hidden dark:text-zinc-400">
-                        {s.hint}
+                        {t(s.hint)}
                       </span>
                     </span>
                     <ChevronRightIcon className="size-4 text-zinc-400 md:hidden" />
@@ -184,7 +197,7 @@ export function SettingsDialog({
               <span className="flex size-8 items-center justify-center rounded-lg bg-red-500 text-white">
                 <LogoutIcon className="size-4" />
               </span>
-              Sign out
+              {t("settings.signOut")}
             </button>
           </div>
         </nav>
@@ -195,15 +208,15 @@ export function SettingsDialog({
             <button
               onClick={() => setSection(null)}
               className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-100 md:hidden dark:hover:bg-zinc-800"
-              aria-label="Back to settings"
+              aria-label={t("settings.backTo")}
             >
               <BackIcon className="size-5" />
             </button>
-            <h3 className="flex-1 truncate text-base font-semibold md:text-lg">{current?.label}</h3>
+            <h3 className="flex-1 truncate text-base font-semibold md:text-lg">{current && t(current.label)}</h3>
             <button
               onClick={onClose}
               className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
-              aria-label="Close settings"
+              aria-label={t("settings.close")}
             >
               <XIcon className="size-5" />
             </button>
@@ -220,15 +233,16 @@ export function SettingsDialog({
             {section === "notifications" && <NotificationsTab me={me} onMeUpdated={onMeUpdated} />}
             {section === "privacy" && <PrivacyTab me={me} onMeUpdated={onMeUpdated} />}
             {section === "voice" && <VoiceTab me={me} onMeUpdated={onMeUpdated} />}
+            {section === "language" && <LanguagePicker />}
             {section === "data" && <DataTab me={me} />}
           </div>
         </div>
       </div>
       {confirmLogout && (
         <ConfirmDialog
-          title="Sign out?"
+          title={t("settings.signOutTitle")}
           message={confirmLogout}
-          confirmLabel="Sign out"
+          confirmLabel={t("settings.signOut")}
           danger
           onConfirm={onLogout}
           onClose={() => setConfirmLogout(null)}

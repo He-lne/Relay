@@ -2,6 +2,7 @@ import { memo, useRef } from "react";
 import { isMuted, type Room } from "../../../shared/types";
 import { plainText } from "../../lib/richText";
 import { formatListTime } from "../../lib/format";
+import { useT } from "../../i18n";
 import { RoomAvatar, roomTitle } from "../RoomAvatar";
 import { BellOffIcon, LockIcon, PinIcon, UsersIcon } from "../ui";
 
@@ -26,6 +27,7 @@ export const RoomItem = memo(function RoomItem({
   onSelect: (id: string) => void;
   onMenu: (room: Room, at: { x: number; y: number }) => void;
 }) {
+  const t = useT();
   const press = useRef<{ timer: number; fired: boolean }>({ timer: 0, fired: false });
   const title = roomTitle(room);
   const last = room.lastMessage;
@@ -35,18 +37,18 @@ export const RoomItem = memo(function RoomItem({
     room.status === "pending"
       ? room.secret
         ? room.requestedBy === meId
-          ? "Waiting for them to join the secret chat"
-          : "🔒 Invited you to a secret chat"
+          ? t("room.preview.waitingSecret")
+          : t("room.preview.invitedSecret")
         : room.requestedBy === meId
-          ? "Request sent · waiting for them to accept"
-          : "Sent you a friend request"
+          ? t("room.preview.requestSent")
+          : t("room.preview.requestReceived")
       : last
-        ? `${last.userId === meId && !room.saved ? "You: " : ""}${plainText(last.preview)}`
+        ? `${last.userId === meId && !room.saved ? t("common.sender", { name: t("common.you") }) : ""}${plainText(last.preview)}`
         : room.saved
-          ? "Save messages, links and files here"
+          ? t("room.preview.saved")
           : room.secret
-            ? "End-to-end encrypted"
-            : "No messages yet";
+            ? t("room.preview.secret")
+            : t("room.preview.empty");
 
   return (
     <button
@@ -88,7 +90,7 @@ export const RoomItem = memo(function RoomItem({
             {room.secret && <LockIcon className="size-3.5 shrink-0" />}
             {room.type === "group" && <UsersIcon className="size-3.5 shrink-0 text-zinc-400" />}
             <span className="truncate">{title}</span>
-            {muted && <BellOffIcon className="size-3.5 shrink-0 text-zinc-400" aria-label="Muted" />}
+            {muted && <BellOffIcon className="size-3.5 shrink-0 text-zinc-400" aria-label={t("room.muted")} />}
           </p>
           {last && (
             <span
@@ -121,8 +123,8 @@ export const RoomItem = memo(function RoomItem({
             {room.mentions > 0 && !active && (
               <span
                 className="pop-in flex size-5 shrink-0 items-center justify-center rounded-full bg-accent text-[12px] font-bold text-accent-ink"
-                aria-label={`${room.mentions} mentions`}
-                title="You were mentioned"
+                aria-label={t("room.mentions", { count: room.mentions })}
+                title={t("room.mentionedTitle")}
               >
                 @
               </span>
@@ -132,12 +134,14 @@ export const RoomItem = memo(function RoomItem({
                 className={`pop-in flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums ${
                   muted ? "bg-zinc-300 text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200" : "bg-accent text-accent-ink"
                 }`}
-                aria-label={`${room.unreadCount} unread`}
+                aria-label={t("room.unread", { count: room.unreadCount })}
               >
                 {room.unreadCount > 99 ? "99+" : room.unreadCount}
               </span>
             ) : (
-              room.pinned && <PinIcon className="size-3.5 shrink-0 rotate-45 text-zinc-400" aria-label="Pinned" />
+              room.pinned && (
+                <PinIcon className="size-3.5 shrink-0 rotate-45 text-zinc-400" aria-label={t("room.pinned")} />
+              )
             )}
           </div>
         )}

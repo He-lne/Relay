@@ -8,6 +8,13 @@
   var theme = (saved && saved.theme) || "system";
   var dark = theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
   var root = document.documentElement;
+  var lang = "en";
+  try {
+    lang = localStorage.getItem("relay.locale") || "";
+  } catch {}
+  if (lang !== "ar" && lang !== "fr") lang = "en";
+  root.lang = lang;
+  root.dir = lang === "ar" ? "rtl" : "ltr";
   if (dark) root.classList.add("dark");
   root.style.colorScheme = dark ? "dark" : "light";
   if (saved) {

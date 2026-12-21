@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { passwordProblem } from "../../shared/password";
 import { LIMITS, type Me } from "../../shared/types";
 import { api, ApiError } from "../lib/api";
+import { useT } from "../i18n";
 import { PasswordStrength } from "./PasswordStrength";
 import { AlertIcon, BackIcon, KeyIcon, Logo, Spinner } from "./ui";
 
@@ -16,6 +17,7 @@ const primaryButton =
   "flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-accent-ink shadow-sm transition hover:opacity-90 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50";
 
 export function AuthScreen({ onAuthed }: { onAuthed: (user: Me) => void }) {
+  const t = useT();
   const [mode, setMode] = useState<Mode>("login");
   const [username, setUsername] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -44,7 +46,7 @@ export function AuthScreen({ onAuthed }: { onAuthed: (user: Me) => void }) {
         onAuthed((await api.register(username, password, displayName)).user);
       }
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Something went wrong.");
+      setError(err instanceof ApiError ? err.message : t("common.error"));
       setBusy(false);
     }
   }
@@ -73,10 +75,10 @@ export function AuthScreen({ onAuthed }: { onAuthed: (user: Me) => void }) {
         <div className="mb-8 flex flex-col items-center text-center">
           <Logo size={52} />
           <h1 className="mt-5 text-2xl font-semibold tracking-tight">
-            {mode === "login" ? "Welcome back" : "Create your account"}
+            {mode === "login" ? t("auth.welcomeBack") : t("auth.createTitle")}
           </h1>
           <p className="mt-1.5 text-sm text-zinc-500 dark:text-zinc-400">
-            {mode === "login" ? "Sign in to keep chatting." : "Real-time, private chat with your friends."}
+            {mode === "login" ? t("auth.signinSub") : t("auth.createSub")}
           </p>
         </div>
 
@@ -92,13 +94,13 @@ export function AuthScreen({ onAuthed }: { onAuthed: (user: Me) => void }) {
                   : "text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
               }`}
             >
-              {m === "login" ? "Sign in" : "Sign up"}
+              {m === "login" ? t("auth.tab.login") : t("auth.tab.register")}
             </button>
           ))}
         </div>
 
         <form onSubmit={submit} className="space-y-4" noValidate>
-          <Field label="Username" htmlFor="username">
+          <Field label={t("auth.username")} htmlFor="username">
             <input
               id="username"
               className={inputClass}
@@ -108,14 +110,14 @@ export function AuthScreen({ onAuthed }: { onAuthed: (user: Me) => void }) {
               autoCapitalize="none"
               spellCheck={false}
               maxLength={LIMITS.usernameMax}
-              placeholder="e.g. anas_dev"
+              placeholder={t("auth.username.placeholder")}
               required
               autoFocus
             />
           </Field>
 
           {mode === "register" && (
-            <Field label="Display name" htmlFor="displayName" hint="Optional — what friends see.">
+            <Field label={t("auth.displayName")} htmlFor="displayName" hint={t("auth.displayName.hint")}>
               <input
                 id="displayName"
                 className={inputClass}
@@ -123,12 +125,12 @@ export function AuthScreen({ onAuthed }: { onAuthed: (user: Me) => void }) {
                 onChange={(e) => setDisplayName(e.target.value)}
                 autoComplete="nickname"
                 maxLength={LIMITS.displayNameMax}
-                placeholder="e.g. Anas"
+                placeholder={t("auth.displayName.placeholder")}
               />
             </Field>
           )}
 
-          <Field label="Password" htmlFor="password">
+          <Field label={t("auth.password")} htmlFor="password">
             <input
               id="password"
               type="password"
@@ -146,7 +148,7 @@ export function AuthScreen({ onAuthed }: { onAuthed: (user: Me) => void }) {
 
           <button type="submit" disabled={busy || !username || !password || !!weak} className={primaryButton}>
             {busy && <Spinner />}
-            {mode === "login" ? "Sign in" : "Create account"}
+            {mode === "login" ? t("auth.tab.login") : t("auth.create")}
           </button>
         </form>
       </div>
@@ -164,6 +166,7 @@ function TwoFactorStep({
   onAuthed: (user: Me) => void;
   onBack: () => void;
 }) {
+  const t = useT();
   const [code, setCode] = useState("");
   const [recovery, setRecovery] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -176,7 +179,7 @@ function TwoFactorStep({
     try {
       onAuthed((await api.verifyLogin(challenge, code)).user);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Something went wrong.");
+      setError(err instanceof ApiError ? err.message : t("common.error"));
       setBusy(false);
       // Expired or too many tries: back to the password.
       if (err instanceof ApiError && err.status === 401) setTimeout(onBack, 1800);
@@ -191,17 +194,15 @@ function TwoFactorStep({
           onClick={onBack}
           className="-ml-2 flex items-center gap-1 rounded-lg px-2 py-1 text-sm text-zinc-500 hover:bg-zinc-200/60 dark:hover:bg-zinc-900"
         >
-          <BackIcon className="size-4" /> Back
+          <BackIcon className="size-4" /> {t("common.back")}
         </button>
         <div className="flex flex-col items-center text-center">
           <span className="flex size-14 items-center justify-center rounded-2xl bg-accent/10 text-accent-fg">
             <KeyIcon className="size-7" />
           </span>
-          <h1 className="mt-4 text-2xl font-semibold tracking-tight">Two-step verification</h1>
+          <h1 className="mt-4 text-2xl font-semibold tracking-tight">{t("auth.2fa.title")}</h1>
           <p className="mt-1.5 text-sm text-zinc-500 dark:text-zinc-400">
-            {recovery
-              ? "Enter one of the recovery codes you saved. Each code works once."
-              : "Enter the 6-digit code from your authenticator app."}
+            {recovery ? t("auth.2fa.recoveryHelp") : t("auth.2fa.codeHelp")}
           </p>
         </div>
         {recovery ? (
@@ -214,7 +215,7 @@ function TwoFactorStep({
             autoCapitalize="none"
             spellCheck={false}
             autoFocus
-            aria-label="Recovery code"
+            aria-label={t("auth.2fa.recoveryLabel")}
           />
         ) : (
           <input
@@ -230,7 +231,7 @@ function TwoFactorStep({
             autoComplete="one-time-code"
             placeholder="000000"
             autoFocus
-            aria-label="6-digit code"
+            aria-label={t("auth.2fa.codeLabel")}
           />
         )}
         {error && <ErrorBox text={error} />}
@@ -241,7 +242,7 @@ function TwoFactorStep({
           className={primaryButton}
         >
           {busy && <Spinner />}
-          Verify
+          {t("auth.2fa.verify")}
         </button>
         <button
           type="button"
@@ -252,7 +253,7 @@ function TwoFactorStep({
           }}
           className="w-full rounded-lg py-1.5 text-sm font-medium text-accent-fg hover:underline"
         >
-          {recovery ? "Use the authenticator app instead" : "Lost your phone? Use a recovery code"}
+          {recovery ? t("auth.2fa.useApp") : t("auth.2fa.useRecovery")}
         </button>
       </form>
     </main>

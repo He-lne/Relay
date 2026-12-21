@@ -12,6 +12,7 @@ import { api, ApiError } from "../../lib/api";
 import { useDrafts } from "../../lib/drafts";
 import { plainText } from "../../lib/richText";
 import { formatListTime } from "../../lib/format";
+import { useT } from "../../i18n";
 import type { PresenceMap } from "../ChatLayout";
 import { PopMenu, type MenuItem } from "../Dialogs";
 import { RoomAvatar, roomTitle } from "../RoomAvatar";
@@ -84,6 +85,7 @@ export function Sidebar({
   callPill,
   onJump,
 }: Props) {
+  const t = useT();
   const [showRequests, setShowRequests] = useState(false);
   const [showArchive, setShowArchive] = useState(false);
   const [query, setQuery] = useState("");
@@ -191,7 +193,7 @@ export function Sidebar({
       setQuery("");
       setResults([]);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Couldn't open that chat.");
+      setError(err instanceof ApiError ? err.message : t("sidebar.openError"));
     } finally {
       setOpening(null);
     }
@@ -209,33 +211,33 @@ export function Sidebar({
     if (!room.archived) {
       items.push({
         icon: <PinIcon />,
-        label: room.pinned ? "Unpin" : "Pin to top",
+        label: room.pinned ? t("menu.unpin") : t("menu.pin"),
         onClick: () => onPrefs(room, { pinned: !room.pinned }),
       });
     }
     if (!room.saved) {
       items.push({
         icon: muted ? <BellIcon /> : <BellOffIcon />,
-        label: muted ? "Unmute" : "Mute…",
+        label: muted ? t("menu.unmute") : t("menu.mute"),
         onClick: () =>
           muted
             ? onPrefs(room, { mutedUntil: null })
             : setMenu({
                 at,
-                title: `Mute ${roomTitle(room)}`,
+                title: t("menu.muteTitle", { name: roomTitle(room) }),
                 items: [
                   ...MUTE_OPTIONS.map(([label, ms]) => ({
-                    label,
+                    label: t(label),
                     onClick: () => onPrefs(room, { mutedUntil: Date.now() + ms }),
                   })),
-                  { label: "Until I turn it back on", onClick: () => onPrefs(room, { mutedUntil: MUTE_FOREVER }) },
+                  { label: t("menu.muteForever"), onClick: () => onPrefs(room, { mutedUntil: MUTE_FOREVER }) },
                 ],
               }),
       });
     }
     items.push({
       icon: <ArchiveIcon />,
-      label: room.archived ? "Unarchive" : "Archive",
+      label: room.archived ? t("menu.unarchive") : t("menu.archive"),
       onClick: () => onPrefs(room, { archived: !room.archived }),
     });
     if (room.status === "accepted") {
@@ -244,11 +246,11 @@ export function Sidebar({
         label:
           room.type === "group"
             ? room.role === "admin"
-              ? "Delete group"
-              : "Leave group"
+              ? t("menu.deleteGroup")
+              : t("menu.leaveGroup")
             : room.secret
-              ? "End secret chat"
-              : "Delete chat",
+              ? t("menu.endSecret")
+              : t("menu.deleteChat"),
         danger: true,
         onClick: () => onDelete(room),
       });
@@ -257,11 +259,11 @@ export function Sidebar({
   }
 
   const folders: [Folder, string, number?][] = [
-    ["all", "All"],
-    ["unread", "Unread", unreadCount],
-    ["personal", "Personal"],
-    ["groups", "Groups"],
-    ...(hasSecret ? ([["secret", "Secret"]] as [Folder, string][]) : []),
+    ["all", t("sidebar.folder.all")],
+    ["unread", t("sidebar.folder.unread"), unreadCount],
+    ["personal", t("sidebar.folder.personal")],
+    ["groups", t("sidebar.folder.groups")],
+    ...(hasSecret ? ([["secret", t("sidebar.folder.secret")]] as [Folder, string][]) : []),
   ];
 
   return (
@@ -272,7 +274,7 @@ export function Sidebar({
           <span className="text-lg font-semibold tracking-tight">Relay</span>
           {!connected && loaded && (
             <span className="flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400" role="status">
-              <Spinner className="size-3" /> Connecting
+              <Spinner className="size-3" /> {t("sidebar.connecting")}
             </span>
           )}
         </div>
@@ -284,34 +286,49 @@ export function Sidebar({
               setMenu({
                 at: { x: r.left - 180, y: r.bottom + 6 },
                 items: [
-                  { icon: <UsersIcon />, label: "New group", hint: "Chat with several friends", onClick: onNewGroup },
+                  {
+                    icon: <UsersIcon />,
+                    label: t("sidebar.menu.newGroup"),
+                    hint: t("sidebar.menu.newGroupHint"),
+                    onClick: onNewGroup,
+                  },
                   {
                     icon: <BookmarkIcon />,
-                    label: "Saved Messages",
-                    hint: "Notes, links and files for yourself",
+                    label: t("sidebar.menu.saved"),
+                    hint: t("sidebar.menu.savedHint"),
                     onClick: onOpenSaved,
                   },
                   {
                     icon: <SearchIcon />,
-                    label: "Find a friend",
-                    hint: "Search by username",
+                    label: t("sidebar.menu.find"),
+                    hint: t("sidebar.menu.findHint"),
                     onClick: () => searchRef.current?.focus(),
                   },
                 ],
               });
             }}
             className={iconButton}
-            title="New chat"
-            aria-label="New chat"
+            title={t("sidebar.newChat")}
+            aria-label={t("sidebar.newChat")}
           >
             <PencilIcon className="size-5" />
           </button>
           {onOpenAdmin && (
-            <button onClick={onOpenAdmin} className={iconButton} title="Admin panel" aria-label="Admin panel">
+            <button
+              onClick={onOpenAdmin}
+              className={iconButton}
+              title={t("sidebar.adminPanel")}
+              aria-label={t("sidebar.adminPanel")}
+            >
               <ShieldIcon className="size-5" />
             </button>
           )}
-          <button onClick={onOpenSettings} className={iconButton} title="Settings" aria-label="Settings">
+          <button
+            onClick={onOpenSettings}
+            className={iconButton}
+            title={t("sidebar.settings")}
+            aria-label={t("sidebar.settings")}
+          >
             <SettingsIcon className="size-5" />
           </button>
         </div>
@@ -334,7 +351,7 @@ export function Sidebar({
               }
             }}
             className="-m-1.5 shrink-0 rounded-full p-1.5 text-zinc-500 hover:bg-black/5 hover:text-zinc-900 dark:hover:bg-white/10 dark:hover:text-zinc-100"
-            aria-label="Dismiss announcement"
+            aria-label={t("sidebar.dismissAnnouncement")}
           >
             <XIcon className="size-4" />
           </button>
@@ -354,16 +371,16 @@ export function Sidebar({
                 e.currentTarget.blur();
               }
             }}
-            title="Search (Ctrl+K)"
-            placeholder="Search chats and people"
-            aria-label="Search chats and people"
-            className="w-full rounded-full bg-zinc-100 py-2.5 pr-10 pl-10 text-sm outline-none transition placeholder:text-zinc-400 focus:bg-white focus:ring-2 focus:ring-accent/40 dark:bg-zinc-800 dark:focus:bg-zinc-800"
+            title={t("sidebar.search.title")}
+            placeholder={t("sidebar.search.placeholder")}
+            aria-label={t("sidebar.search.placeholder")}
+            className="w-full rounded-full bg-zinc-100 py-2.5 pr-10 pl-10 text-sm max-md:py-3 outline-none transition placeholder:text-zinc-400 focus:bg-white focus:ring-2 focus:ring-accent/40 dark:bg-zinc-800 dark:focus:bg-zinc-800"
           />
           {query && (
             <button
               onClick={clearSearch}
               className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded-full p-2 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
-              aria-label="Clear search"
+              aria-label={t("sidebar.search.clear")}
             >
               <XIcon className="size-4" />
             </button>
@@ -376,7 +393,7 @@ export function Sidebar({
         <div
           className="no-scrollbar fade-x flex shrink-0 gap-1.5 overflow-x-auto px-3 pb-2 md:px-4"
           role="tablist"
-          aria-label="Chat folders"
+          aria-label={t("sidebar.folders")}
         >
           {folders.map(([f, label, count]) => (
             <button
@@ -402,7 +419,9 @@ export function Sidebar({
           <>
             {chatMatches.length > 0 && (
               <>
-                <p className="px-3 pt-1 pb-2 text-xs font-medium tracking-wide text-zinc-400 uppercase">Chats</p>
+                <p className="px-3 pt-1 pb-2 text-xs font-medium tracking-wide text-zinc-400 uppercase">
+                  {t("sidebar.section.chats")}
+                </p>
                 <ul className="mb-2 space-y-0.5">
                   {chatMatches.map((room) => (
                     <li key={room.id}>
@@ -427,7 +446,9 @@ export function Sidebar({
             <SearchResults results={results} searching={searching} opening={opening} onPick={startChat} />
             {messageHits.length > 0 && (
               <>
-                <p className="px-3 pt-3 pb-2 text-xs font-medium tracking-wide text-zinc-400 uppercase">Messages</p>
+                <p className="px-3 pt-3 pb-2 text-xs font-medium tracking-wide text-zinc-400 uppercase">
+                  {t("sidebar.section.messages")}
+                </p>
                 <ul className="space-y-0.5">
                   {messageHits.map((m) => {
                     const room = rooms.find((r) => r.id === m.roomId);
@@ -451,9 +472,9 @@ export function Sidebar({
                             </span>
                             <span className="block truncate text-sm text-zinc-500 dark:text-zinc-400">
                               {room.type === "group"
-                                ? `${m.userId === me.id ? "You" : m.displayName}: `
+                                ? t("common.sender", { name: m.userId === me.id ? t("common.you") : m.displayName })
                                 : m.userId === me.id
-                                  ? "You: "
+                                  ? t("common.sender", { name: t("common.you") })
                                   : ""}
                               <Highlight text={plainText(m.body)} q={q} />
                             </span>
@@ -474,7 +495,7 @@ export function Sidebar({
               onClick={() => setShowArchive(false)}
               className="mb-1 flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition hover:bg-zinc-100 dark:hover:bg-zinc-800/70"
             >
-              <BackIcon className="size-4" /> Archived chats
+              <BackIcon className="size-4" /> {t("sidebar.archived")}
             </button>
             <RoomList
               rooms={listed}
@@ -483,7 +504,7 @@ export function Sidebar({
               presence={presence}
               onSelect={onSelect}
               onMenu={openChatMenu}
-              empty="No archived chats."
+              empty={t("sidebar.archived.empty")}
             />
           </>
         ) : rooms.length === 0 ? (
@@ -491,28 +512,28 @@ export function Sidebar({
             <span className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-accent/10 text-accent-fg">
               <ChatIcon className="size-7" />
             </span>
-            <p className="mt-4 font-medium">No conversations yet</p>
-            <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-              Search for a friend's username above to send a friend request.
-            </p>
+            <p className="mt-4 font-medium">{t("sidebar.empty.title")}</p>
+            <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{t("sidebar.empty.hint")}</p>
             <button
               onClick={onOpenSaved}
               className="mt-4 inline-flex items-center gap-2 rounded-xl bg-accent/10 px-4 py-2 text-sm font-medium text-accent-fg hover:bg-accent/15"
             >
-              <BookmarkIcon className="size-4" /> Open Saved Messages
+              <BookmarkIcon className="size-4" /> {t("sidebar.empty.openSaved")}
             </button>
           </div>
         ) : (
           <>
             {s.showOnlineRow && onlineNow.length > 0 && folder === "all" && (
               <div className="mb-2 px-2">
-                <p className="mb-1.5 px-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">Online now</p>
+                <p className="mb-1.5 px-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                  {t("sidebar.onlineNow")}
+                </p>
                 <ul className="no-scrollbar flex gap-3 overflow-x-auto pb-1">
                   {onlineNow.map((room) => (
                     <li key={room.id}>
                       <button
                         onClick={() => onSelect(room.id)}
-                        title={`Open chat with ${roomTitle(room)}`}
+                        title={t("sidebar.openChatWith", { name: roomTitle(room) })}
                         className="flex w-14 flex-col items-center gap-1 rounded-xl py-1 transition hover:bg-zinc-100 dark:hover:bg-zinc-800/70"
                       >
                         <Avatar name={roomTitle(room)} seed={room.peer!.id} user={room.peer} online />
@@ -534,13 +555,13 @@ export function Sidebar({
                   <ArchiveIcon className="size-5" />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-semibold">Archived chats</span>
+                  <span className="block text-sm font-semibold">{t("sidebar.archived")}</span>
                   <span className="block truncate text-sm text-zinc-500 dark:text-zinc-400">
                     {archived.map(roomTitle).join(", ")}
                   </span>
                 </span>
                 {archived.some((r) => r.unreadCount > 0) && (
-                  <span className="size-2.5 rounded-full bg-zinc-400" aria-label="Unread" />
+                  <span className="size-2.5 rounded-full bg-zinc-400" aria-label={t("sidebar.unreadLabel")} />
                 )}
               </button>
             )}
@@ -555,9 +576,9 @@ export function Sidebar({
                     <ChatIcon className="size-5" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-semibold">Friend requests</span>
+                    <span className="block text-sm font-semibold">{t("sidebar.requests")}</span>
                     <span className="block text-sm text-zinc-500 dark:text-zinc-400">
-                      {requests.length} {requests.length === 1 ? "person wants" : "people want"} to connect
+                      {t("sidebar.requests.sub", { count: requests.length })}
                     </span>
                   </span>
                   <span className="pop-in flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[11px] font-semibold text-accent-ink">
@@ -592,10 +613,10 @@ export function Sidebar({
               onMenu={openChatMenu}
               empty={
                 folder === "unread"
-                  ? "You're all caught up ✨"
+                  ? t("sidebar.empty.unreadFolder")
                   : folder === "groups"
-                    ? "No groups yet. Tap the pencil to make one."
-                    : "Nothing here yet."
+                    ? t("sidebar.empty.groupsFolder")
+                    : t("sidebar.empty.folder")
               }
             />
           </>
@@ -606,7 +627,7 @@ export function Sidebar({
         <button
           onClick={onOpenSettings}
           className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition hover:bg-zinc-100 dark:hover:bg-zinc-800/70"
-          title="Profile & settings"
+          title={t("sidebar.profileSettings")}
         >
           <Avatar name={me.displayName} seed={me.id} size="sm" user={me} />
           <div className="min-w-0 flex-1">
@@ -621,20 +642,20 @@ export function Sidebar({
               <span className="truncate">
                 {me.statusText ||
                   (s.presence === "dnd"
-                    ? "Do not disturb"
+                    ? t("sidebar.status.dnd")
                     : s.presence === "invisible"
-                      ? "Invisible"
+                      ? t("sidebar.status.invisible")
                       : `@${me.username}`)}
               </span>
             </p>
           </div>
           {me.superAdmin ? (
             <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 uppercase dark:bg-amber-900/50 dark:text-amber-300">
-              Owner
+              {t("common.owner")}
             </span>
           ) : me.role === "admin" ? (
             <span className="rounded-md bg-accent/15 px-1.5 py-0.5 text-[10px] font-semibold text-accent-fg uppercase">
-              Admin
+              {t("common.admin")}
             </span>
           ) : null}
         </button>
