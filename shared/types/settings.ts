@@ -77,19 +77,19 @@ export const FONTS = {
 
 export type FontName = keyof typeof FONTS;
 
-export type Density = "compact" | "comfortable" | "spacious";
+type Density = "compact" | "comfortable" | "spacious";
 
-export type ChatWidth = "narrow" | "normal" | "wide";
+type ChatWidth = "narrow" | "normal" | "wide";
 
-export type AvatarShape = "circle" | "rounded" | "square";
+type AvatarShape = "circle" | "rounded" | "square";
 
 export type TimeFormat = "auto" | "12h" | "24h";
 
 /** Who can see when you were last online ("contacts" = people you have an accepted chat with). */
-export type LastSeenVisibility = "contacts" | "nobody";
+type LastSeenVisibility = "contacts" | "nobody";
 
 /** Discord-style: online, Do Not Disturb (no alerts or sounds), or invisible (appear offline). */
-export type PresenceMode = "online" | "dnd" | "invisible";
+type PresenceMode = "online" | "dnd" | "invisible";
 
 export interface Settings {
   theme: Theme;

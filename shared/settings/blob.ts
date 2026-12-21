@@ -59,5 +59,3 @@ export function parseBlob(text: string | null | undefined): UserBlob {
 }
 
 export const serializeBlob = (b: UserBlob): string => JSON.stringify(b);
-
-export const blobBytes = (s: string) => new TextEncoder().encode(s).length;

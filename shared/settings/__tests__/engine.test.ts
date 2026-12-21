@@ -11,7 +11,6 @@ import {
   parseBlob,
   PRESETS,
   REGISTRY,
-  requiredI18nKeys,
   resetAll,
   resetKey,
   resetSection,
@@ -44,15 +43,6 @@ describe("registry", () => {
 
   it("device-only entries never sync", () => {
     for (const d of REGISTRY) if (d.scopes.length === 1 && d.scopes[0] === "device") expect(d.sync).toBe(false);
-  });
-
-  it("lists i18n keys for every label, help, option, section and preset", () => {
-    const keys = requiredI18nKeys();
-    expect(new Set(keys).size).toBe(keys.length);
-    expect(keys).toContain("settings.theme.label");
-    expect(keys).toContain("settings.theme.option.dark");
-    expect(keys).toContain("settings.section.privacy");
-    expect(keys).toContain("settings.preset.quiet");
   });
 });
 

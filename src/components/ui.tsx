@@ -353,11 +353,6 @@ export const LinkIcon = (p: IconProps) => (
     <path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" />
   </svg>
 );
-export const ChevronUpIcon = (p: IconProps) => (
-  <svg {...base} {...p}>
-    <path d="m18 15-6-6-6 6" />
-  </svg>
-);
 export const ChevronDownIcon = (p: IconProps) => (
   <svg {...base} {...p}>
     <path d="m6 9 6 6 6-6" />
@@ -374,15 +369,6 @@ export const AudioLinesIcon = (p: IconProps) => (
     <path d="M22 10v3" />
   </svg>
 );
-export const MaximizeIcon = (p: IconProps) => (
-  <svg {...base} {...p}>
-    <path d="M15 3h6v6" />
-    <path d="M9 21H3v-6" />
-    <path d="m21 3-7 7" />
-    <path d="m3 21 7-7" />
-  </svg>
-);
-
 /** ✓ sent / ✓✓ read */
 export function Ticks({ read, className = "" }: { read: boolean; className?: string }) {
   return (
@@ -529,13 +515,6 @@ export const PaletteIcon = (p: IconProps) => (
     <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.65-.75 1.65-1.69 0-.44-.18-.84-.44-1.13-.29-.29-.44-.65-.44-1.13a1.64 1.64 0 0 1 1.67-1.67h2c3.05 0 5.56-2.5 5.56-5.55C21.97 6.01 17.46 2 12 2z" />
   </svg>
 );
-export const TypeIcon = (p: IconProps) => (
-  <svg {...base} {...p}>
-    <path d="M4 7V4h16v3" />
-    <path d="M9 20h6" />
-    <path d="M12 4v16" />
-  </svg>
-);
 export const UserIcon = (p: IconProps) => (
   <svg {...base} {...p}>
     <circle cx="12" cy="8" r="5" />
@@ -576,12 +555,6 @@ export const LaptopIcon = (p: IconProps) => (
   <svg {...base} {...p}>
     <rect x="4" y="4" width="16" height="11" rx="2" />
     <path d="M2 19h20" />
-  </svg>
-);
-export const AtIcon = (p: IconProps) => (
-  <svg {...base} {...p}>
-    <circle cx="12" cy="12" r="4" />
-    <path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8" />
   </svg>
 );
 export const ClockIcon = (p: IconProps) => (

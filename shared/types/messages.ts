@@ -113,9 +113,6 @@ export interface MessagePage {
 
 export type GalleryTab = "media" | "files" | "links" | "voice";
 
-/** Extra tabs in chat info that come from their own endpoints. */
-export type InfoTab = GalleryTab | "starred" | "members";
-
 /** Text used for sidebar previews and notifications. */
 export function messagePreview(m: {
   kind: MessageKind;

@@ -13,7 +13,7 @@ import {
   TrashIcon,
 } from "../ui";
 
-export const QUICK_REACTIONS = ["❤️", "😂", "😮", "😢", "🙏", "👍"];
+const QUICK_REACTIONS = ["❤️", "😂", "😮", "😢", "🙏", "👍"];
 
 export type MenuAction =
   "reply" | "copy" | "edit" | "delete" | "pin" | "star" | "forward" | "select" | "report" | "seen" | { react: string };

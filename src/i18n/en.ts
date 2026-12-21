@@ -209,7 +209,7 @@ export const en = {
   "sidebar.requests.sub_other": "{count} people want to connect",
 } as const;
 
-export type MessageKey = keyof typeof en;
+type MessageKey = keyof typeof en;
 const _forms = ["zero", "one", "two", "few", "many", "other"] as const;
 /** Keys without the plural suffix: what you pass to t(). */
 export type BaseKey = MessageKey extends infer K ? (K extends `${infer B}_${(typeof _forms)[number]}` ? B : K) : never;

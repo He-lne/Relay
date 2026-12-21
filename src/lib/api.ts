@@ -67,7 +67,7 @@ async function request<T>(
   return data as T;
 }
 
-export interface Cursor {
+interface Cursor {
   createdAt: number;
   id: string;
 }

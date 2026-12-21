@@ -260,7 +260,7 @@ export function prepareVideo(file: File): Promise<PreparedVideo> {
 export type DeviceProblem = "blocked" | "unsupported" | "in-app" | "not-found" | "busy" | "insecure" | "other";
 
 /** Apps like Instagram, Snapchat or TikTok open links in a built-in browser that can't use the mic/camera. */
-export function isInAppBrowser(): boolean {
+function isInAppBrowser(): boolean {
   return /Instagram|FBAN|FBAV|FB_IAB|Snapchat|TikTok|musical_ly|Line\/|MicroMessenger|; wv\)/i.test(
     navigator.userAgent,
   );

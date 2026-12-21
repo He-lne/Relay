@@ -64,7 +64,7 @@ function replyPreview(r: MessageRow): ReplyPreview | null {
   };
 }
 
-export function rowToMessage(
+function rowToMessage(
   r: MessageRow,
   reactions: Record<string, string> = {},
   viewedBy: string[] = [],

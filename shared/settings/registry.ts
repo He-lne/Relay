@@ -1,5 +1,5 @@
 import { DARK_THEMES, FONTS, LIGHT_THEMES, WALLPAPERS } from "../types/settings";
-import type { SectionId, SettingDef } from "./types";
+import type { SettingDef } from "./types";
 
 const keys = (o: object) => Object.keys(o);
 
@@ -361,14 +361,10 @@ export const REGISTRY: readonly SettingDef[] = [
   },
 ];
 
-export const BY_KEY: ReadonlyMap<string, SettingDef> = new Map(REGISTRY.map((d) => [d.key, d]));
+const BY_KEY: ReadonlyMap<string, SettingDef> = new Map(REGISTRY.map((d) => [d.key, d]));
 
 export function getDef(key: string): SettingDef | undefined {
   return BY_KEY.get(key);
-}
-
-export function defsInSection(section: SectionId): SettingDef[] {
-  return REGISTRY.filter((d) => d.section === section);
 }
 
 export function defaults(): Record<string, unknown> {

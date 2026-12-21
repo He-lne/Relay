@@ -134,7 +134,3 @@ export function applyAppearance(settings: Settings, animate = false) {
   }
   render();
 }
-
-export function currentlyDark() {
-  return document.documentElement.classList.contains("dark");
-}

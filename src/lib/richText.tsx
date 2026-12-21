@@ -22,7 +22,7 @@ const INLINE = new RegExp(
   "g",
 );
 
-export interface RichOptions {
+interface RichOptions {
   /** On a colored bubble: links are underlined instead of colored. */
   tinted: boolean;
   /** Your username, so mentions of you stand out. */
@@ -63,7 +63,7 @@ function renderBlocks(text: string, o: RichOptions): ReactNode {
     const flushQuote = () => {
       if (quote.length) {
         out.push(
-          <span key={`q${i}-${out.length}`} className="my-0.5 block border-l-[3px] border-current/40 pl-2.5 opacity-90">
+          <span key={`q${i}-${out.length}`} className="my-0.5 block border-s-[3px] border-current/40 ps-2.5 opacity-90">
             {renderInline(quote.join("\n"), o)}
           </span>,
         );

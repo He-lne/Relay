@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ClientEvent, LobbyEvent, ServerEvent } from "../../shared/types";
 import { UNAUTHORIZED_EVENT } from "./api";
 
-export type SocketStatus = "connecting" | "open" | "reconnecting";
+type SocketStatus = "connecting" | "open" | "reconnecting";
 
 const PING_MS = 25_000;
 

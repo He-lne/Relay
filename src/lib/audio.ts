@@ -38,7 +38,7 @@ export type AiEngine = "gtcrn" | "rnnoise";
  * noise (SNR 3 dB → 15.5 dB) but needs more CPU; RNNoise is ~1.5x lighter
  * (3 dB → 12.8 dB). Computers and phones with 8+ cores get GTCRN.
  */
-export function pickAiEngine(): AiEngine {
+function pickAiEngine(): AiEngine {
   const cores = navigator.hardwareConcurrency ?? 4;
   const desktop = window.matchMedia("(pointer: fine)").matches;
   return desktop || cores >= 8 ? "gtcrn" : "rnnoise";

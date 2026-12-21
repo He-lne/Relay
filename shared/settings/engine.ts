@@ -6,7 +6,7 @@ import { RANKS, type Rank, type Scope, type SectionId, type SettingDef, type Set
 // Validation
 // ---------------------------------------------------------------------------
 
-export type Checked = { ok: true; value: SettingValue } | { ok: false; reason: string };
+type Checked = { ok: true; value: SettingValue } | { ok: false; reason: string };
 const bad = (reason: string): Checked => ({ ok: false, reason });
 
 /** Checks one value against its definition. `clamp` pulls numbers into range instead of rejecting them. */
@@ -62,7 +62,7 @@ export function minRank(def: SettingDef, scope: Scope): Rank {
   return rankIndex(wanted) > rankIndex(base) ? wanted : base;
 }
 
-export type WriteCheck = { ok: true } | { ok: false; reason: "unknown" | "scope" | "permission" };
+type WriteCheck = { ok: true } | { ok: false; reason: "unknown" | "scope" | "permission" };
 
 /** May somebody of `rank` write `key` at `scope`? App scope is always owner-only. */
 export function canWrite(key: string, scope: Scope, rank: Rank): WriteCheck {
@@ -76,7 +76,7 @@ export function canWrite(key: string, scope: Scope, rank: Rank): WriteCheck {
 // Resolving: most specific scope wins, locks from above are honoured
 // ---------------------------------------------------------------------------
 
-export const PRECEDENCE: readonly Scope[] = [
+const PRECEDENCE: readonly Scope[] = [
   "app",
   "server",
   "category",
@@ -131,7 +131,7 @@ export function resolve(key: string, layers: readonly Layer[]): Resolved | undef
 // Writing one value (immutable)
 // ---------------------------------------------------------------------------
 
-export type SetResult = { ok: true; values: Values } | { ok: false; reason: string };
+type SetResult = { ok: true; values: Values } | { ok: false; reason: string };
 
 /** Sets a key in a layer, enforcing registry, scope, permission and range. Setting the default removes the key. */
 export function setValue(values: Values, scope: Scope, key: string, value: unknown, rank: Rank): SetResult {
@@ -235,8 +235,8 @@ export function applyPreset(values: Values, presetId: string): Values | null {
 // Export / import (one scope layer as JSON)
 // ---------------------------------------------------------------------------
 
-export const EXPORT_FORMAT = "relay-settings";
-export const EXPORT_VERSION = 1;
+const EXPORT_FORMAT = "relay-settings";
+const EXPORT_VERSION = 1;
 const MAX_IMPORT_CHARS = 32_000;
 
 export function exportValues(values: Values, scope: Scope): string {
@@ -245,7 +245,7 @@ export function exportValues(values: Values, scope: Scope): string {
   return JSON.stringify({ format: EXPORT_FORMAT, version: EXPORT_VERSION, scope, values: clean }, null, 2);
 }
 
-export type ImportResult =
+type ImportResult =
   { ok: true; values: Values; dangerous: string[] } | { ok: false; errors: { key: string; reason: string }[] };
 
 /**

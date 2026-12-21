@@ -11,7 +11,7 @@ import {
 import { canUseDevices, deviceProblem, type DeviceProblem } from "./media";
 import { startTone } from "./sound";
 
-export type CallPhase = "idle" | "outgoing" | "incoming" | "connecting" | "active" | "ended";
+type CallPhase = "idle" | "outgoing" | "incoming" | "connecting" | "active" | "ended";
 
 export interface CallState {
   phase: CallPhase;

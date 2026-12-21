@@ -13,14 +13,7 @@ import {
 
 const CACHE_KEY = "relay:settings:blob:v1";
 const DEVICE_KEY = "relay:settings:device:v1";
-export const WRITE_DELAY_MS = 2000;
-
-/** Plain document <-> stored string. Phase 1/7 swaps this for sealing with the account key. */
-export interface Codec {
-  seal(plain: string): string | Promise<string>;
-  open(stored: string): string | Promise<string>;
-}
-const plainCodec: Codec = { seal: (s) => s, open: (s) => s };
+const WRITE_DELAY_MS = 2000;
 
 export interface Transport {
   get(): Promise<{ blob: string | null; version: number }>;
@@ -86,7 +79,6 @@ export class SettingsStore {
 
   constructor(
     private transport: Transport = httpTransport,
-    private codec: Codec = plainCodec,
     private delay = WRITE_DELAY_MS,
   ) {
     this.loadLocal();
@@ -180,7 +172,7 @@ export class SettingsStore {
     const remote = await this.transport.get();
     if (remote.version < this.state.version) return;
     if (remote.version === this.state.version && !this.state.dirty) return;
-    const theirs = remote.blob ? parseBlob(await this.codec.open(remote.blob)) : emptyBlob();
+    const theirs = remote.blob ? parseBlob(remote.blob) : emptyBlob();
     if (this.state.dirty) {
       // Unsent local edits go on top of what another device saved, then get sent.
       this.state = { ...this.state, doc: mergeDocs(theirs, this.state.doc), version: remote.version };
@@ -211,7 +203,7 @@ export class SettingsStore {
   private async send(): Promise<void> {
     for (let attempt = 0; attempt < 2; attempt++) {
       const sent = this.state.doc;
-      const res = await this.transport.put(await this.codec.seal(serializeBlob(sent)), this.state.version);
+      const res = await this.transport.put(serializeBlob(sent), this.state.version);
       if (res.ok) {
         const unchanged = this.state.doc === sent;
         this.state = { ...this.state, version: res.version, dirty: !unchanged };
@@ -219,7 +211,7 @@ export class SettingsStore {
         if (!unchanged) this.schedule();
         return;
       }
-      const theirs = res.blob ? parseBlob(await this.codec.open(res.blob)) : emptyBlob();
+      const theirs = res.blob ? parseBlob(res.blob) : emptyBlob();
       const doc = mergeDocs(theirs, this.state.doc);
       this.state = { ...this.state, doc, version: res.version };
       this.emit();

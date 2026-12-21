@@ -32,6 +32,8 @@ interface Attachment {
 const BUCKET_SIZE = 8;
 const REFILL_MS = 1000;
 const UNATTACHED_MEDIA_TTL_MS = 60 * 60 * 1000;
+/** Most scheduled messages sent in one alarm run; the rest wait for the next (the alarm is re-armed). */
+const MAX_SCHEDULED_PER_ALARM = 20;
 const CHUNK_BYTES = 1_000_000;
 const EMOJI_RE = /^\p{Extended_Pictographic}/u;
 
@@ -117,6 +119,8 @@ export class ChatRoom extends DurableObject<Env> {
       silent       INTEGER NOT NULL DEFAULT 0,
       created_at   INTEGER NOT NULL
     )`);
+    this.sql.exec("CREATE INDEX IF NOT EXISTS scheduled_send_at ON scheduled (send_at)");
+    this.sql.exec("CREATE INDEX IF NOT EXISTS media_attached_created ON media (attached, created_at)");
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
 
@@ -236,7 +240,7 @@ export class ChatRoom extends DurableObject<Env> {
       );
     } catch (err) {
       // The chat changed in the meantime (left the group, blocked, admins-only…): the message is dropped.
-      console.log("scheduled message not sent:", err instanceof Error ? err.message : err);
+      console.warn("[room] scheduled message not sent:", err instanceof Error ? err.name : "error");
     }
     this.sendScheduledList(row.user_id);
   }
@@ -533,7 +537,11 @@ export class ChatRoom extends DurableObject<Env> {
     );
     this.sql.exec("DELETE FROM media WHERE attached = 0 AND created_at < ?", cutoff);
     const due = this.sql
-      .exec<{ id: string }>("SELECT id FROM scheduled WHERE send_at <= ? ORDER BY send_at", Date.now() + 1000)
+      .exec<{ id: string }>(
+        "SELECT id FROM scheduled WHERE send_at <= ? ORDER BY send_at LIMIT ?",
+        Date.now() + 1000,
+        MAX_SCHEDULED_PER_ALARM,
+      )
       .toArray();
     for (const { id } of due) await this.deliverScheduled(id);
     await this.rearm();

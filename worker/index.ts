@@ -67,7 +67,7 @@ const FIFTEEN_MIN = 15 * 60 * 1000;
 export default {
   /** Every 15 minutes: remove disappearing messages whose timer ran out, plus housekeeping. */
   async scheduled(_controller, env, ctx): Promise<void> {
-    ctx.waitUntil(expireMessages(env).then((n) => void (n && console.log("expired messages:", n))));
+    ctx.waitUntil(expireMessages(env).then((n) => void (n && console.warn("[cron] expired messages:", n))));
   },
 
   async fetch(request, env): Promise<Response> {

@@ -1,5 +1,5 @@
 /** Where a value can live. Later (more specific) scopes win over earlier ones where the setting allows them. */
-export const SCOPES = [
+const SCOPES = [
   "app",
   "server",
   "category",
@@ -48,16 +48,16 @@ interface Base {
   dangerous?: boolean;
 }
 
-export interface BoolDef extends Base {
+interface BoolDef extends Base {
   type: "bool";
   default: boolean;
 }
-export interface EnumDef extends Base {
+interface EnumDef extends Base {
   type: "enum";
   options: readonly string[];
   default: string;
 }
-export interface NumberDef extends Base {
+interface NumberDef extends Base {
   type: "number";
   min: number;
   max: number;
@@ -65,18 +65,18 @@ export interface NumberDef extends Base {
   default: number;
   unit?: "px" | "percent" | "minutes";
 }
-export interface StringDef extends Base {
+interface StringDef extends Base {
   type: "string";
   maxLength: number;
   default: string;
 }
-export interface ColorDef extends Base {
+interface ColorDef extends Base {
   type: "color";
   /** accent: palette name or #rrggbb. bubble: also the named gradients. */
   palette: "accent" | "bubble";
   default: string;
 }
-export interface ListDef extends Base {
+interface ListDef extends Base {
   type: "list";
   maxItems: number;
   itemMaxLength: number;

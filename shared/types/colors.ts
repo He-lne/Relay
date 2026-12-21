@@ -41,7 +41,7 @@ function readableOn(hex: string, background: string, target = 4.5): string {
  *  - `onDark`:  the color used as text on a dark background
  * All pairs meet WCAG AA (4.5:1) — checked by a script against white and zinc-900.
  */
-export interface PaletteColor {
+interface PaletteColor {
   label: string;
   hex: string;
   ink: string;
@@ -86,7 +86,7 @@ export const PALETTE = {
 export type ColorName = keyof typeof PALETTE;
 
 /** A custom color picked with the color picker. */
-export type HexColor = `#${string}`;
+type HexColor = `#${string}`;
 
 /** App color: a palette color or any custom color. */
 export type AccentColor = ColorName | HexColor;
@@ -95,12 +95,12 @@ export function isHexColor(v: unknown): v is HexColor {
   return typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);
 }
 
-export function luminance(hex: string): number {
+function luminance(hex: string): number {
   const [r, g, b] = rgb(hex);
   return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
 }
 
-export function contrast(a: string, b: string): number {
+function contrast(a: string, b: string): number {
   const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
   return (x + 0.05) / (y + 0.05);
 }
@@ -121,7 +121,7 @@ export function colorInfo(color: AccentColor): PaletteColor {
 }
 
 /** Gradient bubbles (bubbles only — the app color is always a solid color). */
-export interface BubbleGradient {
+interface BubbleGradient {
   label: string;
   from: string;
   to: string;
@@ -150,9 +150,6 @@ export const GRADIENTS = {
 export type GradientName = keyof typeof GRADIENTS;
 
 export type BubbleStyle = ColorName | GradientName | HexColor;
-
-/** Kept for older code paths. */
-export type BubbleColor = BubbleStyle;
 
 /** What a bubble style looks like: a CSS background, readable text, and a solid fallback color. */
 export function bubbleLook(style: BubbleStyle): { background: string; ink: string; solid: string } {

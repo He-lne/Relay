@@ -176,7 +176,7 @@ export function PopMenu({
 }
 
 /** The people you can add to groups: friends from accepted 1:1 chats (no blocks). */
-export function friendsFrom(rooms: Room[]): User[] {
+function friendsFrom(rooms: Room[]): User[] {
   const seen = new Map<string, User>();
   for (const r of rooms) {
     if (r.type === "dm" && !r.saved && r.status === "accepted" && r.peer && !r.blocked && !r.blockedMe)
@@ -208,7 +208,7 @@ function SearchBox({
 }
 
 /** Pick several people (with search and removable chips). */
-export function PeoplePicker({
+function PeoplePicker({
   people,
   selected,
   onToggle,
