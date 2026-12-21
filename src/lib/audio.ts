@@ -1,16 +1,3 @@
-import {
-  GtcrnWorkletNode,
-  loadGtcrn,
-  loadRnnoise,
-  NoiseGateWorkletNode,
-  RnnoiseWorkletNode,
-} from "@sapphi-red/web-noise-suppressor";
-import gtcrnWasmUrl from "@sapphi-red/web-noise-suppressor/gtcrn.wasm?url";
-import gtcrnWorkletUrl from "@sapphi-red/web-noise-suppressor/gtcrnWorklet.js?url";
-import gateWorkletUrl from "@sapphi-red/web-noise-suppressor/noiseGateWorklet.js?url";
-import rnnoiseWasmUrl from "@sapphi-red/web-noise-suppressor/rnnoise.wasm?url";
-import rnnoiseSimdWasmUrl from "@sapphi-red/web-noise-suppressor/rnnoise_simd.wasm?url";
-import rnnoiseWorkletUrl from "@sapphi-red/web-noise-suppressor/rnnoiseWorklet.js?url";
 import type { Settings } from "../../shared/types";
 
 export type VoiceSettings = Pick<Settings, "noiseSuppression" | "echoCancellation" | "autoGainControl" | "noiseGate">;
@@ -43,9 +30,6 @@ export function createAudioContext(): AudioContext {
   }
 }
 
-let rnnoiseWasm: Promise<ArrayBuffer> | null = null;
-let gtcrnWasm: Promise<ArrayBuffer> | null = null;
-
 export type AiEngine = "gtcrn" | "rnnoise";
 
 /**
@@ -59,17 +43,6 @@ export function pickAiEngine(): AiEngine {
   const desktop = window.matchMedia("(pointer: fine)").matches;
   return desktop || cores >= 8 ? "gtcrn" : "rnnoise";
 }
-const loadedModules = new WeakMap<AudioContext, Set<string>>();
-
-async function addModule(ctx: AudioContext, url: string) {
-  const set = loadedModules.get(ctx) ?? new Set<string>();
-  if (!set.has(url)) {
-    await ctx.audioWorklet.addModule(url);
-    set.add(url);
-    loadedModules.set(ctx, set);
-  }
-}
-
 export interface ProcessedMic {
   /** Processed audio (plus any video tracks from the input), ready to send or record. */
   stream: MediaStream;
@@ -101,29 +74,15 @@ export async function processMic(raw: MediaStream, v: VoiceSettings, ctx: AudioC
     let engine: AiEngine | undefined;
     if (v.noiseSuppression === "ai") {
       engine = pickAiEngine();
-      let ai: AudioWorkletNode;
-      if (engine === "gtcrn") {
-        gtcrnWasm ??= loadGtcrn({ url: gtcrnWasmUrl });
-        const [wasmBinary] = await Promise.all([gtcrnWasm, addModule(ctx, gtcrnWorkletUrl)]);
-        ai = new GtcrnWorkletNode(ctx, { wasmBinary, maxChannels: 1 });
-      } else {
-        rnnoiseWasm ??= loadRnnoise({ url: rnnoiseWasmUrl, simdUrl: rnnoiseSimdWasmUrl });
-        const [wasmBinary] = await Promise.all([rnnoiseWasm, addModule(ctx, rnnoiseWorkletUrl)]);
-        ai = new RnnoiseWorkletNode(ctx, { wasmBinary, maxChannels: 1 });
-      }
+      const { createAiNode } = await import("./noiseNodes");
+      const ai = await createAiNode(engine, ctx);
       last.connect(ai);
       last = ai;
       nodes.push(ai);
     }
     if (v.noiseGate) {
-      await addModule(ctx, gateWorkletUrl);
-      // Opens when you speak, closes ~0.2 s after you stop.
-      const gate = new NoiseGateWorkletNode(ctx, {
-        openThreshold: -48,
-        closeThreshold: -54,
-        holdMs: 200,
-        maxChannels: 1,
-      });
+      const { createGateNode } = await import("./noiseNodes");
+      const gate = await createGateNode(ctx);
       last.connect(gate);
       last = gate;
       nodes.push(gate);

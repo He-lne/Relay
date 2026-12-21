@@ -18,7 +18,7 @@ import { adoptKey, createDeviceKey, e2eSupported, forgetKey } from "../lib/e2e";
 import { plainText } from "../lib/richText";
 import { playMessageSound } from "../lib/sound";
 import { useLobbySocket } from "../lib/useRoomSocket";
-import { CallPill, CallScreen, useCallMinimized } from "./CallScreen";
+import { CallPill, useCallMinimized } from "./CallPill";
 import { ChatPane } from "./chat/ChatPane";
 import { ConfirmDialog, NewGroupDialog } from "./Dialogs";
 import { InviteDialog, readInviteFromUrl, readProfileFromUrl } from "./InviteDialog";
@@ -32,6 +32,7 @@ export { roomTitle };
 // Loaded only when opened, so the chat starts faster on phones.
 const AdminPanel = lazy(() => import("./admin/AdminPanel").then((m) => ({ default: m.AdminPanel })));
 const SettingsDialog = lazy(() => import("./settings/SettingsDialog").then((m) => ({ default: m.SettingsDialog })));
+const CallScreen = lazy(() => import("./CallScreen").then((m) => ({ default: m.CallScreen })));
 
 export interface Presence {
   online: boolean;
@@ -409,9 +410,22 @@ export function ChatLayout({
 
   const callMinimized = useCallMinimized();
   const [callPeerId, setCallPeerId] = useState<string | null>(null);
-  useEffect(() => calls.subscribe(() => setCallPeerId(calls.getState().peerId)), []);
+  const [callActive, setCallActive] = useState(false);
+  useEffect(
+    () =>
+      calls.subscribe(() => {
+        const state = calls.getState();
+        setCallPeerId(state.peerId);
+        setCallActive(state.phase !== "idle");
+      }),
+    [],
+  );
   const callPeer = rooms.find((r) => r.peer?.id === callPeerId)?.peer ?? null;
-  const callScreen = <CallScreen peer={callPeer} voice={me.settings} onVoiceChange={onVoiceChange} />;
+  const callScreen = callActive ? (
+    <Suspense fallback={null}>
+      <CallScreen peer={callPeer} voice={me.settings} onVoiceChange={onVoiceChange} />
+    </Suspense>
+  ) : null;
 
   // Maintenance mode: everyone but admins waits.
   if (lockedOut) {

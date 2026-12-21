@@ -18,7 +18,7 @@ import { sendToRoom } from "../../lib/sendToRoom";
 import { useRoomSocket, type SocketEvent } from "../../lib/useRoomSocket";
 import { useSecret } from "../../lib/useSecret";
 import { type Presence } from "../ChatLayout";
-import { CallPill, useCallMinimized } from "../CallScreen";
+import { CallPill, useCallMinimized } from "../CallPill";
 import { ChatInfo } from "./ChatInfo";
 import { Composer, type ComposerHandle } from "./Composer";
 import { ConfirmDialog, ForwardDialog } from "../Dialogs";
