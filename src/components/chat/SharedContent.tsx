@@ -82,7 +82,7 @@ export function SharedContent({ room, me, onJump, onOpenImage }: Props) {
                 files: "No documents yet.",
                 links: "No links yet.",
                 voice: "No voice messages yet.",
-                starred: "Long-press or right-click a message and tap Star to keep it here.",
+                starred: "Long-press or end-click a message and tap Star to keep it here.",
               }[tab]
             }
           </p>
@@ -153,7 +153,7 @@ function MediaTile({ message: m, onOpen }: { message: Message; onOpen: () => voi
             </span>
           </span>
           {m.meta?.duration ? (
-            <span className="absolute right-1 bottom-1 rounded bg-black/60 px-1 text-[10px] text-white tabular-nums">
+            <span className="absolute end-1 bottom-1 rounded bg-black/60 px-1 text-[10px] text-white tabular-nums">
               {formatDuration(m.meta.duration)}
             </span>
           ) : null}
@@ -229,7 +229,7 @@ function LinksRow({ message: m, meId, onJump }: { message: Message; meId: string
           </a>
         );
       })}
-      <div className="pl-13">
+      <div className="ps-13">
         <RowMeta message={m} meId={meId} onJump={onJump} />
       </div>
     </div>

@@ -192,7 +192,7 @@ function TwoFactorStep({
         <button
           type="button"
           onClick={onBack}
-          className="-ml-2 flex items-center gap-1 rounded-lg px-2 py-1 text-sm text-zinc-500 hover:bg-zinc-200/60 dark:hover:bg-zinc-900"
+          className="-ms-2 flex items-center gap-1 rounded-lg px-2 py-1 text-sm text-zinc-500 hover:bg-zinc-200/60 dark:hover:bg-zinc-900"
         >
           <BackIcon className="size-4" /> {t("common.back")}
         </button>

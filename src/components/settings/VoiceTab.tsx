@@ -32,7 +32,7 @@ export function VoiceTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) =>
               role="radio"
               aria-checked={s.noiseSuppression === value}
               onClick={() => save({ noiseSuppression: value })}
-              className={`flex w-full items-start gap-3 rounded-xl p-3 text-left ring-1 transition ${
+              className={`flex w-full items-start gap-3 rounded-xl p-3 text-start ring-1 transition ${
                 s.noiseSuppression === value
                   ? "bg-accent/10 ring-2 ring-accent"
                   : "ring-zinc-200 hover:bg-zinc-50 dark:ring-zinc-700 dark:hover:bg-zinc-800"

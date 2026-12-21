@@ -126,7 +126,7 @@ export function PopMenu({
               onClose();
               item.onClick();
             }}
-            className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left transition hover:bg-zinc-100 md:px-3 md:py-2.5 dark:hover:bg-zinc-700/60 ${
+            className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-start transition hover:bg-zinc-100 md:px-3 md:py-2.5 dark:hover:bg-zinc-700/60 ${
               item.danger ? "text-red-600 dark:text-red-400" : ""
             }`}
           >
@@ -196,12 +196,12 @@ function SearchBox({
 }) {
   return (
     <div className="relative">
-      <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-zinc-400" />
+      <SearchIcon className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-zinc-400" />
       <input
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full rounded-xl bg-zinc-100 py-2.5 pr-3 pl-9 text-sm outline-none focus:ring-2 focus:ring-accent/40 dark:bg-zinc-800"
+        className="w-full rounded-xl bg-zinc-100 py-2.5 pe-3 ps-9 text-sm outline-none focus:ring-2 focus:ring-accent/40 dark:bg-zinc-800"
       />
     </div>
   );
@@ -237,7 +237,7 @@ export function PeoplePicker({
             <button
               key={u.id}
               onClick={() => onToggle(u)}
-              className="pop-in flex items-center gap-1.5 rounded-full bg-accent/15 py-0.5 pr-2 pl-0.5 text-sm font-medium text-accent-fg"
+              className="pop-in flex items-center gap-1.5 rounded-full bg-accent/15 py-0.5 pe-2 ps-0.5 text-sm font-medium text-accent-fg"
               aria-label={t("dialog.remove", { name: u.displayName })}
             >
               <Avatar name={u.displayName} seed={u.id} user={u} size="xs" />
@@ -261,12 +261,14 @@ export function PeoplePicker({
                 <button
                   onClick={() => onToggle(u)}
                   aria-pressed={on}
-                  className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                  className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-start transition hover:bg-zinc-100 dark:hover:bg-zinc-800"
                 >
                   <Avatar name={u.displayName} seed={u.id} user={u} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium">{u.displayName}</span>
-                    <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">@{u.username}</span>
+                    <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">
+                      <bdi>@{u.username}</bdi>
+                    </span>
                   </span>
                   <span
                     className={`flex size-6 items-center justify-center rounded-full ring-2 transition ${
@@ -473,7 +475,7 @@ export function ForwardDialog({
             <button
               onClick={() => pick(r)}
               disabled={busy !== null}
-              className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition hover:bg-zinc-100 disabled:opacity-60 dark:hover:bg-zinc-800"
+              className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-start transition hover:bg-zinc-100 disabled:opacity-60 dark:hover:bg-zinc-800"
             >
               <RoomAvatar room={r} />
               <span className="min-w-0 flex-1 truncate text-sm font-medium">{roomTitle(r)}</span>

@@ -63,19 +63,19 @@ export function OwnerConversations() {
     <div className="flex min-h-0 flex-1">
       {/* List */}
       <aside
-        className={`w-full shrink-0 flex-col border-r border-zinc-200 bg-white md:flex md:w-80 lg:w-96 dark:border-zinc-800 dark:bg-zinc-900 ${
+        className={`w-full shrink-0 flex-col border-e border-zinc-200 bg-white md:flex md:w-80 lg:w-96 dark:border-zinc-800 dark:bg-zinc-900 ${
           open ? "hidden" : "flex"
         }`}
       >
         <div className="p-3">
           <div className="relative">
-            <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-zinc-400" />
+            <SearchIcon className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-zinc-400" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Find by person"
               aria-label="Find conversations by person"
-              className="w-full rounded-xl bg-zinc-100 py-2.5 pr-3 pl-9 text-sm outline-none transition placeholder:text-zinc-400 focus:bg-white focus:ring-2 focus:ring-accent/40 dark:bg-zinc-800 dark:focus:bg-zinc-900"
+              className="w-full rounded-xl bg-zinc-100 py-2.5 pe-3 ps-9 text-sm outline-none transition placeholder:text-zinc-400 focus:bg-white focus:ring-2 focus:ring-accent/40 dark:bg-zinc-800 dark:focus:bg-zinc-900"
             />
           </div>
           <p className="mt-2 flex items-center gap-1.5 px-1 text-xs text-zinc-500 dark:text-zinc-400">
@@ -104,19 +104,19 @@ export function OwnerConversations() {
                     <button
                       onClick={() => setOpenId(r.id)}
                       aria-current={r.id === openId ? "true" : undefined}
-                      className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition ${
+                      className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-start transition ${
                         r.id === openId ? "bg-accent/10" : "hover:bg-zinc-100 dark:hover:bg-zinc-800/70"
                       }`}
                     >
                       {/* Two people: small avatars that only overlap at the corner, so both stay readable */}
                       <span className="relative size-10 shrink-0">
                         {a && (
-                          <span className="absolute top-0 left-0">
+                          <span className="absolute top-0 start-0">
                             <Avatar name={a.displayName} seed={a.id} user={a} size={b ? "xs" : "md"} />
                           </span>
                         )}
                         {b && (
-                          <span className="avatar-shape absolute right-0 bottom-0 flex ring-2 ring-white dark:ring-zinc-900">
+                          <span className="avatar-shape absolute end-0 bottom-0 flex ring-2 ring-white dark:ring-zinc-900">
                             <Avatar name={b.displayName} seed={b.id} user={b} size="xs" />
                           </span>
                         )}
@@ -251,13 +251,13 @@ function ConversationViewer({ room, onBack }: { room: AdminRoom; onBack: () => v
           </p>
         </div>
         <div className="relative hidden w-48 sm:block">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-zinc-400" />
+          <SearchIcon className="pointer-events-none absolute top-1/2 start-2.5 size-3.5 -translate-y-1/2 text-zinc-400" />
           <input
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
             placeholder="Filter loaded messages"
             aria-label="Filter loaded messages"
-            className="w-full rounded-lg bg-zinc-100 py-1.5 pr-2 pl-8 text-sm outline-none focus:ring-2 focus:ring-accent/40 dark:bg-zinc-800"
+            className="w-full rounded-lg bg-zinc-100 py-1.5 pe-2 ps-8 text-sm outline-none focus:ring-2 focus:ring-accent/40 dark:bg-zinc-800"
           />
         </div>
       </header>
@@ -414,7 +414,7 @@ function ReadOnlyBubble({
       >
         {m.replyTo && (
           <div
-            className={`mb-1.5 rounded-lg border-l-2 px-2 py-1 text-xs ${right ? "border-white/60 bg-white/15" : "border-accent bg-zinc-100 dark:bg-zinc-800"}`}
+            className={`mb-1.5 rounded-lg border-s-2 px-2 py-1 text-xs ${right ? "border-white/60 bg-white/15" : "border-accent bg-zinc-100 dark:bg-zinc-800"}`}
           >
             <span className="font-medium">{m.replyTo.displayName}</span>
             <span className="block truncate opacity-80">

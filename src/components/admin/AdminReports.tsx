@@ -95,12 +95,12 @@ export function AdminReports({ onToast, onCount }: { onToast: (t: string) => voi
                     <p className="truncate font-semibold">
                       {r.target ? r.target.displayName : "Deleted account"}
                       {r.target && (
-                        <span className="ml-1.5 text-sm font-normal text-zinc-500 dark:text-zinc-400">
-                          @{r.target.username}
+                        <span className="ms-1.5 text-sm font-normal text-zinc-500 dark:text-zinc-400">
+                          <bdi>@{r.target.username}</bdi>
                         </span>
                       )}
                       {r.target?.suspended && (
-                        <span className="ml-2 rounded-md bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold text-red-700 uppercase dark:bg-red-900/40 dark:text-red-300">
+                        <span className="ms-2 rounded-md bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold text-red-700 uppercase dark:bg-red-900/40 dark:text-red-300">
                           Suspended
                         </span>
                       )}
@@ -136,7 +136,7 @@ export function AdminReports({ onToast, onCount }: { onToast: (t: string) => voi
                   </ActionButton>
                   {r.target && !r.target.suspended && (
                     <ActionButton onClick={() => act(r, "suspend")} busy={busy === `${r.id}:suspend`} tone="red">
-                      Suspend @{r.target.username}
+                      Suspend <bdi>@{r.target.username}</bdi>
                     </ActionButton>
                   )}
                 </div>

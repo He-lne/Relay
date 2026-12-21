@@ -80,7 +80,7 @@ export function ToggleItem({
       onClick={onChange}
       role="switch"
       aria-checked={checked}
-      className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800/60"
+      className="flex w-full items-center gap-3 px-4 py-3 text-start text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800/60"
     >
       <span className="text-zinc-500 dark:text-zinc-400">{icon}</span>
       <span className="flex-1">{label}</span>
@@ -122,7 +122,7 @@ export function DangerButton({
 export function SecretKeyCard({ state, name }: { state: SecretState; name: string }) {
   if (state.kind !== "ready") {
     return (
-      <div className="mt-4 w-full rounded-2xl bg-emerald-50 p-4 text-left text-sm text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200">
+      <div className="mt-4 w-full rounded-2xl bg-emerald-50 p-4 text-start text-sm text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200">
         <p className="flex items-center gap-2 font-semibold">
           <LockIcon className="size-4" /> End-to-end encrypted
         </p>
@@ -139,7 +139,7 @@ export function SecretKeyCard({ state, name }: { state: SecretState; name: strin
     );
   }
   return (
-    <div className="mt-4 w-full rounded-2xl bg-emerald-50 p-4 text-left text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200">
+    <div className="mt-4 w-full rounded-2xl bg-emerald-50 p-4 text-start text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200">
       <p className="flex items-center gap-2 text-sm font-semibold">
         <KeyIcon className="size-4" /> Encryption key
       </p>

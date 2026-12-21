@@ -89,11 +89,11 @@ export function CallPill({ peer }: { peer: User | null }) {
       onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && calls.setMinimized(false)}
       aria-label={`Return to call with ${name}`}
       title="Return to the call"
-      className="pop-in flex h-11 min-w-0 shrink-0 cursor-pointer items-center gap-2 rounded-full bg-emerald-600 py-1 pr-1 pl-1 text-white shadow-md ring-1 ring-emerald-400/40 transition hover:bg-emerald-500"
+      className="pop-in flex h-11 min-w-0 shrink-0 cursor-pointer items-center gap-2 rounded-full bg-emerald-600 py-1 pe-1 ps-1 text-white shadow-md ring-1 ring-emerald-400/40 transition hover:bg-emerald-500"
     >
       <span className="relative shrink-0">
         <Avatar name={name} seed={call.peerId ?? "call"} user={peer} size="sm" />
-        <span className="record-pulse absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full bg-white ring-2 ring-emerald-600" />
+        <span className="record-pulse absolute -end-0.5 -bottom-0.5 size-2.5 rounded-full bg-white ring-2 ring-emerald-600" />
       </span>
       <span className="hidden max-w-28 min-w-0 truncate text-sm font-medium lg:block">{name}</span>
       <span className="flex items-center gap-1 text-sm font-semibold tabular-nums">

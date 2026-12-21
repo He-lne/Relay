@@ -202,7 +202,7 @@ export function CallScreen({
             </div>
           )}
           {!call.micOn && (
-            <span className="absolute top-2 left-2 rounded-full bg-black/55 p-1">
+            <span className="absolute top-2 start-2 rounded-full bg-black/55 p-1">
               <MicOffIcon className="size-3.5" />
             </span>
           )}
@@ -282,7 +282,7 @@ export function CallScreen({
               onClick={() => calls.hangUp()}
               aria-label="End call"
               title="End call"
-              className="ml-1 flex h-14 w-20 items-center justify-center rounded-full bg-red-600 shadow-lg transition hover:bg-red-500 active:scale-95"
+              className="ms-1 flex h-14 w-20 items-center justify-center rounded-full bg-red-600 shadow-lg transition hover:bg-red-500 active:scale-95"
             >
               <PhoneOffIcon className="size-7" />
             </button>
@@ -352,7 +352,7 @@ function NoisePanel({
               role="radio"
               aria-checked={selected}
               onClick={() => onChange({ noiseSuppression: value })}
-              className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition ${
+              className={`flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-start transition ${
                 selected ? "bg-white/15 ring-1 ring-white/25" : "hover:bg-white/5"
               }`}
             >
@@ -416,7 +416,7 @@ function PanelToggle({ label, checked, onChange }: { label: string; checked: boo
       aria-checked={checked}
       aria-label={label}
       onClick={onChange}
-      className="flex w-full items-center justify-between gap-3 rounded-xl px-1 py-1.5 text-left text-sm"
+      className="flex w-full items-center justify-between gap-3 rounded-xl px-1 py-1.5 text-start text-sm"
     >
       <span className="text-white/85">{label}</span>
       <span
@@ -461,7 +461,7 @@ function ControlButton({
       {children}
       {badge && (
         <span
-          className={`absolute -top-1 -right-1 rounded-full px-1.5 py-0.5 text-[9px] leading-none font-bold tracking-wide shadow ${
+          className={`absolute -top-1 -end-1 rounded-full px-1.5 py-0.5 text-[9px] leading-none font-bold tracking-wide shadow ${
             badge === "OFF" ? "bg-zinc-600 text-white" : "bg-emerald-500 text-white"
           }`}
         >
@@ -562,10 +562,10 @@ function DraggablePip({ children }: { children: ReactNode }) {
   };
 
   const cornerClass = {
-    tl: "top-20 left-4",
-    tr: "top-20 right-4",
-    bl: "bottom-32 left-4",
-    br: "bottom-32 right-4",
+    tl: "top-20 start-4",
+    tr: "top-20 end-4",
+    bl: "bottom-32 start-4",
+    br: "bottom-32 end-4",
   }[corner];
 
   return (

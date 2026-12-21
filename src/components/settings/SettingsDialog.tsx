@@ -138,7 +138,7 @@ export function SettingsDialog({
       >
         {/* Section list */}
         <nav
-          className={`flex-col border-zinc-200 md:flex md:w-64 md:shrink-0 md:border-r dark:border-zinc-800 ${section ? "hidden" : "flex"} min-h-0 flex-1 md:flex-none`}
+          className={`flex-col border-zinc-200 md:flex md:w-64 md:shrink-0 md:border-e dark:border-zinc-800 ${section ? "hidden" : "flex"} min-h-0 flex-1 md:flex-none`}
           aria-label={t("settings.sections")}
         >
           <div className="flex items-center justify-between px-4 pt-4 pb-2">
@@ -154,12 +154,14 @@ export function SettingsDialog({
           <div className="flex-1 overflow-y-auto px-2 pb-2">
             <button
               onClick={() => setSection("profile")}
-              className="mb-2 flex w-full items-center gap-3 rounded-xl p-2 text-left hover:bg-zinc-100 md:hidden dark:hover:bg-zinc-800"
+              className="mb-2 flex w-full items-center gap-3 rounded-xl p-2 text-start hover:bg-zinc-100 md:hidden dark:hover:bg-zinc-800"
             >
               <Avatar name={me.displayName} seed={me.id} user={me} size="lg" />
               <span className="min-w-0">
                 <span className="block truncate font-semibold">{me.displayName}</span>
-                <span className="block truncate text-sm text-zinc-500 dark:text-zinc-400">@{me.username}</span>
+                <span className="block truncate text-sm text-zinc-500 dark:text-zinc-400">
+                  <bdi>@{me.username}</bdi>
+                </span>
               </span>
             </button>
             <ul className="space-y-0.5">
@@ -168,7 +170,7 @@ export function SettingsDialog({
                   <button
                     onClick={() => setSection(s.id)}
                     aria-current={section === s.id ? "page" : undefined}
-                    className={`flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left transition ${
+                    className={`flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-start transition ${
                       section === s.id ? "bg-accent/10 dark:bg-accent/20" : "hover:bg-zinc-100 dark:hover:bg-zinc-800"
                     }`}
                   >
@@ -192,7 +194,7 @@ export function SettingsDialog({
           <div className="border-t border-zinc-200 px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] dark:border-zinc-800">
             <button
               onClick={signOut}
-              className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left text-sm font-medium text-red-600 transition hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"
+              className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-start text-sm font-medium text-red-600 transition hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"
             >
               <span className="flex size-8 items-center justify-center rounded-lg bg-red-500 text-white">
                 <LogoutIcon className="size-4" />

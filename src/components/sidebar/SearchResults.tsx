@@ -32,12 +32,14 @@ export function SearchResults({
               <button
                 onClick={() => onPick(u)}
                 disabled={opening !== null}
-                className="row-pad flex w-full items-center gap-3 rounded-xl px-3 text-left transition hover:bg-zinc-100 disabled:opacity-60 dark:hover:bg-zinc-800/70"
+                className="row-pad flex w-full items-center gap-3 rounded-xl px-3 text-start transition hover:bg-zinc-100 disabled:opacity-60 dark:hover:bg-zinc-800/70"
               >
                 <Avatar name={u.displayName} seed={u.id} user={u} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{u.displayName}</p>
-                  <p className="truncate text-sm text-zinc-500 dark:text-zinc-400">@{u.username}</p>
+                  <p className="truncate text-sm text-zinc-500 dark:text-zinc-400">
+                    <bdi>@{u.username}</bdi>
+                  </p>
                 </div>
                 {opening === u.id && <Spinner className="size-4 text-zinc-400" />}
               </button>

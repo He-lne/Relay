@@ -4,11 +4,11 @@ import { LockIcon, Spinner } from "../ui";
 /** Empty secret chat: explains what's special about it. */
 export function SecretIntro({ state, name }: { state: SecretState; name: string }) {
   return (
-    <div className="mt-4 max-w-xs rounded-2xl bg-emerald-50 p-4 text-left text-sm text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200">
+    <div className="mt-4 max-w-xs rounded-2xl bg-emerald-50 p-4 text-start text-sm text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200">
       <p className="flex items-center gap-2 font-semibold">
         <LockIcon className="size-4" /> Secret chat
       </p>
-      <ul className="mt-2 list-disc space-y-1 pl-5 text-xs leading-relaxed">
+      <ul className="mt-2 list-disc space-y-1 ps-5 text-xs leading-relaxed">
         <li>End-to-end encrypted: only you and {name} can read it. Not the server, not the admins.</li>
         <li>Lives only on the two devices that set it up.</li>
         <li>Text only. Can't be forwarded. Supports disappearing messages.</li>

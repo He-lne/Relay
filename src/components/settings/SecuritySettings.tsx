@@ -220,7 +220,7 @@ function TwoFactorSection({
       {step === "scan" && setup && (
         <Sheet title="Scan with your authenticator app" onClose={reset}>
           <form onSubmit={confirm} className="space-y-4 pt-1">
-            <ol className="list-decimal space-y-1 pl-5 text-sm text-zinc-600 dark:text-zinc-300">
+            <ol className="list-decimal space-y-1 ps-5 text-sm text-zinc-600 dark:text-zinc-300">
               <li>Open your authenticator app and add an account.</li>
               <li>Scan this code (or tap the button on your phone).</li>
               <li>Type the 6-digit code it shows.</li>

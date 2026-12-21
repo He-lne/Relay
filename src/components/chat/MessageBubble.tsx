@@ -169,12 +169,12 @@ export const MessageBubble = memo(function MessageBubble({
           : undefined
       }
       className={`group relative flex flex-col ${mine ? "items-end" : "items-start"} ${startsGroup ? "group-gap" : "mt-0.5"} ${
-        selecting ? `cursor-pointer rounded-xl ${mine ? "pl-9" : "pl-9"} ${selected ? "bg-accent/10" : ""}` : ""
-      } ${mentionsMe ? "before:absolute before:inset-y-0 before:-left-3 before:w-[3px] before:rounded-full before:bg-amber-400 before:content-['']" : ""}`}
+        selecting ? `cursor-pointer rounded-xl ${mine ? "ps-9" : "ps-9"} ${selected ? "bg-accent/10" : ""}` : ""
+      } ${mentionsMe ? "before:absolute before:inset-y-0 before:-start-3 before:w-[3px] before:rounded-full before:bg-amber-400 before:content-['']" : ""}`}
     >
       {selecting && (
         <span
-          className={`absolute top-1/2 left-1.5 flex size-5.5 -translate-y-1/2 items-center justify-center rounded-full ring-2 transition ${
+          className={`absolute top-1/2 start-1.5 flex size-5.5 -translate-y-1/2 items-center justify-center rounded-full ring-2 transition ${
             selected
               ? "bg-accent text-accent-ink ring-accent"
               : canSelect
@@ -186,7 +186,7 @@ export const MessageBubble = memo(function MessageBubble({
           {selected && <CheckIcon className="size-3.5" />}
         </span>
       )}
-      {showName && <span className="mb-1 ml-3 text-xs font-medium text-zinc-500">{m.displayName}</span>}
+      {showName && <span className="mb-1 ms-3 text-xs font-medium text-zinc-500">{m.displayName}</span>}
 
       <div className={`flex max-w-full items-center gap-1 ${mine ? "flex-row-reverse" : ""}`}>
         <div
@@ -262,7 +262,10 @@ export const MessageBubble = memo(function MessageBubble({
           ) : null}
 
           {!deleted && m.body && !viewOnce && !m.locked && m.kind !== "poll" && (
-            <p className={`whitespace-pre-wrap ${visual ? "px-2.5 pt-1.5 pb-1" : ""} ${emojiOnly ? "big-emoji" : ""}`}>
+            <p
+              dir="auto"
+              className={`whitespace-pre-wrap ${visual ? "px-2.5 pt-1.5 pb-1" : ""} ${emojiOnly ? "big-emoji" : ""}`}
+            >
               {emojiOnly ? m.body : <RichText text={m.body} tinted={tinted} me={meUsername} />}
             </p>
           )}
@@ -296,14 +299,14 @@ export const MessageBubble = memo(function MessageBubble({
       {m.status === "failed" ? (
         <button
           onClick={() => onAction({ type: "retry", message: m })}
-          className="mt-1 mr-1 text-xs font-medium text-red-600 hover:underline dark:text-red-400"
+          className="mt-1 me-1 text-xs font-medium text-red-600 hover:underline dark:text-red-400"
         >
           Not sent · Tap to retry
         </button>
       ) : (
         endsGroup && (
           <span
-            className={`mt-1 flex items-center gap-1 text-[11px] text-zinc-400 tabular-nums ${mine ? "mr-1" : "ml-1"}`}
+            className={`mt-1 flex items-center gap-1 text-[11px] text-zinc-400 tabular-nums ${mine ? "me-1" : "ms-1"}`}
           >
             {m.pinnedAt && !deleted && <PinIcon className="size-3 rotate-45" aria-label="Pinned" />}
             {m.expiresAt && !deleted && <TimerIcon className="size-3" aria-label="Disappearing message" />}
@@ -359,7 +362,7 @@ function ReplyQuote({
   return (
     <button
       onClick={onClick}
-      className={`mb-1.5 flex w-full min-w-0 items-start gap-2 rounded-lg border-l-4 px-2.5 py-1.5 text-left text-sm ${
+      className={`mb-1.5 flex w-full min-w-0 items-start gap-2 rounded-lg border-s-4 px-2.5 py-1.5 text-start text-sm ${
         mine ? "border-current/60 bg-current/10" : "border-accent bg-zinc-100 dark:bg-zinc-900/60"
       }`}
     >
@@ -393,7 +396,7 @@ function mediaBox(m: UiMessage) {
 function UploadBadge({ progress }: { progress?: number }) {
   const pct = progress !== undefined ? Math.round(progress * 100) : null;
   return (
-    <span className="absolute top-2 right-2 flex items-center gap-1 rounded-full bg-black/55 px-1.5 py-1 text-[11px] font-medium text-white tabular-nums">
+    <span className="absolute top-2 end-2 flex items-center gap-1 rounded-full bg-black/55 px-1.5 py-1 text-[11px] font-medium text-white tabular-nums">
       {pct !== null && pct < 100 ? (
         <svg viewBox="0 0 20 20" className="size-3.5 -rotate-90" aria-hidden="true">
           <circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" strokeOpacity=".3" strokeWidth="3" />
@@ -430,7 +433,7 @@ function VideoContent({ message: m }: { message: UiMessage }) {
         aria-label={m.body || "Video"}
       />
       {m.meta?.duration ? (
-        <span className="pointer-events-none absolute bottom-2 left-2 rounded bg-black/60 px-1.5 py-0.5 text-[11px] font-medium text-white tabular-nums">
+        <span className="pointer-events-none absolute bottom-2 start-2 rounded bg-black/60 px-1.5 py-0.5 text-[11px] font-medium text-white tabular-nums">
           {formatDuration(m.meta.duration)}
         </span>
       ) : null}
@@ -490,7 +493,7 @@ function CallContent({
   return (
     <button
       onClick={() => onCallBack(!!call?.video)}
-      className="flex items-center gap-3 py-0.5 text-left"
+      className="flex items-center gap-3 py-0.5 text-start"
       title={call?.video ? "Video call back" : "Call back"}
     >
       <span
@@ -606,7 +609,7 @@ function Reactions({
     counts.set(emoji, { count: c.count + 1, mineToo: c.mineToo || userId === meId });
   }
   return (
-    <div className={`relative z-10 -mt-1.5 flex flex-wrap gap-1 ${mine ? "mr-2 justify-end" : "ml-2"}`}>
+    <div className={`relative z-10 -mt-1.5 flex flex-wrap gap-1 ${mine ? "me-2 justify-end" : "ms-2"}`}>
       {[...counts].map(([emoji, { count, mineToo }]) => (
         <button
           key={emoji}
@@ -672,7 +675,7 @@ function PollContent({
                   if (poll.multiple) setPicked((p) => (p.includes(i) ? p.filter((x) => x !== i) : [...p, i]));
                   else onVote([i]);
                 }}
-                className={`relative block w-full overflow-hidden rounded-lg px-2.5 py-1.5 text-left text-sm transition ${
+                className={`relative block w-full overflow-hidden rounded-lg px-2.5 py-1.5 text-start text-sm transition ${
                   voted
                     ? "cursor-default"
                     : tinted
@@ -683,7 +686,7 @@ function PollContent({
               >
                 {voted && (
                   <span
-                    className={`absolute inset-y-0 left-0 rounded-lg transition-[width] duration-500 ${tinted ? "bg-white/20" : counts[i] === top ? "bg-accent/20" : "bg-zinc-200/70 dark:bg-zinc-700/70"}`}
+                    className={`absolute inset-y-0 start-0 rounded-lg transition-[width] duration-500 ${tinted ? "bg-white/20" : counts[i] === top ? "bg-accent/20" : "bg-zinc-200/70 dark:bg-zinc-700/70"}`}
                     style={{ width: `${pct}%` }}
                     aria-hidden="true"
                   />
@@ -780,7 +783,7 @@ function LinkCard({ url, tinted }: { url: string; tinted: boolean }) {
       target="_blank"
       rel="noopener noreferrer nofollow"
       onClick={(e) => e.stopPropagation()}
-      className={`mt-1.5 block rounded-lg border-l-4 px-2.5 py-1.5 text-sm ${
+      className={`mt-1.5 block rounded-lg border-s-4 px-2.5 py-1.5 text-sm ${
         tinted ? "border-current/60 bg-current/10" : "border-accent bg-zinc-100 dark:bg-zinc-900/60"
       }`}
     >

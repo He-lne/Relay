@@ -19,7 +19,7 @@ export function GroupName({ room, onSaved }: { room: Room; onSaved: (r: Room) =>
         title="Rename group"
       >
         {room.name ?? "Group"}
-        <PencilIcon className="ml-1.5 inline size-4 align-[-0.1em] text-zinc-400 opacity-60 group-hover:opacity-100" />
+        <PencilIcon className="ms-1.5 inline size-4 align-[-0.1em] text-zinc-400 opacity-60 group-hover:opacity-100" />
       </button>
     );
   }
@@ -180,7 +180,7 @@ function BannedList({ room }: { room: Room }) {
     <div className="mt-3 overflow-hidden rounded-2xl ring-1 ring-zinc-200 dark:ring-zinc-800">
       <button
         onClick={() => setOpen(!open)}
-        className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800/60"
+        className="flex w-full items-center gap-3 px-4 py-3 text-start text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800/60"
         aria-expanded={open}
       >
         <XIcon className="size-5 text-zinc-500 dark:text-zinc-400" />

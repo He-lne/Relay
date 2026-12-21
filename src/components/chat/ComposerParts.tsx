@@ -20,7 +20,7 @@ export function AttachItem({
       type="button"
       role="menuitem"
       onClick={onClick}
-      className="flex w-full items-center gap-3 px-3 py-2 text-left text-sm font-medium transition hover:bg-zinc-100 dark:hover:bg-zinc-700/60"
+      className="flex w-full items-center gap-3 px-3 py-2 text-start text-sm font-medium transition hover:bg-zinc-100 dark:hover:bg-zinc-700/60"
     >
       <span className={`flex size-9 items-center justify-center rounded-full text-white ${color}`}>{icon}</span>
       {label}

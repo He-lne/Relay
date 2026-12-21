@@ -157,7 +157,7 @@ export function StatusSection({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: M
             role="radio"
             aria-checked={me.settings.presence === value}
             onClick={() => save({ presence: value })}
-            className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-medium ring-1 transition ${
+            className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-start text-sm font-medium ring-1 transition ${
               me.settings.presence === value
                 ? "bg-accent/10 ring-2 ring-accent"
                 : "ring-zinc-200 hover:bg-zinc-50 dark:ring-zinc-700 dark:hover:bg-zinc-800"
@@ -271,7 +271,9 @@ function BlockedSection() {
               <Avatar name={u.displayName} seed={u.id} user={u} size="sm" />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">{u.displayName}</p>
-                <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">@{u.username}</p>
+                <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">
+                  <bdi>@{u.username}</bdi>
+                </p>
               </div>
               <button
                 onClick={() => unblock(u)}

@@ -95,7 +95,7 @@ export function Avatar({
       )}
       {online && (
         <span
-          className={`absolute right-0 bottom-0 ${dot} rounded-full bg-emerald-500 ring-2 ring-white dark:ring-zinc-900`}
+          className={`absolute end-0 bottom-0 ${dot} rounded-full bg-emerald-500 ring-2 ring-white dark:ring-zinc-900`}
           aria-label="Online"
         />
       )}
@@ -124,7 +124,7 @@ const base = {
 } as const;
 
 export const SendIcon = (p: IconProps) => (
-  <svg {...base} {...p}>
+  <svg {...base} {...p} className={`${p.className ?? ""} rtl:-scale-x-100`}>
     <path d="m22 2-7 20-4-9-9-4z" />
     <path d="M22 2 11 13" />
   </svg>
@@ -136,12 +136,12 @@ export const SearchIcon = (p: IconProps) => (
   </svg>
 );
 export const BackIcon = (p: IconProps) => (
-  <svg {...base} {...p}>
+  <svg {...base} {...p} className={`${p.className ?? ""} rtl:-scale-x-100`}>
     <path d="m15 18-6-6 6-6" />
   </svg>
 );
 export const LogoutIcon = (p: IconProps) => (
-  <svg {...base} {...p}>
+  <svg {...base} {...p} className={`${p.className ?? ""} rtl:-scale-x-100`}>
     <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
     <path d="m16 17 5-5-5-5" />
     <path d="M21 12H9" />
@@ -220,7 +220,7 @@ export const TrashIcon = (p: IconProps) => (
   </svg>
 );
 export const ReplyIcon = (p: IconProps) => (
-  <svg {...base} {...p}>
+  <svg {...base} {...p} className={`${p.className ?? ""} rtl:-scale-x-100`}>
     <path d="M9 17 4 12l5-5" />
     <path d="M20 18v-2a4 4 0 0 0-4-4H4" />
   </svg>
@@ -447,7 +447,7 @@ export const StarIcon = ({ filled, ...p }: IconProps & { filled?: boolean }) => 
   </svg>
 );
 export const ForwardIcon = (p: IconProps) => (
-  <svg {...base} {...p}>
+  <svg {...base} {...p} className={`${p.className ?? ""} rtl:-scale-x-100`}>
     <path d="m15 17 5-5-5-5" />
     <path d="M4 18v-2a4 4 0 0 1 4-4h12" />
   </svg>
@@ -543,7 +543,7 @@ export const UserIcon = (p: IconProps) => (
   </svg>
 );
 export const ChevronRightIcon = (p: IconProps) => (
-  <svg {...base} {...p}>
+  <svg {...base} {...p} className={`${p.className ?? ""} rtl:-scale-x-100`}>
     <path d="m9 18 6-6-6-6" />
   </svg>
 );

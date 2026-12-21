@@ -45,13 +45,13 @@ export function AuditLog() {
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative sm:w-80">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-zinc-400" />
+          <SearchIcon className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-zinc-400" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search the log"
             aria-label="Search the audit log"
-            className="w-full rounded-xl border border-zinc-200 bg-white py-2.5 pr-3 pl-9 text-sm outline-none transition placeholder:text-zinc-400 focus:border-accent focus:ring-4 focus:ring-accent/15 dark:border-zinc-800 dark:bg-zinc-900"
+            className="w-full rounded-xl border border-zinc-200 bg-white py-2.5 pe-3 ps-9 text-sm outline-none transition placeholder:text-zinc-400 focus:border-accent focus:ring-4 focus:ring-accent/15 dark:border-zinc-800 dark:bg-zinc-900"
           />
         </div>
       </div>
@@ -74,9 +74,15 @@ export function AuditLog() {
                 </span>
                 <div className="min-w-0 flex-1 text-sm">
                   <p>
-                    <span className="font-medium">@{e.adminUsername}</span>{" "}
+                    <span className="font-medium">
+                      <bdi>@{e.adminUsername}</bdi>
+                    </span>{" "}
                     <span className="text-zinc-600 dark:text-zinc-400">{ACTION_LABELS[e.action] ?? e.action}</span>{" "}
-                    {e.targetUsername && <span className="font-medium">@{e.targetUsername}</span>}
+                    {e.targetUsername && (
+                      <span className="font-medium">
+                        <bdi>@{e.targetUsername}</bdi>
+                      </span>
+                    )}
                   </p>
                   {e.details && (
                     <p className="mt-0.5 break-words text-xs text-zinc-500 dark:text-zinc-400">{e.details}</p>

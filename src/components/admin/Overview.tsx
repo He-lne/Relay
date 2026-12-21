@@ -79,7 +79,7 @@ export function Overview({ onOpenUsers }: { onOpenUsers: () => void }) {
                 const max = stats.topSenders[0].messages;
                 return (
                   <li key={u.id} className="flex items-center gap-3">
-                    <span className="w-4 text-right text-xs text-zinc-400 tabular-nums">{i + 1}</span>
+                    <span className="w-4 text-end text-xs text-zinc-400 tabular-nums">{i + 1}</span>
                     <Avatar name={u.displayName} seed={u.id} user={u} size="sm" />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-baseline justify-between gap-2">
@@ -170,7 +170,7 @@ function ActivityChart({ daily }: { daily: AdminStats["daily"] }) {
         {/* recessive gridlines */}
         {[1, 0.5, 0].map((f) => (
           <div key={f} className="absolute inset-x-0 flex items-center gap-2" style={{ bottom: `${f * 100}%` }}>
-            <span className="w-7 -translate-y-1/2 text-right text-[10px] text-zinc-400 tabular-nums">
+            <span className="w-7 -translate-y-1/2 text-end text-[10px] text-zinc-400 tabular-nums">
               {Math.round(top * f).toLocaleString()}
             </span>
             <span
@@ -179,7 +179,7 @@ function ActivityChart({ daily }: { daily: AdminStats["daily"] }) {
           </div>
         ))}
         <div
-          className="absolute inset-y-0 right-0 left-9 flex items-end gap-0.5"
+          className="absolute inset-y-0 end-0 start-9 flex items-end gap-0.5"
           role="img"
           aria-label={`Messages per day for the last 14 days, ${total} in total`}
         >
@@ -203,7 +203,7 @@ function ActivityChart({ daily }: { daily: AdminStats["daily"] }) {
           ))}
         </div>
       </div>
-      <div className="mt-1.5 ml-9 flex justify-between text-[10px] text-zinc-400">
+      <div className="mt-1.5 ms-9 flex justify-between text-[10px] text-zinc-400">
         <span>{label(daily[0].day)}</span>
         <span>{label(daily[daily.length - 1].day)}</span>
       </div>

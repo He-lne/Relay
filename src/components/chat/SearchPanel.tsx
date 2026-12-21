@@ -67,19 +67,19 @@ export function SearchPanel({
           <BackIcon className="size-5" />
         </button>
         <div className="relative flex-1">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-zinc-400" />
+          <SearchIcon className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-zinc-400" />
           <input
             ref={inputRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search messages, captions and files"
             aria-label="Search messages"
-            className="w-full rounded-xl bg-zinc-100 py-2.5 pr-9 pl-9 text-sm outline-none focus:ring-2 focus:ring-accent/40 dark:bg-zinc-800"
+            className="w-full rounded-xl bg-zinc-100 py-2.5 pe-9 ps-9 text-sm outline-none focus:ring-2 focus:ring-accent/40 dark:bg-zinc-800"
           />
           {query && (
             <button
               onClick={() => setQuery("")}
-              className="absolute top-1/2 right-2 -translate-y-1/2 rounded-md p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+              className="absolute top-1/2 end-2 -translate-y-1/2 rounded-md p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
               aria-label="Clear"
             >
               <XIcon className="size-4" />
@@ -105,7 +105,7 @@ export function SearchPanel({
               <li key={m.id}>
                 <button
                   onClick={() => onPick(m.id)}
-                  className="flex w-full items-start gap-3 px-4 py-3 text-left transition hover:bg-zinc-50 dark:hover:bg-zinc-800/60"
+                  className="flex w-full items-start gap-3 px-4 py-3 text-start transition hover:bg-zinc-50 dark:hover:bg-zinc-800/60"
                 >
                   <span className="mt-0.5 shrink-0 text-zinc-400">
                     {m.kind === "file" ? (

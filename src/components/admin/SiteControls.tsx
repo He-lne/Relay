@@ -120,7 +120,7 @@ export function SiteControls({ onToast }: { onToast: (msg: string) => void }) {
         <h2 className="flex items-center gap-2 font-semibold">
           <ShieldIcon className="size-4 text-amber-600" /> What the owner can do
         </h2>
-        <ul className="mt-2 list-disc space-y-1 pl-5 text-zinc-600 dark:text-zinc-300">
+        <ul className="mt-2 list-disc space-y-1 ps-5 text-zinc-600 dark:text-zinc-300">
           <li>
             Everything admins can: create, edit, suspend, sign out and delete accounts, reset passwords, see stats and
             the audit log.

@@ -172,7 +172,7 @@ export function AppearanceTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: M
               >
                 <span className="bubble-fill h-2.5 w-7 rounded-full" />
                 {s.wallpaper === name && (
-                  <span className="absolute top-1.5 left-1.5 flex size-4 items-center justify-center rounded-full bg-accent text-accent-ink">
+                  <span className="absolute top-1.5 start-1.5 flex size-4 items-center justify-center rounded-full bg-accent text-accent-ink">
                     <CheckIcon className="size-3" />
                   </span>
                 )}
@@ -238,7 +238,7 @@ function StylePicker({
             role="radio"
             aria-checked={value === id}
             onClick={() => onPick(id)}
-            className={`flex items-center gap-2 rounded-full py-1 pr-3 pl-1 text-xs font-medium ring-1 transition ${
+            className={`flex items-center gap-2 rounded-full py-1 pe-3 ps-1 text-xs font-medium ring-1 transition ${
               value === id
                 ? "bg-accent/10 text-accent-fg ring-2 ring-accent"
                 : "ring-zinc-200 hover:bg-zinc-50 dark:ring-zinc-700 dark:hover:bg-zinc-800"
@@ -359,7 +359,7 @@ export function AppearancePreview({ me }: { me: Me }) {
           <span className="msg-text bubble-fill bubble-shape join-br bubble-pad transition-colors">
             Love it! Mine's this one <span className="underline underline-offset-2">relay.app</span>
           </span>
-          <span className="mt-0.5 mr-1 flex items-center gap-1 text-[11px] text-zinc-400">
+          <span className="mt-0.5 me-1 flex items-center gap-1 text-[11px] text-zinc-400">
             9:41 <span className="text-accent-fg">✓✓</span>
           </span>
         </div>

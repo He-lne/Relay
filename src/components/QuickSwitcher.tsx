@@ -67,7 +67,7 @@ export function QuickSwitcher({
         className="pop-in flex max-h-[70dvh] w-full max-w-lg flex-col overflow-hidden rounded-3xl bg-white shadow-2xl ring-1 ring-zinc-900/10 dark:bg-zinc-900 dark:ring-white/10"
       >
         <div className="relative border-b border-zinc-200 dark:border-zinc-800">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-5 size-5 -translate-y-1/2 text-zinc-400" />
+          <SearchIcon className="pointer-events-none absolute top-1/2 start-5 size-5 -translate-y-1/2 text-zinc-400" />
           <input
             autoFocus
             value={q}
@@ -87,7 +87,7 @@ export function QuickSwitcher({
               }
             }}
             placeholder="Where do you want to go?"
-            className="w-full bg-transparent py-4 pr-5 pl-13 text-base outline-none"
+            className="w-full bg-transparent py-4 pe-5 ps-13 text-base outline-none"
             aria-label="Search chats"
             role="combobox"
             aria-expanded="true"
@@ -100,13 +100,15 @@ export function QuickSwitcher({
               <button
                 onMouseMove={() => setIndex(i)}
                 onClick={() => choose(r)}
-                className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left ${i === index ? "bg-accent/10 dark:bg-accent/20" : ""}`}
+                className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-start ${i === index ? "bg-accent/10 dark:bg-accent/20" : ""}`}
               >
                 <RoomAvatar room={r} size="sm" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium">{roomTitle(r)}</span>
                   {r.peer && !r.saved && (
-                    <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">@{r.peer.username}</span>
+                    <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">
+                      <bdi>@{r.peer.username}</bdi>
+                    </span>
                   )}
                 </span>
                 {r.unreadCount > 0 && (

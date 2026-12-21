@@ -43,7 +43,7 @@ export function ChatsTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) =>
                 role="radio"
                 aria-checked={s.font === id}
                 onClick={() => save({ font: id })}
-                className={`rounded-xl px-3 py-2.5 text-left ring-1 transition ${s.font === id ? "bg-accent/10 ring-2 ring-accent" : "ring-zinc-200 hover:bg-zinc-50 dark:ring-zinc-700 dark:hover:bg-zinc-800"}`}
+                className={`rounded-xl px-3 py-2.5 text-start ring-1 transition ${s.font === id ? "bg-accent/10 ring-2 ring-accent" : "ring-zinc-200 hover:bg-zinc-50 dark:ring-zinc-700 dark:hover:bg-zinc-800"}`}
                 style={{ fontFamily: f.stack }}
               >
                 <span className="block text-lg leading-tight">Aa</span>

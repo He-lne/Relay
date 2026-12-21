@@ -95,7 +95,7 @@ export function ChatInfo(props: Props) {
         aria-hidden="true"
       />
       <aside
-        className="panel slide-up safe-top fixed inset-0 z-40 flex flex-col bg-white md:inset-y-2 md:right-2 md:left-auto md:w-[24rem] md:shadow-2xl xl:static xl:z-auto xl:w-96 xl:shrink-0 xl:shadow-none dark:bg-zinc-900"
+        className="panel slide-up safe-top fixed inset-0 z-40 flex flex-col bg-white md:inset-y-2 md:end-2 md:start-auto md:w-[24rem] md:shadow-2xl xl:static xl:z-auto xl:w-96 xl:shrink-0 xl:shadow-none dark:bg-zinc-900"
         aria-label={heading}
       >
         <div className="flex items-center justify-between px-4 py-3">
@@ -135,7 +135,11 @@ export function ChatInfo(props: Props) {
                 {title}
               </h3>
             )}
-            {peer && isDm && <p className="text-sm text-zinc-500 dark:text-zinc-400">@{peer.username}</p>}
+            {peer && isDm && (
+              <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                <bdi>@{peer.username}</bdi>
+              </p>
+            )}
             <p
               className={`mt-1 text-sm ${presence?.online && isDm ? (profile?.dnd ? "text-red-600 dark:text-red-400" : "text-accent-fg") : "text-zinc-500 dark:text-zinc-400"}`}
             >
@@ -178,7 +182,7 @@ export function ChatInfo(props: Props) {
             {room.secret && <SecretKeyCard state={secretState} name={peer?.displayName ?? title} />}
 
             {profile && isDm && (
-              <div className="mt-4 w-full space-y-3 rounded-2xl bg-zinc-50 p-4 text-left dark:bg-zinc-800/60">
+              <div className="mt-4 w-full space-y-3 rounded-2xl bg-zinc-50 p-4 text-start dark:bg-zinc-800/60">
                 <div>
                   <p className="text-xs font-medium tracking-wide text-zinc-400 uppercase">Bio</p>
                   <p className={`mt-0.5 text-sm whitespace-pre-wrap ${profile.bio ? "" : "text-zinc-400 italic"}`}>
@@ -226,7 +230,7 @@ export function ChatInfo(props: Props) {
                   <li key={m.id}>
                     <button
                       onClick={() => props.onJump(m.id)}
-                      className="w-full rounded-xl px-3 py-2 text-left hover:bg-zinc-50 dark:hover:bg-zinc-800/60"
+                      className="w-full rounded-xl px-3 py-2 text-start hover:bg-zinc-50 dark:hover:bg-zinc-800/60"
                     >
                       <span className="block text-xs font-semibold text-accent-fg">
                         {m.userId === me.id ? "You" : m.displayName}

@@ -86,7 +86,7 @@ export function AdminPanel({ me, onClose, callPill }: { me: Me; onClose: () => v
             >
               {label}
               {id === "reports" && openReports > 0 && (
-                <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 text-[11px] font-semibold text-white">
+                <span className="ms-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 text-[11px] font-semibold text-white">
                   {openReports}
                 </span>
               )}

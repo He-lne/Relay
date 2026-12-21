@@ -81,13 +81,13 @@ export function Users({ me, onToast }: { me: Me; onToast: (msg: string) => void 
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative sm:w-80">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-zinc-400" />
+          <SearchIcon className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-zinc-400" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search by name or username"
             aria-label="Search users"
-            className="w-full rounded-xl border border-zinc-200 bg-white py-2.5 pr-3 pl-9 text-sm outline-none transition placeholder:text-zinc-400 focus:border-accent focus:ring-4 focus:ring-accent/15 dark:border-zinc-800 dark:bg-zinc-900"
+            className="w-full rounded-xl border border-zinc-200 bg-white py-2.5 pe-3 ps-9 text-sm outline-none transition placeholder:text-zinc-400 focus:border-accent focus:ring-4 focus:ring-accent/15 dark:border-zinc-800 dark:bg-zinc-900"
           />
         </div>
         <button
@@ -145,8 +145,8 @@ export function Users({ me, onToast }: { me: Me; onToast: (msg: string) => void 
             <span>User</span>
             <span>Joined</span>
             <span>Last login</span>
-            <span className="text-right">Messages</span>
-            <span className="text-right">Devices</span>
+            <span className="text-end">Messages</span>
+            <span className="text-end">Devices</span>
             <span />
           </div>
           <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
@@ -166,7 +166,7 @@ export function Users({ me, onToast }: { me: Me; onToast: (msg: string) => void 
                       {u.suspendedAt && <Badge tone="red">Suspended</Badge>}
                     </p>
                     <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">
-                      @{u.username}
+                      <bdi>@{u.username}</bdi>
                       {u.online && <span className="text-emerald-600 dark:text-emerald-400"> · online</span>}
                     </p>
                   </div>
@@ -177,7 +177,7 @@ export function Users({ me, onToast }: { me: Me; onToast: (msg: string) => void 
                 >
                   Edit
                 </button>
-                <p className="col-start-1 row-start-2 pl-11 text-xs text-zinc-500 md:hidden dark:text-zinc-400">
+                <p className="col-start-1 row-start-2 ps-11 text-xs text-zinc-500 md:hidden dark:text-zinc-400">
                   {u.messageCount.toLocaleString()} messages · last login{" "}
                   {u.lastLoginAt ? formatRelative(u.lastLoginAt) : "never"}
                 </p>
@@ -193,10 +193,10 @@ export function Users({ me, onToast }: { me: Me; onToast: (msg: string) => void 
                 >
                   {u.lastLoginAt ? formatRelative(u.lastLoginAt) : "Never"}
                 </span>
-                <span className="hidden text-right text-sm tabular-nums md:col-start-4 md:row-start-1 md:block">
+                <span className="hidden text-end text-sm tabular-nums md:col-start-4 md:row-start-1 md:block">
                   {u.messageCount.toLocaleString()}
                 </span>
-                <span className="hidden text-right text-sm tabular-nums md:col-start-5 md:row-start-1 md:block">
+                <span className="hidden text-end text-sm tabular-nums md:col-start-5 md:row-start-1 md:block">
                   {u.activeSessions}
                 </span>
               </li>

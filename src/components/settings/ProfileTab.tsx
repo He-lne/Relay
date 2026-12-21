@@ -59,7 +59,7 @@ export function ProfileTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) 
 
   return (
     <form onSubmit={save} className="mx-auto max-w-xl space-y-5">
-      <div className="flex flex-col items-center gap-4 text-center sm:flex-row sm:text-left">
+      <div className="flex flex-col items-center gap-4 text-center sm:flex-row sm:text-start">
         <button
           type="button"
           onClick={() => fileRef.current?.click()}
@@ -75,7 +75,7 @@ export function ProfileTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) 
         <div className="space-y-2">
           <p className="font-medium">{me.displayName}</p>
           <p className="text-sm text-zinc-500 dark:text-zinc-400">
-            @{me.username}
+            <bdi>@{me.username}</bdi>
             {me.superAdmin ? " · Owner" : me.role === "admin" ? " · Admin" : ""}
           </p>
           <div className="flex justify-center gap-2 sm:justify-start">

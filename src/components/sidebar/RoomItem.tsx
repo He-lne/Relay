@@ -75,7 +75,7 @@ export const RoomItem = memo(function RoomItem({
       onTouchEnd={() => window.clearTimeout(press.current.timer)}
       onTouchMove={() => window.clearTimeout(press.current.timer)}
       aria-current={active ? "page" : undefined}
-      className={`no-callout row-pad flex w-full items-center gap-3 rounded-xl px-3 text-left transition-colors ${
+      className={`no-callout row-pad flex w-full items-center gap-3 rounded-xl px-3 text-start transition-colors ${
         active ? "bg-accent/10 dark:bg-accent/20" : "hover:bg-zinc-100 dark:hover:bg-zinc-800/70"
       }`}
     >

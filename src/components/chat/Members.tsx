@@ -84,7 +84,9 @@ export function Members({ room, me, rooms, onRoomsChanged }: Props) {
               <Avatar name={m.displayName} seed={m.id} user={m} size="sm" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium">{m.id === me.id ? "You" : m.displayName}</span>
-                <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">@{m.username}</span>
+                <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">
+                  <bdi>@{m.username}</bdi>
+                </span>
               </span>
               {m.groupRole === "admin" && (
                 <span className="rounded-md bg-accent/15 px-1.5 py-0.5 text-[10px] font-semibold text-accent-fg uppercase">
