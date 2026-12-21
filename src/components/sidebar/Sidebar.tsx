@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   isMuted,
   MUTE_FOREVER,
@@ -7,14 +7,14 @@ import {
   type Room,
   type SiteSettings,
   type User,
-} from "../../shared/types";
-import { api, ApiError } from "../lib/api";
-import { useDrafts } from "../lib/drafts";
-import { plainText } from "../lib/richText";
-import { formatListTime } from "../lib/format";
-import type { PresenceMap } from "./ChatLayout";
-import { PopMenu, type MenuItem } from "./Dialogs";
-import { RoomAvatar, roomTitle } from "./RoomAvatar";
+} from "../../../shared/types";
+import { api, ApiError } from "../../lib/api";
+import { useDrafts } from "../../lib/drafts";
+import { plainText } from "../../lib/richText";
+import { formatListTime } from "../../lib/format";
+import type { PresenceMap } from "../ChatLayout";
+import { PopMenu, type MenuItem } from "../Dialogs";
+import { RoomAvatar, roomTitle } from "../RoomAvatar";
 import {
   ArchiveIcon,
   Avatar,
@@ -23,7 +23,6 @@ import {
   BellOffIcon,
   BookmarkIcon,
   ChatIcon,
-  LockIcon,
   Logo,
   MegaphoneIcon,
   PencilIcon,
@@ -35,7 +34,11 @@ import {
   TrashIcon,
   UsersIcon,
   XIcon,
-} from "./ui";
+} from "../ui";
+import { type Folder, iconButton, MUTE_OPTIONS, isIncomingRequest, byListOrder } from "./sidebarShared";
+import { RoomList, RoomSkeleton } from "./RoomList";
+import { RoomItem, Highlight } from "./RoomItem";
+import { SearchResults } from "./SearchResults";
 
 export interface ChatActions {
   onPrefs: (room: Room, patch: { pinned?: boolean; archived?: boolean; mutedUntil?: number | null }) => void;
@@ -60,28 +63,6 @@ interface Props extends ChatActions {
   onOpenSettings: () => void;
   /** A minimized call, shown in the header when no chat is open. */
   callPill?: ReactNode;
-}
-
-type Folder = "all" | "unread" | "personal" | "groups" | "secret";
-
-const iconButton =
-  "rounded-lg p-2 text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100";
-
-const MUTE_OPTIONS: [string, number][] = [
-  ["For 1 hour", 60 * 60 * 1000],
-  ["For 8 hours", 8 * 60 * 60 * 1000],
-  ["For 1 day", 24 * 60 * 60 * 1000],
-  ["For 1 week", 7 * 24 * 60 * 60 * 1000],
-];
-
-function isIncomingRequest(r: Room, meId: string) {
-  return r.status === "pending" && r.requestedBy !== meId && !r.secret;
-}
-
-/** Pinned chats first, then most recent activity. */
-function byListOrder(a: Room, b: Room) {
-  if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-  return (b.lastMessage?.createdAt ?? b.createdAt) - (a.lastMessage?.createdAt ?? a.createdAt);
 }
 
 export function Sidebar({
@@ -661,268 +642,5 @@ export function Sidebar({
 
       {menu && <PopMenu at={menu.at} title={menu.title} items={menu.items} onClose={() => setMenu(null)} />}
     </aside>
-  );
-}
-
-function RoomList({
-  rooms,
-  me,
-  activeId,
-  presence,
-  onSelect,
-  onMenu,
-  empty,
-}: {
-  rooms: Room[];
-  me: Me;
-  activeId: string | null;
-  presence: PresenceMap;
-  onSelect: (id: string) => void;
-  onMenu: (room: Room, at: { x: number; y: number }) => void;
-  empty: string;
-}) {
-  const drafts = useDrafts();
-  if (rooms.length === 0)
-    return <p className="px-4 py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">{empty}</p>;
-  return (
-    <ul className="space-y-0.5">
-      {rooms.map((room) => (
-        <li key={room.id}>
-          <RoomItem
-            room={room}
-            meId={me.id}
-            active={room.id === activeId}
-            online={!!(room.peer && !room.secret && presence[room.peer.id]?.online)}
-            previews={me.settings.listPreviews}
-            draft={drafts[room.id]}
-            onSelect={onSelect}
-            onMenu={onMenu}
-          />
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-const LONG_PRESS_MS = 450;
-
-const RoomItem = memo(function RoomItem({
-  room,
-  meId,
-  active,
-  online,
-  previews,
-  draft,
-  onSelect,
-  onMenu,
-}: {
-  room: Room;
-  meId: string;
-  active: boolean;
-  online: boolean;
-  previews: boolean;
-  draft?: string;
-  onSelect: (id: string) => void;
-  onMenu: (room: Room, at: { x: number; y: number }) => void;
-}) {
-  const press = useRef<{ timer: number; fired: boolean }>({ timer: 0, fired: false });
-  const title = roomTitle(room);
-  const last = room.lastMessage;
-  const muted = isMuted(room);
-  const unread = room.unreadCount > 0 && !active;
-  const preview =
-    room.status === "pending"
-      ? room.secret
-        ? room.requestedBy === meId
-          ? "Waiting for them to join the secret chat"
-          : "🔒 Invited you to a secret chat"
-        : room.requestedBy === meId
-          ? "Request sent · waiting for them to accept"
-          : "Sent you a friend request"
-      : last
-        ? `${last.userId === meId && !room.saved ? "You: " : ""}${plainText(last.preview)}`
-        : room.saved
-          ? "Save messages, links and files here"
-          : room.secret
-            ? "End-to-end encrypted"
-            : "No messages yet";
-
-  return (
-    <button
-      onClick={() => {
-        if (press.current.fired) {
-          press.current.fired = false;
-          return;
-        }
-        onSelect(room.id);
-      }}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        onMenu(room, { x: e.clientX, y: e.clientY });
-      }}
-      onTouchStart={(e) => {
-        const t = e.touches[0];
-        press.current.fired = false;
-        press.current.timer = window.setTimeout(() => {
-          press.current.fired = true;
-          navigator.vibrate?.(10);
-          onMenu(room, { x: t.clientX, y: t.clientY });
-        }, LONG_PRESS_MS);
-      }}
-      onTouchEnd={() => window.clearTimeout(press.current.timer)}
-      onTouchMove={() => window.clearTimeout(press.current.timer)}
-      aria-current={active ? "page" : undefined}
-      className={`no-callout row-pad flex w-full items-center gap-3 rounded-xl px-3 text-left transition-colors ${
-        active ? "bg-accent/10 dark:bg-accent/20" : "hover:bg-zinc-100 dark:hover:bg-zinc-800/70"
-      }`}
-    >
-      <RoomAvatar room={room} online={online} />
-      <div className="min-w-0 flex-1">
-        <div className="flex items-baseline justify-between gap-2">
-          <p
-            className={`flex min-w-0 items-center gap-1 truncate text-sm ${unread ? "font-semibold" : "font-medium"} ${
-              room.secret ? "text-emerald-700 dark:text-emerald-400" : ""
-            }`}
-          >
-            {room.secret && <LockIcon className="size-3.5 shrink-0" />}
-            {room.type === "group" && <UsersIcon className="size-3.5 shrink-0 text-zinc-400" />}
-            <span className="truncate">{title}</span>
-            {muted && <BellOffIcon className="size-3.5 shrink-0 text-zinc-400" aria-label="Muted" />}
-          </p>
-          {last && (
-            <span
-              className={`shrink-0 text-xs tabular-nums ${unread && !muted ? "font-semibold text-accent-fg" : "text-zinc-400"}`}
-            >
-              {formatListTime(last.createdAt)}
-            </span>
-          )}
-        </div>
-        {previews && (
-          <div className="flex items-center gap-2">
-            <p
-              className={`min-w-0 flex-1 truncate text-sm ${
-                unread
-                  ? "font-medium text-zinc-800 dark:text-zinc-200"
-                  : last
-                    ? "text-zinc-500 dark:text-zinc-400"
-                    : "text-zinc-400 italic"
-              }`}
-            >
-              {draft && !active && room.status === "accepted" ? (
-                <>
-                  <span className="font-medium text-red-600 dark:text-red-400">Draft: </span>
-                  {draft.replace(/\s+/g, " ")}
-                </>
-              ) : (
-                preview
-              )}
-            </p>
-            {room.mentions > 0 && !active && (
-              <span
-                className="pop-in flex size-5 shrink-0 items-center justify-center rounded-full bg-accent text-[12px] font-bold text-accent-ink"
-                aria-label={`${room.mentions} mentions`}
-                title="You were mentioned"
-              >
-                @
-              </span>
-            )}
-            {unread ? (
-              <span
-                className={`pop-in flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums ${
-                  muted ? "bg-zinc-300 text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200" : "bg-accent text-accent-ink"
-                }`}
-                aria-label={`${room.unreadCount} unread`}
-              >
-                {room.unreadCount > 99 ? "99+" : room.unreadCount}
-              </span>
-            ) : (
-              room.pinned && <PinIcon className="size-3.5 shrink-0 rotate-45 text-zinc-400" aria-label="Pinned" />
-            )}
-          </div>
-        )}
-      </div>
-      {!previews && unread && (
-        <span
-          className={`flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold ${muted ? "bg-zinc-300 dark:bg-zinc-700" : "bg-accent text-accent-ink"}`}
-        >
-          {room.unreadCount > 99 ? "99+" : room.unreadCount}
-        </span>
-      )}
-    </button>
-  );
-});
-
-/** Shows the part of a message around the search term, with the term in bold. */
-function Highlight({ text, q }: { text: string; q: string }) {
-  const i = text.toLowerCase().indexOf(q.toLowerCase());
-  if (i < 0) return <>{text}</>;
-  const start = Math.max(0, i - 20);
-  return (
-    <>
-      {start > 0 ? "…" : ""}
-      {text.slice(start, i)}
-      <strong className="font-semibold text-zinc-900 dark:text-zinc-100">{text.slice(i, i + q.length)}</strong>
-      {text.slice(i + q.length)}
-    </>
-  );
-}
-
-function SearchResults({
-  results,
-  searching,
-  opening,
-  onPick,
-}: {
-  results: User[];
-  searching: boolean;
-  opening: string | null;
-  onPick: (u: User) => void;
-}) {
-  return (
-    <>
-      <p className="px-3 pt-1 pb-2 text-xs font-medium tracking-wide text-zinc-400 uppercase">People</p>
-      {searching && results.length === 0 ? (
-        <div className="flex justify-center py-8 text-zinc-400">
-          <Spinner className="size-5" />
-        </div>
-      ) : results.length === 0 ? (
-        <p className="px-4 py-6 text-center text-sm text-zinc-500 dark:text-zinc-400">No users found.</p>
-      ) : (
-        <ul className="space-y-0.5">
-          {results.map((u) => (
-            <li key={u.id}>
-              <button
-                onClick={() => onPick(u)}
-                disabled={opening !== null}
-                className="row-pad flex w-full items-center gap-3 rounded-xl px-3 text-left transition hover:bg-zinc-100 disabled:opacity-60 dark:hover:bg-zinc-800/70"
-              >
-                <Avatar name={u.displayName} seed={u.id} user={u} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{u.displayName}</p>
-                  <p className="truncate text-sm text-zinc-500 dark:text-zinc-400">@{u.username}</p>
-                </div>
-                {opening === u.id && <Spinner className="size-4 text-zinc-400" />}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </>
-  );
-}
-
-function RoomSkeleton() {
-  return (
-    <ul className="space-y-1 px-1" aria-hidden="true">
-      {Array.from({ length: 6 }, (_, i) => (
-        <li key={i} className="flex items-center gap-3 px-2 py-2.5">
-          <span className="avatar-shape size-10 animate-pulse bg-zinc-200 dark:bg-zinc-800" />
-          <span className="flex-1 space-y-2">
-            <span className="block h-3 w-1/2 animate-pulse rounded bg-zinc-200 dark:bg-zinc-800" />
-            <span className="block h-3 w-3/4 animate-pulse rounded bg-zinc-100 dark:bg-zinc-800/60" />
-          </span>
-        </li>
-      ))}
-    </ul>
   );
 }

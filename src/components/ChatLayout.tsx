@@ -24,7 +24,7 @@ import { ConfirmDialog, NewGroupDialog } from "./Dialogs";
 import { InviteDialog, readInviteFromUrl, readProfileFromUrl } from "./InviteDialog";
 import { QuickSwitcher } from "./QuickSwitcher";
 import { roomTitle } from "./RoomAvatar";
-import { Sidebar } from "./Sidebar";
+import { Sidebar } from "./sidebar/Sidebar";
 import { ChatIcon, KeyIcon, LockIcon, Logo, WrenchIcon, XIcon } from "./ui";
 
 export { roomTitle };
