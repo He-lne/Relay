@@ -11,18 +11,13 @@ export function roomTitle(room: Room): string {
 }
 
 /** Avatar for any chat: Saved Messages (bookmark), groups (initials), secret chats (with a lock badge). */
-export function RoomAvatar({
-  room,
-  size = "md",
-  online,
-}: {
-  room: Room;
-  size?: keyof typeof SIZES;
-  online?: boolean;
-}) {
+export function RoomAvatar({ room, size = "md", online }: { room: Room; size?: keyof typeof SIZES; online?: boolean }) {
   if (room.saved) {
     return (
-      <span className={`${SIZES[size]} avatar-shape inline-flex shrink-0 items-center justify-center bg-accent text-accent-ink`} aria-hidden="true">
+      <span
+        className={`${SIZES[size]} avatar-shape inline-flex shrink-0 items-center justify-center bg-accent text-accent-ink`}
+        aria-hidden="true"
+      >
         <BookmarkIcon className={ICONS[size]} />
       </span>
     );
@@ -32,12 +27,17 @@ export function RoomAvatar({
   }
   if (room.type === "group" && size === "xl") {
     return (
-      <span className={`${SIZES[size]} avatar-shape inline-flex shrink-0 items-center justify-center bg-accent/15 text-accent-fg`} aria-hidden="true">
+      <span
+        className={`${SIZES[size]} avatar-shape inline-flex shrink-0 items-center justify-center bg-accent/15 text-accent-fg`}
+        aria-hidden="true"
+      >
         <UsersIcon className={ICONS[size]} />
       </span>
     );
   }
-  const avatar = <Avatar name={roomTitle(room)} seed={room.peer?.id ?? room.id} user={room.peer} size={size} online={online} />;
+  const avatar = (
+    <Avatar name={roomTitle(room)} seed={room.peer?.id ?? room.id} user={room.peer} size={size} online={online} />
+  );
   if (!room.secret) return avatar;
   return (
     <span className="relative inline-flex shrink-0">

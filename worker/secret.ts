@@ -84,7 +84,9 @@ export async function updatePrefs(request: Request, env: Env, roomId: string): P
 
   if (typeof body.pinned === "boolean") {
     if (body.pinned) {
-      const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM room_members WHERE user_id = ?1 AND pinned_at IS NOT NULL")
+      const count = await env.DB.prepare(
+        "SELECT COUNT(*) AS n FROM room_members WHERE user_id = ?1 AND pinned_at IS NOT NULL",
+      )
         .bind(me.id)
         .first<{ n: number }>();
       if ((count?.n ?? 0) >= 10) throw new HttpError(400, "You can pin up to 10 chats.");
@@ -133,7 +135,8 @@ export async function deleteChat(request: Request, env: Env, roomId: string): Pr
   if (!membership) throw new HttpError(404, "Chat not found.");
   const r = await roomRow(env, roomId);
   if (!r) throw new HttpError(404, "Chat not found.");
-  if (r.type === "group" && membership.role !== "admin") throw new HttpError(403, "Only group admins can delete the group.");
+  if (r.type === "group" && membership.role !== "admin")
+    throw new HttpError(403, "Only group admins can delete the group.");
 
   const members = await roomMemberIds(env.DB, roomId);
   await env.DB.prepare("DELETE FROM rooms WHERE id = ?1").bind(roomId).run();
@@ -158,7 +161,8 @@ export async function startSecret(request: Request, env: Env, dmId: string): Pro
   if (dm.dm_key.startsWith("secret:") || dm.dm_key.startsWith("saved:")) {
     throw new HttpError(400, "Start a secret chat from your normal chat with this person.");
   }
-  if (dm.status !== "accepted") throw new HttpError(400, "You can start a secret chat once your friend request is accepted.");
+  if (dm.status !== "accepted")
+    throw new HttpError(400, "You can start a secret chat once your friend request is accepted.");
 
   const otherId = (await roomMemberIds(env.DB, dmId)).find((id) => id !== me.id);
   if (!otherId) throw new HttpError(404, "Chat not found.");
@@ -167,7 +171,9 @@ export async function startSecret(request: Request, env: Env, dmId: string): Pro
 
   // One secret chat per pair at a time (end the old one to start fresh).
   const secretKey = `secret:${[me.id, otherId].sort().join(":")}`;
-  const existing = await env.DB.prepare("SELECT id FROM rooms WHERE dm_key = ?1").bind(secretKey).first<{ id: string }>();
+  const existing = await env.DB.prepare("SELECT id FROM rooms WHERE dm_key = ?1")
+    .bind(secretKey)
+    .first<{ id: string }>();
   if (existing) {
     const [result] = await listRooms(env, me.id, existing.id);
     return json({ room: result, existing: true });

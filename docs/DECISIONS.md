@@ -12,4 +12,5 @@
 - Devices: **Android phones and Windows PCs** (plus Mariam/friends' browsers). Priority builds: PWA, Android APK (with phone screenshare), Windows installer. macOS, Linux and iPhone native apps are dropped from the plan unless Anas asks later (iPhone stays PWA-only; no Apple account, no ReplayKit).
 
 ## Autonomous-run decisions (agent, 2026-12-21)
+
 - Phase 0 step 8 (rate limits): dropped, as the plan itself proposes (near-zero saving, would loosen per-user limits).

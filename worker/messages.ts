@@ -102,11 +102,22 @@ export async function hydrateMessages(db: D1Database, rows: MessageRow[]): Promi
   const placeholders = ids.map((_, i) => `?${i + 1}`).join(",");
 
   const pollIds = rows.filter((r) => r.kind === "poll").map((r) => r.id);
-  const [reactions, views, votes] = await db.batch<{ message_id: string; user_id: string; emoji?: string; option_idx?: number }>([
-    db.prepare(`SELECT message_id, user_id, emoji FROM message_reactions WHERE message_id IN (${placeholders})`).bind(...ids),
+  const [reactions, views, votes] = await db.batch<{
+    message_id: string;
+    user_id: string;
+    emoji?: string;
+    option_idx?: number;
+  }>([
+    db
+      .prepare(`SELECT message_id, user_id, emoji FROM message_reactions WHERE message_id IN (${placeholders})`)
+      .bind(...ids),
     db.prepare(`SELECT message_id, user_id FROM media_views WHERE message_id IN (${placeholders})`).bind(...ids),
     pollIds.length
-      ? db.prepare(`SELECT message_id, user_id, option_idx FROM poll_votes WHERE message_id IN (${pollIds.map((_, i) => `?${i + 1}`).join(",")})`).bind(...pollIds)
+      ? db
+          .prepare(
+            `SELECT message_id, user_id, option_idx FROM poll_votes WHERE message_id IN (${pollIds.map((_, i) => `?${i + 1}`).join(",")})`,
+          )
+          .bind(...pollIds)
       : db.prepare("SELECT NULL AS message_id WHERE 0"),
   ]);
   const voteMap = new Map<string, Record<string, number[]>>();

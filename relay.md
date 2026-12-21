@@ -5,6 +5,7 @@ Repo: github.com/Anas2103/Relay (public). Local: ~/Anas/Projects/Relay. Cloned 2
 Runs entirely on Cloudflare free tier. ~9.3k lines TS/TSX, 97 tracked files, no tests.
 
 ## Stack
+
 React 19 + TypeScript + Tailwind v4 + Vite (client in `src/`), Cloudflare Worker (`worker/`),
 D1 (SQLite) for users/rooms/messages, two Durable Objects: `ChatRoom` (one per conversation:
 live sockets + that chat's media in its own SQLite) and `Lobby` (one global: presence, sidebar events).
@@ -12,6 +13,7 @@ Shared types/password rules in `shared/`. Config: `wrangler.jsonc` (D1 id inside
 expires disappearing messages).
 
 ## Layout
+
 - `worker/index.ts` router + security headers; `auth.ts` sessions/rate limits; `security.ts` 2FA, devices, login;
   `rooms.ts` DMs/history/media/sockets; `room.ts` ChatRoom DO; `lobby.ts` Lobby DO; `features.ts` groups, invites,
   pins, stars, previews, expiry; `secret.ts` E2E secret chats; `moderation.ts` reports/bans; `admin.ts` admin+owner
@@ -22,12 +24,14 @@ expires disappearing messages).
 - `scripts/` make-icons.mjs, vapid-keys.mjs.
 
 ## Commands
+
 `npm install` · `npm run db:migrate:local` · `npm run dev` (localhost:5173) · `npm run typecheck` · `npm run build`
 · `npm run db:migrate:remote` · `npm run deploy` (builds + wrangler deploy). Needs `npx wrangler login`.
 Optional secrets via `wrangler secret put`: TURN_KEY_ID, TURN_KEY_API_TOKEN, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY.
 Make owner: `wrangler d1 execute relay-chat-db --remote --command "UPDATE users SET role='admin', super_admin=1 WHERE username='X'"`.
 
 ## Key design rules (do not break)
+
 - Worker authenticates and checks room membership BEFORE forwarding to any Durable Object; 404 not 403 on no access.
 - No endpoint, for any role, returns message content to admins. Secret chats are ciphertext only; server refuses
   plaintext there and ciphertext in normal chats. Private key non-extractable.
@@ -35,6 +39,7 @@ Make owner: `wrangler d1 execute relay-chat-db --remote --command "UPDATE users 
 - Session tokens stored hashed; PBKDF2 100k passwords; uploads typed by magic bytes.
 
 ## Scan results (2026-12-21)
+
 - Secrets: none found in tree or git history (.env/.dev.vars* are gitignored);
   Grep hits were just "secret:" dm_key prefixes.
 - No TODO/FIXME markers. Latest commit 4a98c10 "README: link other projects".
@@ -42,16 +47,19 @@ Make owner: `wrangler d1 execute relay-chat-db --remote --command "UPDATE users 
 - Known limits (documented): no per-message forward secrecy in secret chats; screenshots can't be blocked.
 
 ## Status / next
+
 Feature-complete per README roadmap. Open items: automated tests in CI, native mobile app.
 Update this file at the end of each session.
 
 ## Claude skills (linked in .claude/skills from ~/Anas/Claude)
+
 UI: impeccable, ui-ux-pro-max, web-design-guidelines, react-best-practices, composition-patterns, frontend-design, design-review.
 Logic: workers-best-practices, durable-objects, wrangler, workers-profiling, web-perf, test-driven-development, systematic-debugging, complexity-killer.
 Process: writing-plans, review, qa, webapp-testing, verification-before-completion, careful, ship.
 Workflow: `/plan <task>` first, approve, then build. Agents: cf-free-tier-auditor, ui-slop-reviewer, code-slop-reviewer. Free-plan limits: ~/Anas/Claude/references/cf-free-tier.md (shared by both apps).
 
 ## Master plan
+
 Full improvement plan: `docs/MASTER_PLAN.md` (Discord-class, encrypted, SFU voice/4K screenshare). Do the first phase not marked Done; run `/plan` first. Decisions are answered in `docs/DECISIONS.md`. Old data is wiped only at first deploy, after confirming with Anas.
 Options catalog (every setting, by role): `docs/OPTIONS_CATALOG.md`. Every feature must add its settings registry entries.
 Node (installed 2026-12-21, deps done): run commands as `nix --extra-experimental-features 'nix-command flakes' shell nixpkgs#nodejs_22 -c <cmd>` (no system changes).

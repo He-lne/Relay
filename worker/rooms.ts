@@ -365,7 +365,9 @@ export async function uploadMedia(request: Request, env: Env, url: URL, roomId: 
   await assertAccepted(env, roomId);
   if (await roomHasBlock(env, roomId, me.id)) throw new HttpError(403, "You can't send messages in this chat.");
   // Secret chats are text-only: a file uploaded here would sit on the server unencrypted.
-  const kind0 = await env.DB.prepare("SELECT dm_key FROM rooms WHERE id = ?1").bind(roomId).first<{ dm_key: string | null }>();
+  const kind0 = await env.DB.prepare("SELECT dm_key FROM rooms WHERE id = ?1")
+    .bind(roomId)
+    .first<{ dm_key: string | null }>();
   if (kind0?.dm_key?.startsWith("secret:")) throw new HttpError(403, "Secret chats are text-only.");
   await rateLimit(env, `upload:${me.id}`, 60, TEN_MIN);
 
@@ -391,7 +393,13 @@ export async function getMediaFile(env: Env, request: Request, roomId: string, m
     "SELECT user_id, kind, media_id, meta, deleted_at FROM messages WHERE id = ?1 AND room_id = ?2",
   )
     .bind(messageId, roomId)
-    .first<{ user_id: string; kind: MessageKind; media_id: string | null; meta: string | null; deleted_at: number | null }>();
+    .first<{
+      user_id: string;
+      kind: MessageKind;
+      media_id: string | null;
+      meta: string | null;
+      deleted_at: number | null;
+    }>();
   if (!msg || msg.deleted_at !== null || !msg.media_id) throw new HttpError(404, "File not found.");
 
   const viewOnce = (JSON.parse(msg.meta ?? "{}") as MediaMeta).viewOnce === true;
@@ -411,7 +419,10 @@ export async function getMediaFile(env: Env, request: Request, roomId: string, m
     const data = await stub.readMedia(msg.media_id, start, end);
     if (!data) throw new HttpError(404, "File not found.");
     return range
-      ? new Response(data, { status: 206, headers: { ...headers, "Content-Range": `bytes ${start}-${end}/${info.size}` } })
+      ? new Response(data, {
+          status: 206,
+          headers: { ...headers, "Content-Range": `bytes ${start}-${end}/${info.size}` },
+        })
       : new Response(data, { headers });
   }
 
@@ -463,7 +474,12 @@ export async function acceptRequest(request: Request, env: Env, roomId: string):
 }
 
 /** Turns a request into a normal chat and tells the requester (and both sides' online status). */
-export async function markAccepted(env: Env, roomId: string, accepterId: string, requesterId: string | null): Promise<void> {
+export async function markAccepted(
+  env: Env,
+  roomId: string,
+  accepterId: string,
+  requesterId: string | null,
+): Promise<void> {
   await env.DB.prepare("UPDATE rooms SET status = 'accepted' WHERE id = ?1").bind(roomId).run();
   await room(env, roomId).setAccepted();
   if (requesterId) {
@@ -495,7 +511,11 @@ export async function assertAccepted(env: Env, roomId: string): Promise<void> {
 // ---------- Blocking ----------
 
 /** Whether a block exists in each direction between two people. */
-export async function blockState(env: Env, meId: string, otherId: string): Promise<{ iBlocked: boolean; blockedMe: boolean }> {
+export async function blockState(
+  env: Env,
+  meId: string,
+  otherId: string,
+): Promise<{ iBlocked: boolean; blockedMe: boolean }> {
   const { results } = await env.DB.prepare(
     "SELECT blocker_id FROM blocks WHERE (blocker_id = ?1 AND blocked_id = ?2) OR (blocker_id = ?2 AND blocked_id = ?1)",
   )

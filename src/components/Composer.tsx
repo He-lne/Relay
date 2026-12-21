@@ -78,8 +78,7 @@ interface Props {
 }
 
 type Pending =
-  | { kind: "image"; image: PreparedImage; url: string }
-  | { kind: "video"; video: PreparedVideo; url: string };
+  { kind: "image"; image: PreparedImage; url: string } | { kind: "video"; video: PreparedVideo; url: string };
 
 const TYPING_SEND_INTERVAL = 2500;
 const TYPING_IDLE_MS = 3000;
@@ -182,7 +181,12 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
     mention && mentionables?.length
       ? mentionables
           .filter((u) => u.id !== meId)
-          .filter((u) => !mention.query || u.username.toLowerCase().startsWith(mention.query.toLowerCase()) || u.displayName.toLowerCase().includes(mention.query.toLowerCase()))
+          .filter(
+            (u) =>
+              !mention.query ||
+              u.username.toLowerCase().startsWith(mention.query.toLowerCase()) ||
+              u.displayName.toLowerCase().includes(mention.query.toLowerCase()),
+          )
           .slice(0, 6)
       : [];
 
@@ -438,7 +442,9 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
             )}
             <div className="min-w-0 flex-1 border-l-2 border-accent pl-2.5">
               <p className="text-xs font-semibold text-accent-fg">
-                {editing ? "Editing message" : `Replying to ${context.userId === meId ? "yourself" : context.displayName}`}
+                {editing
+                  ? "Editing message"
+                  : `Replying to ${context.userId === meId ? "yourself" : context.displayName}`}
               </p>
               <p className="truncate text-sm text-zinc-600 dark:text-zinc-300">{contextText}</p>
             </div>
@@ -468,15 +474,24 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
               {recording === "starting" ? (
                 <>
                   <Spinner className="size-4 text-zinc-400" />
-                  <span className="text-sm text-zinc-500 dark:text-zinc-400">Allow the microphone to start recording…</span>
+                  <span className="text-sm text-zinc-500 dark:text-zinc-400">
+                    Allow the microphone to start recording…
+                  </span>
                 </>
               ) : (
                 <>
                   <span className="record-pulse size-2.5 shrink-0 rounded-full bg-red-500" />
                   <span className="w-10 shrink-0 text-sm font-medium tabular-nums">{formatDuration(elapsed)}</span>
-                  <div className="flex h-6 min-w-0 flex-1 items-center justify-end gap-[2px] overflow-hidden" aria-hidden="true">
+                  <div
+                    className="flex h-6 min-w-0 flex-1 items-center justify-end gap-[2px] overflow-hidden"
+                    aria-hidden="true"
+                  >
                     {levels.map((l, i) => (
-                      <span key={i} className="w-[3px] shrink-0 rounded-full bg-accent" style={{ height: `${Math.max(12, l * 100)}%` }} />
+                      <span
+                        key={i}
+                        className="w-[3px] shrink-0 rounded-full bg-accent"
+                        style={{ height: `${Math.max(12, l * 100)}%` }}
+                      />
                     ))}
                   </div>
                 </>
@@ -517,10 +532,28 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
                 {menuOpen && (
                   <>
                     <div className="fixed inset-0 z-30" onClick={() => setMenuOpen(false)} />
-                    <div className="pop-in absolute bottom-14 left-0 z-40 w-56 overflow-hidden rounded-2xl bg-white py-1.5 shadow-xl ring-1 ring-zinc-900/10 dark:bg-zinc-800 dark:ring-white/10" role="menu">
-                      <AttachItem icon={<ImageIcon className="size-5" />} color="bg-violet-500" label="Photos & videos" onClick={() => mediaInputRef.current?.click()} />
-                      <AttachItem icon={<CameraIcon className="size-5" />} color="bg-rose-500" label="Camera" onClick={() => cameraInputRef.current?.click()} />
-                      <AttachItem icon={<FileIcon className="size-5" />} color="bg-sky-500" label="Document" onClick={() => docInputRef.current?.click()} />
+                    <div
+                      className="pop-in absolute bottom-14 left-0 z-40 w-56 overflow-hidden rounded-2xl bg-white py-1.5 shadow-xl ring-1 ring-zinc-900/10 dark:bg-zinc-800 dark:ring-white/10"
+                      role="menu"
+                    >
+                      <AttachItem
+                        icon={<ImageIcon className="size-5" />}
+                        color="bg-violet-500"
+                        label="Photos & videos"
+                        onClick={() => mediaInputRef.current?.click()}
+                      />
+                      <AttachItem
+                        icon={<CameraIcon className="size-5" />}
+                        color="bg-rose-500"
+                        label="Camera"
+                        onClick={() => cameraInputRef.current?.click()}
+                      />
+                      <AttachItem
+                        icon={<FileIcon className="size-5" />}
+                        color="bg-sky-500"
+                        label="Document"
+                        onClick={() => docInputRef.current?.click()}
+                      />
                       {onCreatePoll && (
                         <AttachItem
                           icon={<ChartIcon className="size-5" />}
@@ -572,7 +605,11 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
             )}
             <div className="relative flex-1">
               {mentionList.length > 0 && (
-                <ul className="pop-in absolute right-0 bottom-full left-0 z-40 mb-2 overflow-hidden rounded-2xl bg-white p-1 shadow-xl ring-1 ring-zinc-900/10 dark:bg-zinc-800 dark:ring-white/10" role="listbox" aria-label="Mention someone">
+                <ul
+                  className="pop-in absolute right-0 bottom-full left-0 z-40 mb-2 overflow-hidden rounded-2xl bg-white p-1 shadow-xl ring-1 ring-zinc-900/10 dark:bg-zinc-800 dark:ring-white/10"
+                  role="listbox"
+                  aria-label="Mention someone"
+                >
                   {mentionList.map((u, i) => (
                     <li key={u.id} role="option" aria-selected={i === mentionIndex}>
                       <button
@@ -584,7 +621,9 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
                       >
                         <Avatar name={u.displayName} seed={u.id} user={u} size="xs" />
                         <span className="min-w-0 flex-1 truncate text-sm font-medium">{u.displayName}</span>
-                        <span className="shrink-0 truncate text-xs text-zinc-500 dark:text-zinc-400">@{u.username}</span>
+                        <span className="shrink-0 truncate text-xs text-zinc-500 dark:text-zinc-400">
+                          @{u.username}
+                        </span>
                       </button>
                     </li>
                   ))}
@@ -609,7 +648,9 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
                 }`}
               />
               {draft.length > LIMITS.messageMax - 200 && (
-                <span className={`absolute -top-5 right-3 text-xs tabular-nums ${tooLong ? "text-red-500" : "text-zinc-400"}`}>
+                <span
+                  className={`absolute -top-5 right-3 text-xs tabular-nums ${tooLong ? "text-red-500" : "text-zinc-400"}`}
+                >
                   {draft.length}/{LIMITS.messageMax}
                 </span>
               )}
@@ -646,7 +687,10 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
                 {sendMenu && (
                   <>
                     <div className="fixed inset-0 z-30" onClick={() => setSendMenu(false)} />
-                    <div className="pop-in absolute right-0 bottom-14 z-40 w-56 overflow-hidden rounded-2xl bg-white p-1 shadow-xl ring-1 ring-zinc-900/10 dark:bg-zinc-800 dark:ring-white/10" role="menu">
+                    <div
+                      className="pop-in absolute right-0 bottom-14 z-40 w-56 overflow-hidden rounded-2xl bg-white p-1 shadow-xl ring-1 ring-zinc-900/10 dark:bg-zinc-800 dark:ring-white/10"
+                      role="menu"
+                    >
                       <button
                         type="button"
                         role="menuitem"
@@ -726,7 +770,17 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
   );
 });
 
-function AttachItem({ icon, color, label, onClick }: { icon: React.ReactNode; color: string; label: string; onClick: () => void }) {
+function AttachItem({
+  icon,
+  color,
+  label,
+  onClick,
+}: {
+  icon: React.ReactNode;
+  color: string;
+  label: string;
+  onClick: () => void;
+}) {
   return (
     <button
       type="button"
@@ -762,7 +816,12 @@ function MediaPreview({
   }, [onCancel]);
 
   return (
-    <div className="fade-in fixed inset-0 z-50 flex flex-col bg-zinc-950" role="dialog" aria-modal="true" aria-label={isImage ? "Send photo" : "Send video"}>
+    <div
+      className="fade-in fixed inset-0 z-50 flex flex-col bg-zinc-950"
+      role="dialog"
+      aria-modal="true"
+      aria-label={isImage ? "Send photo" : "Send video"}
+    >
       <div className="flex items-center justify-between p-3 text-white">
         <button onClick={onCancel} className="rounded-full bg-white/10 p-2 hover:bg-white/20" aria-label="Cancel">
           <XIcon className="size-5" />
@@ -775,9 +834,18 @@ function MediaPreview({
       </div>
       <div className="flex min-h-0 flex-1 items-center justify-center p-4">
         {isImage ? (
-          <img src={pending.url} alt="Preview" className={`pop-in max-h-full max-w-full rounded-lg object-contain transition ${viewOnce ? "blur-sm" : ""}`} />
+          <img
+            src={pending.url}
+            alt="Preview"
+            className={`pop-in max-h-full max-w-full rounded-lg object-contain transition ${viewOnce ? "blur-sm" : ""}`}
+          />
         ) : (
-          <video src={pending.url} controls playsInline className={`pop-in max-h-full max-w-full rounded-lg transition ${viewOnce ? "blur-sm" : ""}`} />
+          <video
+            src={pending.url}
+            controls
+            playsInline
+            className={`pop-in max-h-full max-w-full rounded-lg transition ${viewOnce ? "blur-sm" : ""}`}
+          />
         )}
       </div>
       <form

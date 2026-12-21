@@ -4,7 +4,17 @@ import { RoomAvatar, roomTitle } from "./RoomAvatar";
 import { SearchIcon } from "./ui";
 
 /** Discord-style quick switcher (Ctrl/⌘+K): type a few letters, press Enter. */
-export function QuickSwitcher({ rooms, me, onPick, onClose }: { rooms: Room[]; me: Me; onPick: (id: string) => void; onClose: () => void }) {
+export function QuickSwitcher({
+  rooms,
+  me,
+  onPick,
+  onClose,
+}: {
+  rooms: Room[];
+  me: Me;
+  onPick: (id: string) => void;
+  onClose: () => void;
+}) {
   const [q, setQ] = useState("");
   const [index, setIndex] = useState(0);
   const listRef = useRef<HTMLUListElement>(null);
@@ -16,7 +26,15 @@ export function QuickSwitcher({ rooms, me, onPick, onClose }: { rooms: Room[]; m
       .map((r) => {
         const title = roomTitle(r).toLowerCase();
         const user = r.peer?.username.toLowerCase() ?? "";
-        const score = !s ? 1 : title.startsWith(s) || user.startsWith(s) ? 3 : title.includes(s) || user.includes(s) ? 2 : fuzzy(title, s) ? 1 : 0;
+        const score = !s
+          ? 1
+          : title.startsWith(s) || user.startsWith(s)
+            ? 3
+            : title.includes(s) || user.includes(s)
+              ? 2
+              : fuzzy(title, s)
+                ? 1
+                : 0;
         return { r, score };
       })
       .filter((x) => x.score > 0);
@@ -37,7 +55,10 @@ export function QuickSwitcher({ rooms, me, onPick, onClose }: { rooms: Room[]; m
   }
 
   return (
-    <div className="fade-in fixed inset-0 z-50 flex items-start justify-center bg-zinc-950/50 px-3 pt-[max(4rem,12vh)] backdrop-blur-sm" onClick={onClose}>
+    <div
+      className="fade-in fixed inset-0 z-50 flex items-start justify-center bg-zinc-950/50 px-3 pt-[max(4rem,12vh)] backdrop-blur-sm"
+      onClick={onClose}
+    >
       <div
         role="dialog"
         aria-modal="true"
@@ -84,15 +105,21 @@ export function QuickSwitcher({ rooms, me, onPick, onClose }: { rooms: Room[]; m
                 <RoomAvatar room={r} size="sm" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium">{roomTitle(r)}</span>
-                  {r.peer && !r.saved && <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">@{r.peer.username}</span>}
+                  {r.peer && !r.saved && (
+                    <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">@{r.peer.username}</span>
+                  )}
                 </span>
                 {r.unreadCount > 0 && (
-                  <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[11px] font-semibold text-accent-ink">{r.unreadCount}</span>
+                  <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[11px] font-semibold text-accent-ink">
+                    {r.unreadCount}
+                  </span>
                 )}
               </button>
             </li>
           ))}
-          {results.length === 0 && <li className="px-3 py-10 text-center text-sm text-zinc-500">No chats match “{q}”.</li>}
+          {results.length === 0 && (
+            <li className="px-3 py-10 text-center text-sm text-zinc-500">No chats match “{q}”.</li>
+          )}
         </ul>
         <div className="hidden items-center gap-4 border-t border-zinc-200 px-5 py-2.5 text-[11px] text-zinc-500 sm:flex dark:border-zinc-800 dark:text-zinc-400">
           <span>
@@ -111,7 +138,11 @@ export function QuickSwitcher({ rooms, me, onPick, onClose }: { rooms: Room[]; m
 }
 
 function Kbd({ children }: { children: string }) {
-  return <kbd className="rounded-md bg-zinc-100 px-1.5 py-0.5 font-sans font-medium text-zinc-600 ring-1 ring-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:ring-zinc-700">{children}</kbd>;
+  return (
+    <kbd className="rounded-md bg-zinc-100 px-1.5 py-0.5 font-sans font-medium text-zinc-600 ring-1 ring-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:ring-zinc-700">
+      {children}
+    </kbd>
+  );
 }
 
 /** Letters appear in order ("gmr" matches "Grimm"). */

@@ -113,10 +113,14 @@ export async function forgetKey(roomId: string): Promise<void> {
  * call `adoptKey` once the server returns the real chat id.
  */
 export async function createDeviceKey(pendingId: string): Promise<{ deviceId: string; publicKey: string }> {
-  const pair = (await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"])) as CryptoKeyPair;
+  const pair = (await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, [
+    "deriveBits",
+  ])) as CryptoKeyPair;
   const publicKey = b64url(new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey)));
   const deviceId = crypto.randomUUID();
-  await tx("readwrite", (s) => s.put({ roomId: pendingId, deviceId, publicKey, privateKey: pair.privateKey } satisfies StoredKey));
+  await tx("readwrite", (s) =>
+    s.put({ roomId: pendingId, deviceId, publicKey, privateKey: pair.privateKey } satisfies StoredKey),
+  );
   return { deviceId, publicKey };
 }
 
@@ -170,7 +174,13 @@ export async function secretState(info: SecretInfo, meId: string): Promise<Secre
 }
 
 async function deriveKey(privateKey: CryptoKey, theirPublic: string, roomId: string): Promise<CryptoKey> {
-  const peer = await crypto.subtle.importKey("raw", fromB64url(theirPublic), { name: "ECDH", namedCurve: "P-256" }, false, []);
+  const peer = await crypto.subtle.importKey(
+    "raw",
+    fromB64url(theirPublic),
+    { name: "ECDH", namedCurve: "P-256" },
+    false,
+    [],
+  );
   const shared = await crypto.subtle.deriveBits({ name: "ECDH", public: peer }, privateKey, 256);
   const hkdf = await crypto.subtle.importKey("raw", shared, "HKDF", false, ["deriveKey"]);
   return crypto.subtle.deriveKey(
@@ -215,10 +225,70 @@ export async function decryptText(key: CryptoKey, roomId: string, body: string):
 // ---------- Verification ----------
 
 const EMOJI = [
-  "🐶", "🐱", "🦊", "🐻", "🐼", "🐨", "🐯", "🦁", "🐮", "🐷", "🐸", "🐵", "🐔", "🐧", "🐦", "🦉",
-  "🦄", "🐝", "🦋", "🐢", "🐙", "🦀", "🐬", "🐳", "🌵", "🌲", "🌻", "🍄", "🌙", "⭐", "⚡", "🔥",
-  "🌈", "❄️", "🍎", "🍋", "🍉", "🍇", "🍓", "🍒", "🥑", "🌽", "🍩", "🍪", "🎂", "🍿", "⚽", "🏀",
-  "🎸", "🎧", "🎨", "🚀", "✈️", "🚲", "⛵", "🏠", "⏰", "💡", "🔑", "🎁", "📚", "🧩", "🎈", "💎",
+  "🐶",
+  "🐱",
+  "🦊",
+  "🐻",
+  "🐼",
+  "🐨",
+  "🐯",
+  "🦁",
+  "🐮",
+  "🐷",
+  "🐸",
+  "🐵",
+  "🐔",
+  "🐧",
+  "🐦",
+  "🦉",
+  "🦄",
+  "🐝",
+  "🦋",
+  "🐢",
+  "🐙",
+  "🦀",
+  "🐬",
+  "🐳",
+  "🌵",
+  "🌲",
+  "🌻",
+  "🍄",
+  "🌙",
+  "⭐",
+  "⚡",
+  "🔥",
+  "🌈",
+  "❄️",
+  "🍎",
+  "🍋",
+  "🍉",
+  "🍇",
+  "🍓",
+  "🍒",
+  "🥑",
+  "🌽",
+  "🍩",
+  "🍪",
+  "🎂",
+  "🍿",
+  "⚽",
+  "🏀",
+  "🎸",
+  "🎧",
+  "🎨",
+  "🚀",
+  "✈️",
+  "🚲",
+  "⛵",
+  "🏠",
+  "⏰",
+  "💡",
+  "🔑",
+  "🎁",
+  "📚",
+  "🧩",
+  "🎈",
+  "💎",
 ];
 
 /**

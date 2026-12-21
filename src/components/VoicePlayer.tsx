@@ -7,7 +7,17 @@ const PLAY_EVENT = "relay:voice-play";
 const RATES = [1, 1.5, 2] as const;
 
 /** Voice message player: waveform, seek, speed. Only one plays at a time. */
-export function VoicePlayer({ id, src, meta, mine }: { id: string; src: string; meta: MediaMeta | null; mine: boolean }) {
+export function VoicePlayer({
+  id,
+  src,
+  meta,
+  mine,
+}: {
+  id: string;
+  src: string;
+  meta: MediaMeta | null;
+  mine: boolean;
+}) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const rafRef = useRef(0);
   const [playing, setPlaying] = useState(false);
@@ -145,7 +155,9 @@ export function VoicePlayer({ id, src, meta, mine }: { id: string; src: string; 
             />
           ))}
         </div>
-        <div className={`mt-0.5 flex items-center justify-between text-[11px] tabular-nums ${mine ? "opacity-80" : "text-zinc-500 dark:text-zinc-400"}`}>
+        <div
+          className={`mt-0.5 flex items-center justify-between text-[11px] tabular-nums ${mine ? "opacity-80" : "text-zinc-500 dark:text-zinc-400"}`}
+        >
           <span>{failed ? "Couldn't play" : formatDuration(shown)}</span>
           <button
             onClick={cycleRate}

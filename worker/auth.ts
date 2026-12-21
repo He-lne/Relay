@@ -43,11 +43,7 @@ export async function sha256Hex(input: string): Promise<string> {
 
 async function pbkdf2(password: string, salt: Uint8Array, iterations: number): Promise<Uint8Array> {
   const key = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", hash: "SHA-256", salt, iterations },
-    key,
-    256,
-  );
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations }, key, 256);
   return new Uint8Array(bits);
 }
 
@@ -99,7 +95,9 @@ export async function createSession(
 export async function deleteSession(env: Env, request: Request): Promise<void> {
   const token = readCookie(request, SESSION_COOKIE);
   if (!token) return;
-  await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?1").bind(await sha256Hex(token)).run();
+  await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?1")
+    .bind(await sha256Hex(token))
+    .run();
 }
 
 export function sessionCookie(token: string, maxAge: number): string {
@@ -128,11 +126,20 @@ export async function getSessionUser(request: Request, env: Env): Promise<Sessio
         AND COALESCE(s.last_active_at, s.created_at) > ?2 - u.session_idle_days * ?3`,
   )
     .bind(hash, now, DAY_MS)
-    .first<{ id: string; username: string; display_name: string; role: Role; avatar_version: number | null; last_active_at: number | null }>();
+    .first<{
+      id: string;
+      username: string;
+      display_name: string;
+      role: Role;
+      avatar_version: number | null;
+      last_active_at: number | null;
+    }>();
   if (!row) return null;
   if (!row.last_active_at || now - row.last_active_at > ACTIVE_WRITE_MS) {
     // Using a device also extends its 30-day sign-in, so active devices stay signed in.
-    await env.DB.prepare("UPDATE sessions SET last_active_at = ?1, expires_at = MAX(expires_at, ?2) WHERE token_hash = ?3")
+    await env.DB.prepare(
+      "UPDATE sessions SET last_active_at = ?1, expires_at = MAX(expires_at, ?2) WHERE token_hash = ?3",
+    )
       .bind(now, now + SESSION_TTL_MS, hash)
       .run();
   }
@@ -198,7 +205,11 @@ export function parseSettings(raw: string | null): Settings {
     lightTheme: isLightTheme(parsed.lightTheme) ? parsed.lightTheme : d.lightTheme,
     darkTheme: isDarkTheme(parsed.darkTheme) ? parsed.darkTheme : d.darkTheme,
     // Before app colors existed, the bubble color colored the whole app — keep that look for existing users.
-    accentColor: isAccentColor(parsed.accentColor) ? parsed.accentColor : isColorName(bubbleColor) ? bubbleColor : d.accentColor,
+    accentColor: isAccentColor(parsed.accentColor)
+      ? parsed.accentColor
+      : isColorName(bubbleColor)
+        ? bubbleColor
+        : d.accentColor,
     bubbleColor,
     showOthersBubbles: bool(parsed.showOthersBubbles, d.showOthersBubbles),
     wallpaper: isWallpaper(parsed.wallpaper) ? parsed.wallpaper : d.wallpaper,
@@ -214,7 +225,8 @@ export function parseSettings(raw: string | null): Settings {
     cleanIncoming: bool(parsed.cleanIncoming, d.cleanIncoming),
     uiScale: num(parsed.uiScale, 85, 125, d.uiScale),
     messageSize: num(parsed.messageSize, 12, 22, d.messageSize),
-    font: typeof parsed.font === "string" && Object.hasOwn(FONTS, parsed.font) ? (parsed.font as Settings["font"]) : d.font,
+    font:
+      typeof parsed.font === "string" && Object.hasOwn(FONTS, parsed.font) ? (parsed.font as Settings["font"]) : d.font,
     bubbleRadius: num(parsed.bubbleRadius, 4, 24, d.bubbleRadius),
     density: oneOf(parsed.density, ["compact", "comfortable", "spacious"], d.density),
     chatWidth: oneOf(parsed.chatWidth, ["narrow", "normal", "wide"], d.chatWidth),
@@ -242,7 +254,9 @@ export async function requireUser(request: Request, env: Env): Promise<SessionUs
 /** The site owner (Grimm). Everything they read is written to the audit log by the caller. */
 export async function requireSuperAdmin(request: Request, env: Env): Promise<SessionUser> {
   const user = await requireAdmin(request, env);
-  const row = await env.DB.prepare("SELECT super_admin FROM users WHERE id = ?1").bind(user.id).first<{ super_admin: number }>();
+  const row = await env.DB.prepare("SELECT super_admin FROM users WHERE id = ?1")
+    .bind(user.id)
+    .first<{ super_admin: number }>();
   if (row?.super_admin !== 1) throw new HttpError(404, "Not found.");
   return user;
 }

@@ -8,15 +8,7 @@ import {
   type Settings,
   type User,
 } from "../shared/types";
-import {
-  hashPassword,
-  loadMe,
-  parseSettings,
-  rateLimit,
-  requireUser,
-  type SessionUser,
-  verifyPassword,
-} from "./auth";
+import { hashPassword, loadMe, parseSettings, rateLimit, requireUser, type SessionUser, verifyPassword } from "./auth";
 import { lobby, type Env } from "./env";
 import { HttpError, json, readJson } from "./http";
 import { readUpload } from "./media";
@@ -50,11 +42,16 @@ async function announceProfileChange(env: Env, userId: string): Promise<void> {
   )
     .bind(userId)
     .all<{ user_id: string }>();
-  await lobby(env).notify(results.map((r) => r.user_id), { type: "rooms-changed" });
+  await lobby(env).notify(
+    results.map((r) => r.user_id),
+    { type: "rooms-changed" },
+  );
 }
 
 async function updateProfile(request: Request, env: Env, me: User): Promise<Response> {
-  const body = await readJson<{ displayName?: unknown; bio?: unknown; settings?: unknown; statusText?: unknown }>(request);
+  const body = await readJson<{ displayName?: unknown; bio?: unknown; settings?: unknown; statusText?: unknown }>(
+    request,
+  );
   const sets: string[] = [];
   const binds: unknown[] = [];
   let publicChange = false;
@@ -72,7 +69,8 @@ async function updateProfile(request: Request, env: Env, me: User): Promise<Resp
   }
   if (body.statusText !== undefined) {
     const statusText = str(body.statusText).replace(/\s+/g, " ").trim();
-    if ([...statusText].length > LIMITS.statusMax) throw new HttpError(400, `Status can be at most ${LIMITS.statusMax} characters.`);
+    if ([...statusText].length > LIMITS.statusMax)
+      throw new HttpError(400, `Status can be at most ${LIMITS.statusMax} characters.`);
     sets.push("status_text = ?");
     binds.push(statusText);
     publicChange = true;
@@ -105,7 +103,9 @@ async function updateProfile(request: Request, env: Env, me: User): Promise<Resp
 
   if (sets.length) {
     binds.push(me.id);
-    await env.DB.prepare(`UPDATE users SET ${sets.join(", ")} WHERE id = ?`).bind(...binds).run();
+    await env.DB.prepare(`UPDATE users SET ${sets.join(", ")} WHERE id = ?`)
+      .bind(...binds)
+      .run();
     if (publicChange) await announceProfileChange(env, me.id);
   }
   return json({ user: await loadMe(env, me.id) });

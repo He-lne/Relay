@@ -90,7 +90,10 @@ export function canInstall(): boolean {
 }
 
 export function isInstalled(): boolean {
-  return window.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  return (
+    window.matchMedia("(display-mode: standalone)").matches ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true
+  );
 }
 
 export function onInstallChange(fn: () => void): () => void {

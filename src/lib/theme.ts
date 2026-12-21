@@ -23,8 +23,21 @@ type Appearance = Pick<
   | "animations"
 >;
 const KEYS: (keyof Appearance)[] = [
-  "theme", "lightTheme", "darkTheme", "accentColor", "bubbleColor", "wallpaper", "uiScale", "messageSize",
-  "font", "bubbleRadius", "density", "chatWidth", "avatarShape", "timeFormat", "animations",
+  "theme",
+  "lightTheme",
+  "darkTheme",
+  "accentColor",
+  "bubbleColor",
+  "wallpaper",
+  "uiScale",
+  "messageSize",
+  "font",
+  "bubbleRadius",
+  "density",
+  "chatWidth",
+  "avatarShape",
+  "timeFormat",
+  "animations",
 ];
 let current: Appearance | null = null;
 
@@ -76,8 +89,12 @@ function render() {
   root.dataset.motion = current.animations ? "on" : "off";
   for (const [k, v] of Object.entries(variables(current, dark))) root.style.setProperty(k, v);
   // Browser UI color (address bar on phones) follows the theme style.
-  const surface = getComputedStyle(root).getPropertyValue(dark ? "--color-zinc-900" : "--color-white").trim();
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", surface || (dark ? "#18181b" : "#ffffff"));
+  const surface = getComputedStyle(root)
+    .getPropertyValue(dark ? "--color-zinc-900" : "--color-white")
+    .trim();
+  document
+    .querySelector('meta[name="theme-color"]')
+    ?.setAttribute("content", surface || (dark ? "#18181b" : "#ffffff"));
 }
 
 media.addEventListener("change", () => current?.theme === "system" && render());

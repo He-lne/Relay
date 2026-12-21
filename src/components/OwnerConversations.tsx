@@ -2,7 +2,20 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { callLabel, formatBytes, isEncrypted, type AdminRoom, type Message } from "../../shared/types";
 import { api, ApiError } from "../lib/api";
 import { formatDayDivider, formatListTime, formatRelative, formatTime, sameDay } from "../lib/format";
-import { AlertIcon, Avatar, BackIcon, DownloadIcon, EyeIcon, FileIcon, LockIcon, OnceIcon, PhoneIcon, SearchIcon, Spinner, VideoIcon } from "./ui";
+import {
+  AlertIcon,
+  Avatar,
+  BackIcon,
+  DownloadIcon,
+  EyeIcon,
+  FileIcon,
+  LockIcon,
+  OnceIcon,
+  PhoneIcon,
+  SearchIcon,
+  Spinner,
+  VideoIcon,
+} from "./ui";
 
 type Member = AdminRoom["members"][number];
 
@@ -110,17 +123,29 @@ export function OwnerConversations() {
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="flex items-baseline justify-between gap-2">
-                          <span className={`flex min-w-0 items-center gap-1 truncate text-sm font-semibold ${r.secret ? "text-emerald-700 dark:text-emerald-400" : ""}`}>
+                          <span
+                            className={`flex min-w-0 items-center gap-1 truncate text-sm font-semibold ${r.secret ? "text-emerald-700 dark:text-emerald-400" : ""}`}
+                          >
                             {r.secret && <LockIcon className="size-3.5 shrink-0" />}
-                            <span className="truncate">{r.secret ? `Secret: ${roomName(r)}` : r.type === "group" ? `👥 ${roomName(r)}` : roomName(r)}</span>
+                            <span className="truncate">
+                              {r.secret
+                                ? `Secret: ${roomName(r)}`
+                                : r.type === "group"
+                                  ? `👥 ${roomName(r)}`
+                                  : roomName(r)}
+                            </span>
                           </span>
                           <span className="shrink-0 text-xs text-zinc-400">{formatListTime(r.lastActivity)}</span>
                         </span>
                         <span className="flex items-center justify-between gap-2">
                           <span className="truncate text-sm text-zinc-500 dark:text-zinc-400">
-                            {r.status === "pending" ? "Message request (not accepted)" : (r.lastPreview ?? "No messages")}
+                            {r.status === "pending"
+                              ? "Message request (not accepted)"
+                              : (r.lastPreview ?? "No messages")}
                           </span>
-                          <span className="shrink-0 text-[11px] text-zinc-400 tabular-nums">{r.messageCount.toLocaleString()}</span>
+                          <span className="shrink-0 text-[11px] text-zinc-400 tabular-nums">
+                            {r.messageCount.toLocaleString()}
+                          </span>
                         </span>
                       </span>
                     </button>
@@ -270,7 +295,9 @@ function ConversationViewer({ room, onBack }: { room: AdminRoom; onBack: () => v
                 </button>
               </div>
             )}
-            {q && shown.length === 0 && <p className="py-8 text-center text-sm text-zinc-500">No loaded messages match.</p>}
+            {q && shown.length === 0 && (
+              <p className="py-8 text-center text-sm text-zinc-500">No loaded messages match.</p>
+            )}
             {shown.map((m, i) => {
               const prev = shown[i - 1];
               const newDay = !prev || !sameDay(prev.createdAt, m.createdAt);
@@ -295,7 +322,17 @@ function ConversationViewer({ room, onBack }: { room: AdminRoom; onBack: () => v
   );
 }
 
-function ReadOnlyBubble({ message: m, roomId, right, showName }: { message: Message; roomId: string; right: boolean; showName: boolean }) {
+function ReadOnlyBubble({
+  message: m,
+  roomId,
+  right,
+  showName,
+}: {
+  message: Message;
+  roomId: string;
+  right: boolean;
+  showName: boolean;
+}) {
   const src = m.mediaId ? api.admin.mediaUrl(roomId, m.id) : null;
   const reactions = Object.values(m.reactions);
   const bubble = right
@@ -369,12 +406,20 @@ function ReadOnlyBubble({ message: m, roomId, right, showName }: { message: Mess
 
   return (
     <div className={`flex flex-col ${right ? "items-end" : "items-start"} ${showName ? "pt-2" : ""}`}>
-      {showName && <span className="mb-0.5 px-2 text-xs font-medium text-zinc-500 dark:text-zinc-400">{m.displayName}</span>}
-      <div className={`max-w-[85%] rounded-2xl text-sm shadow-sm sm:max-w-[70%] ${bubble} ${media ? "w-72 p-1" : "px-3.5 py-2"}`}>
+      {showName && (
+        <span className="mb-0.5 px-2 text-xs font-medium text-zinc-500 dark:text-zinc-400">{m.displayName}</span>
+      )}
+      <div
+        className={`max-w-[85%] rounded-2xl text-sm shadow-sm sm:max-w-[70%] ${bubble} ${media ? "w-72 p-1" : "px-3.5 py-2"}`}
+      >
         {m.replyTo && (
-          <div className={`mb-1.5 rounded-lg border-l-2 px-2 py-1 text-xs ${right ? "border-white/60 bg-white/15" : "border-accent bg-zinc-100 dark:bg-zinc-800"}`}>
+          <div
+            className={`mb-1.5 rounded-lg border-l-2 px-2 py-1 text-xs ${right ? "border-white/60 bg-white/15" : "border-accent bg-zinc-100 dark:bg-zinc-800"}`}
+          >
             <span className="font-medium">{m.replyTo.displayName}</span>
-            <span className="block truncate opacity-80">{m.replyTo.deleted ? "Deleted message" : m.replyTo.body || "Attachment"}</span>
+            <span className="block truncate opacity-80">
+              {m.replyTo.deleted ? "Deleted message" : m.replyTo.body || "Attachment"}
+            </span>
           </div>
         )}
         {content}

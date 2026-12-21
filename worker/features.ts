@@ -50,7 +50,8 @@ function cleanIds(raw: unknown, max: number): string[] {
 function cleanGroupName(raw: unknown): string {
   const name = typeof raw === "string" ? raw.trim().replace(/\s+/g, " ") : "";
   if (!name) throw new HttpError(400, "Give the group a name.");
-  if (name.length > LIMITS.groupNameMax) throw new HttpError(400, `Group names can be at most ${LIMITS.groupNameMax} characters.`);
+  if (name.length > LIMITS.groupNameMax)
+    throw new HttpError(400, `Group names can be at most ${LIMITS.groupNameMax} characters.`);
   return name;
 }
 
@@ -62,7 +63,8 @@ export async function createGroup(request: Request, env: Env): Promise<Response>
   const wanted = cleanIds(body.memberIds, MAX_GROUP_MEMBERS - 1).filter((id) => id !== me.id);
   if (wanted.length === 0) throw new HttpError(400, "Pick at least one friend to add.");
   const members = await friendsAmong(env, me.id, wanted);
-  if (members.length !== wanted.length) throw new HttpError(400, "You can only add friends who accepted your friend request.");
+  if (members.length !== wanted.length)
+    throw new HttpError(400, "You can only add friends who accepted your friend request.");
 
   const id = crypto.randomUUID();
   const now = Date.now();
@@ -103,9 +105,12 @@ export async function setInvite(request: Request, env: Env, roomId: string, on: 
   const me = await requireUser(request, env);
   const mine = await memberRole(env, roomId, me.id);
   if (!mine) throw new HttpError(404, "Chat not found.");
-  if (mine.type !== "group" || mine.role !== "admin") throw new HttpError(403, "Only group admins can manage invite links.");
+  if (mine.type !== "group" || mine.role !== "admin")
+    throw new HttpError(403, "Only group admins can manage invite links.");
   await rateLimit(env, `invite:${me.id}`, 30, 60 * 60 * 1000);
-  await env.DB.prepare("UPDATE rooms SET invite_code = ?1 WHERE id = ?2").bind(on ? newInviteCode() : null, roomId).run();
+  await env.DB.prepare("UPDATE rooms SET invite_code = ?1 WHERE id = ?2")
+    .bind(on ? newInviteCode() : null, roomId)
+    .run();
   const [result] = await listRooms(env, me.id, roomId);
   return json({ room: result });
 }
@@ -135,7 +140,9 @@ export async function joinInvite(request: Request, env: Env, code: string): Prom
   await rateLimit(env, `invite-join:${me.id}`, 20, TEN_MIN);
   const row = await findInvite(env, code);
   if (!(await memberRole(env, row.id, me.id))) {
-    const banned = await env.DB.prepare("SELECT 1 FROM group_bans WHERE room_id = ?1 AND user_id = ?2").bind(row.id, me.id).first();
+    const banned = await env.DB.prepare("SELECT 1 FROM group_bans WHERE room_id = ?1 AND user_id = ?2")
+      .bind(row.id, me.id)
+      .first();
     if (banned) throw new HttpError(403, "You've been removed from this group and can't rejoin with a link.");
     if (row.members >= MAX_GROUP_MEMBERS) throw new HttpError(400, `This group is full (${MAX_GROUP_MEMBERS} people).`);
     const before = await roomMemberIds(env.DB, row.id);
@@ -160,7 +167,13 @@ export async function listMembers(request: Request, env: Env, roomId: string): P
       WHERE m.room_id = ?1 ORDER BY m.role = 'admin' DESC, u.display_name COLLATE NOCASE`,
   )
     .bind(roomId)
-    .all<{ id: string; username: string; display_name: string; avatar_version: number | null; role: "member" | "admin" }>();
+    .all<{
+      id: string;
+      username: string;
+      display_name: string;
+      avatar_version: number | null;
+      role: "member" | "admin";
+    }>();
   const members: GroupMember[] = results.map((r) => ({
     id: r.id,
     username: r.username,
@@ -185,18 +198,19 @@ export async function addMembers(request: Request, env: Env, roomId: string): Pr
   }
   const existing = new Set(await roomMemberIds(env.DB, roomId));
   const fresh = friends.filter((id) => !existing.has(id));
-  if (existing.size + fresh.length > MAX_GROUP_MEMBERS) throw new HttpError(400, `Groups can have at most ${MAX_GROUP_MEMBERS} people.`);
+  if (existing.size + fresh.length > MAX_GROUP_MEMBERS)
+    throw new HttpError(400, `Groups can have at most ${MAX_GROUP_MEMBERS} people.`);
   const now = Date.now();
   if (fresh.length) {
     // An admin adding someone back lifts their ban.
-    await env.DB.batch(fresh.map((id) => env.DB.prepare("DELETE FROM group_bans WHERE room_id = ?1 AND user_id = ?2").bind(roomId, id)));
+    await env.DB.batch(
+      fresh.map((id) => env.DB.prepare("DELETE FROM group_bans WHERE room_id = ?1 AND user_id = ?2").bind(roomId, id)),
+    );
     await env.DB.batch(
       fresh.map((id) =>
-        env.DB.prepare("INSERT OR IGNORE INTO room_members (room_id, user_id, joined_at, role, last_read_at) VALUES (?1, ?2, ?3, 'member', ?3)").bind(
-          roomId,
-          id,
-          now,
-        ),
+        env.DB.prepare(
+          "INSERT OR IGNORE INTO room_members (room_id, user_id, joined_at, role, last_read_at) VALUES (?1, ?2, ?3, 'member', ?3)",
+        ).bind(roomId, id, now),
       ),
     );
   }
@@ -205,7 +219,13 @@ export async function addMembers(request: Request, env: Env, roomId: string): Pr
 }
 
 /** Admins remove someone; anyone can remove themselves (= leave). */
-export async function removeMember(request: Request, env: Env, roomId: string, userId: string, ban = false): Promise<Response> {
+export async function removeMember(
+  request: Request,
+  env: Env,
+  roomId: string,
+  userId: string,
+  ban = false,
+): Promise<Response> {
   const me = await requireUser(request, env);
   const mine = await memberRole(env, roomId, me.id);
   if (!mine) throw new HttpError(404, "Chat not found.");
@@ -219,7 +239,9 @@ export async function removeMember(request: Request, env: Env, roomId: string, u
   await env.DB.prepare("DELETE FROM room_members WHERE room_id = ?1 AND user_id = ?2").bind(roomId, userId).run();
   // Removed and banned: invite links won't let them back in.
   if (ban && !leaving) {
-    await env.DB.prepare("INSERT OR IGNORE INTO group_bans (room_id, user_id, banned_by, created_at) VALUES (?1, ?2, ?3, ?4)")
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO group_bans (room_id, user_id, banned_by, created_at) VALUES (?1, ?2, ?3, ?4)",
+    )
       .bind(roomId, userId, me.id, Date.now())
       .run();
   }
@@ -231,7 +253,9 @@ export async function removeMember(request: Request, env: Env, roomId: string, u
   )
     .bind(roomId)
     .run();
-  const left = await env.DB.prepare("SELECT COUNT(*) AS n FROM room_members WHERE room_id = ?1").bind(roomId).first<{ n: number }>();
+  const left = await env.DB.prepare("SELECT COUNT(*) AS n FROM room_members WHERE room_id = ?1")
+    .bind(roomId)
+    .first<{ n: number }>();
   const stub = room(env, roomId);
   await stub.removeMember(userId);
   if (!left?.n) {
@@ -256,7 +280,9 @@ export async function setMemberRole(request: Request, env: Env, roomId: string, 
       .first<{ n: number }>();
     if ((admins?.n ?? 0) <= 1) throw new HttpError(400, "A group needs at least one admin.");
   }
-  const res = await env.DB.prepare("UPDATE room_members SET role = ?1 WHERE room_id = ?2 AND user_id = ?3").bind(role, roomId, userId).run();
+  const res = await env.DB.prepare("UPDATE room_members SET role = ?1 WHERE room_id = ?2 AND user_id = ?3")
+    .bind(role, roomId, userId)
+    .run();
   if (!res.meta.changes) throw new HttpError(404, "That person isn't in this group.");
   await lobby(env).notify(await roomMemberIds(env.DB, roomId), { type: "rooms-changed" });
   return json({ ok: true });
@@ -268,11 +294,15 @@ export async function updateRoom(request: Request, env: Env, roomId: string): Pr
   const mine = await memberRole(env, roomId, me.id);
   if (!mine) throw new HttpError(404, "Chat not found.");
   const isAdmin = mine.type === "dm" || mine.role === "admin";
-  const body = await readJson<{ name?: unknown; disappearMs?: unknown; adminsOnly?: unknown; slowModeMs?: unknown }>(request);
+  const body = await readJson<{ name?: unknown; disappearMs?: unknown; adminsOnly?: unknown; slowModeMs?: unknown }>(
+    request,
+  );
   if (body.adminsOnly !== undefined || body.slowModeMs !== undefined) {
     if (mine.type !== "group" || mine.role !== "admin") throw new HttpError(403, "Only group admins can change this.");
     if (body.adminsOnly !== undefined) {
-      await env.DB.prepare("UPDATE rooms SET admins_only = ?1 WHERE id = ?2").bind(body.adminsOnly === true ? 1 : 0, roomId).run();
+      await env.DB.prepare("UPDATE rooms SET admins_only = ?1 WHERE id = ?2")
+        .bind(body.adminsOnly === true ? 1 : 0, roomId)
+        .run();
     }
     if (body.slowModeMs !== undefined) {
       const ms = Number(body.slowModeMs);
@@ -326,7 +356,13 @@ export async function listStarred(request: Request, env: Env, roomId: string): P
   return json({ messages: await hydrateMessages(env.DB, results) });
 }
 
-export async function setStar(request: Request, env: Env, roomId: string, messageId: string, starred: boolean): Promise<Response> {
+export async function setStar(
+  request: Request,
+  env: Env,
+  roomId: string,
+  messageId: string,
+  starred: boolean,
+): Promise<Response> {
   const me = await requireUser(request, env);
   await assertMember(env, roomId, me.id);
   const msg = await env.DB.prepare("SELECT 1 FROM messages WHERE id = ?1 AND room_id = ?2 AND deleted_at IS NULL")
@@ -368,14 +404,25 @@ export async function forwardMedia(request: Request, env: Env, targetRoomId: str
       WHERE id = ?1 AND room_id = ?2 AND ${NOT_EXPIRED}`,
   )
     .bind(messageId, fromRoomId)
-    .first<{ kind: MessageKind; body: string; media_id: string | null; meta: string | null; deleted_at: number | null }>();
+    .first<{
+      kind: MessageKind;
+      body: string;
+      media_id: string | null;
+      meta: string | null;
+      deleted_at: number | null;
+    }>();
   if (!msg || msg.deleted_at !== null || !msg.media_id) throw new HttpError(404, "That message can't be forwarded.");
   const meta = (msg.meta ? JSON.parse(msg.meta) : {}) as MediaMeta;
   if (meta.viewOnce) throw new HttpError(403, "View-once media can't be forwarded.");
 
   const file = await room(env, fromRoomId).getMedia(msg.media_id);
   if (!file) throw new HttpError(404, "That file is no longer available.");
-  const mediaId = await room(env, targetRoomId).putMedia(me.id, file.mime, new Uint8Array(file.data), file.name ?? undefined);
+  const mediaId = await room(env, targetRoomId).putMedia(
+    me.id,
+    file.mime,
+    new Uint8Array(file.data),
+    file.name ?? undefined,
+  );
   return json({
     mediaId,
     kind: msg.kind,
@@ -445,7 +492,9 @@ export async function linkPreview(request: Request, env: Env, reqUrl: URL): Prom
     .bind(key)
     .first<{ data: string; fetched_at: number }>();
   if (cached && Date.now() - cached.fetched_at < PREVIEW_TTL) {
-    return json({ preview: JSON.parse(cached.data) as LinkPreview | null }, 200, { "Cache-Control": "private, max-age=3600" });
+    return json({ preview: JSON.parse(cached.data) as LinkPreview | null }, 200, {
+      "Cache-Control": "private, max-age=3600",
+    });
   }
   await rateLimit(env, `preview:${me.id}`, 60, TEN_MIN);
 
@@ -476,7 +525,9 @@ export async function linkPreview(request: Request, env: Env, reqUrl: URL): Prom
           return out;
         }, new Uint8Array()),
       );
-      const title = metaContent(html, ["og:title", "twitter:title"]) || decodeEntities(html.match(/<title[^>]*>([^<]{1,300})<\/title>/i)?.[1]?.trim() ?? "");
+      const title =
+        metaContent(html, ["og:title", "twitter:title"]) ||
+        decodeEntities(html.match(/<title[^>]*>([^<]{1,300})<\/title>/i)?.[1]?.trim() ?? "");
       const description = metaContent(html, ["og:description", "twitter:description", "description"]);
       const siteName = metaContent(html, ["og:site_name"]) || url.hostname.replace(/^www\./, "");
       if (title) {
@@ -520,7 +571,16 @@ export async function exportMyData(request: Request, env: Env): Promise<Response
         WHERE m.room_id = ?1 AND ${NOT_EXPIRED} ORDER BY m.created_at ASC LIMIT 20000`,
     )
       .bind(r.id)
-      .all<{ id: string; sender: string; kind: string; body: string; meta: string | null; created_at: number; edited_at: number | null; deleted_at: number | null }>();
+      .all<{
+        id: string;
+        sender: string;
+        kind: string;
+        body: string;
+        meta: string | null;
+        created_at: number;
+        edited_at: number | null;
+        deleted_at: number | null;
+      }>();
     conversations.push({
       id: r.id,
       type: r.type,
@@ -569,7 +629,9 @@ export async function deleteMyAccount(request: Request, env: Env): Promise<Respo
   }
   if (row.super_admin === 1) throw new HttpError(400, "The owner account can't be deleted.");
   if (row.role === "admin") {
-    const admins = await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND suspended_at IS NULL").first<{ n: number }>();
+    const admins = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND suspended_at IS NULL",
+    ).first<{ n: number }>();
     if ((admins?.n ?? 0) <= 1) throw new HttpError(400, "You're the last admin. Make someone else an admin first.");
   }
   await removeAccount(env, me.id);
@@ -585,7 +647,10 @@ let siteCache: { at: number; value: SiteSettings } | null = null;
 
 export async function readSiteSettings(env: Env, fresh = false): Promise<SiteSettings> {
   if (!fresh && siteCache && Date.now() - siteCache.at < 5000) return siteCache.value;
-  const { results } = await env.DB.prepare("SELECT key, value FROM site_settings").all<{ key: string; value: string }>();
+  const { results } = await env.DB.prepare("SELECT key, value FROM site_settings").all<{
+    key: string;
+    value: string;
+  }>();
   const map = new Map(results.map((r) => [r.key, r.value]));
   let announcement: SiteSettings["announcement"] = null;
   try {
@@ -629,7 +694,13 @@ export async function expireMessages(env: Env): Promise<number> {
       byRoom.set(r.room_id, entry);
     }
     await env.DB.batch(results.map((r) => env.DB.prepare("DELETE FROM messages WHERE id = ?1").bind(r.id)));
-    await Promise.all([...byRoom].map(([roomId, e]) => room(env, roomId).expire(e.ids, e.media).catch(() => undefined)));
+    await Promise.all(
+      [...byRoom].map(([roomId, e]) =>
+        room(env, roomId)
+          .expire(e.ids, e.media)
+          .catch(() => undefined),
+      ),
+    );
     removed += results.length;
   }
   // Housekeeping
@@ -639,4 +710,3 @@ export async function expireMessages(env: Env): Promise<number> {
   ]);
   return removed;
 }
-

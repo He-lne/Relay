@@ -1,6 +1,13 @@
 import type { CallEnvelope, CallInfo, CallSignal, IceCandidate, LobbyEvent } from "../../shared/types";
 import { api } from "./api";
-import { createAudioContext, micConstraints, processMic, type AiEngine, type ProcessedMic, type VoiceSettings } from "./audio";
+import {
+  createAudioContext,
+  micConstraints,
+  processMic,
+  type AiEngine,
+  type ProcessedMic,
+  type VoiceSettings,
+} from "./audio";
 import { canUseDevices, deviceProblem, type DeviceProblem } from "./media";
 import { startTone } from "./sound";
 
@@ -419,7 +426,11 @@ class CallManager {
     const processed = await processMic(new MediaStream([rawAudio]), this.voice, this.audioCtx);
     const track = processed.stream.getAudioTracks()[0];
     track.enabled = this.state.micOn;
-    await this.pc?.getSenders().find((s) => s.track?.kind === "audio")?.replaceTrack(track).catch(() => {});
+    await this.pc
+      ?.getSenders()
+      .find((s) => s.track?.kind === "audio")
+      ?.replaceTrack(track)
+      .catch(() => {});
     if (previous && previous.stream.getAudioTracks()[0] !== track) previous.dispose();
     this.processedMic = processed;
     const video = this.state.localStream?.getVideoTracks() ?? [];
@@ -472,7 +483,9 @@ class CallManager {
 
   private async createPeer(): Promise<RTCPeerConnection> {
     if (!this.iceCache || Date.now() - this.iceCache.at > 60 * 60 * 1000) {
-      const { iceServers } = await api.iceServers().catch(() => ({ iceServers: [{ urls: "stun:stun.cloudflare.com:3478" }] }));
+      const { iceServers } = await api
+        .iceServers()
+        .catch(() => ({ iceServers: [{ urls: "stun:stun.cloudflare.com:3478" }] }));
       this.iceCache = { servers: iceServers, at: Date.now() };
     }
     const pc = new RTCPeerConnection({ iceServers: this.iceCache.servers });

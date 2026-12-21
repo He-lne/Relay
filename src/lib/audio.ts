@@ -1,4 +1,10 @@
-import { GtcrnWorkletNode, loadGtcrn, loadRnnoise, NoiseGateWorkletNode, RnnoiseWorkletNode } from "@sapphi-red/web-noise-suppressor";
+import {
+  GtcrnWorkletNode,
+  loadGtcrn,
+  loadRnnoise,
+  NoiseGateWorkletNode,
+  RnnoiseWorkletNode,
+} from "@sapphi-red/web-noise-suppressor";
 import gtcrnWasmUrl from "@sapphi-red/web-noise-suppressor/gtcrn.wasm?url";
 import gtcrnWorkletUrl from "@sapphi-red/web-noise-suppressor/gtcrnWorklet.js?url";
 import gateWorkletUrl from "@sapphi-red/web-noise-suppressor/noiseGateWorklet.js?url";
@@ -28,7 +34,8 @@ export function micConstraints(v: VoiceSettings): MediaTrackConstraints {
  * start there). 48 kHz is what the AI noise suppressor expects.
  */
 export function createAudioContext(): AudioContext {
-  const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+  const Ctx =
+    window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
   try {
     return new Ctx({ sampleRate: 48_000, latencyHint: "interactive" });
   } catch {
@@ -111,7 +118,12 @@ export async function processMic(raw: MediaStream, v: VoiceSettings, ctx: AudioC
     if (v.noiseGate) {
       await addModule(ctx, gateWorkletUrl);
       // Opens when you speak, closes ~0.2 s after you stop.
-      const gate = new NoiseGateWorkletNode(ctx, { openThreshold: -48, closeThreshold: -54, holdMs: 200, maxChannels: 1 });
+      const gate = new NoiseGateWorkletNode(ctx, {
+        openThreshold: -48,
+        closeThreshold: -54,
+        holdMs: 200,
+        maxChannels: 1,
+      });
       last.connect(gate);
       last = gate;
       nodes.push(gate);

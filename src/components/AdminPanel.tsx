@@ -1,10 +1,30 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { LIMITS, type SiteSettings, type AdminStats, type AdminUser, type AuditEntry, type Me, type Role } from "../../shared/types";
+import {
+  LIMITS,
+  type SiteSettings,
+  type AdminStats,
+  type AdminUser,
+  type AuditEntry,
+  type Me,
+  type Role,
+} from "../../shared/types";
 import { api, ApiError } from "../lib/api";
 import { formatDateTime, formatRelative } from "../lib/format";
 import { AdminReports } from "./AdminReports";
 import { OwnerConversations } from "./OwnerConversations";
-import { AlertIcon, Avatar, BackIcon, CheckIcon, EyeIcon, LockIcon, PlusIcon, SearchIcon, ShieldIcon, Spinner, XIcon } from "./ui";
+import {
+  AlertIcon,
+  Avatar,
+  BackIcon,
+  CheckIcon,
+  EyeIcon,
+  LockIcon,
+  PlusIcon,
+  SearchIcon,
+  ShieldIcon,
+  Spinner,
+  XIcon,
+} from "./ui";
 
 type Tab = "overview" | "users" | "reports" | "conversations" | "site" | "audit";
 
@@ -17,7 +37,10 @@ export function AdminPanel({ me, onClose, callPill }: { me: Me; onClose: () => v
   const [toast, setToast] = useState<string | null>(null);
   const [openReports, setOpenReports] = useState(0);
   useEffect(() => {
-    api.admin.reports("open").then((r) => setOpenReports(r.open), () => {});
+    api.admin.reports("open").then(
+      (r) => setOpenReports(r.open),
+      () => {},
+    );
   }, []);
 
   useEffect(() => {
@@ -66,7 +89,10 @@ export function AdminPanel({ me, onClose, callPill }: { me: Me; onClose: () => v
           <span className="flex-1" />
           {callPill}
         </div>
-        <nav className="no-scrollbar fade-x mx-auto mt-3 flex max-w-6xl gap-1 overflow-x-auto px-4 md:px-6" aria-label="Admin sections">
+        <nav
+          className="no-scrollbar fade-x mx-auto mt-3 flex max-w-6xl gap-1 overflow-x-auto px-4 md:px-6"
+          aria-label="Admin sections"
+        >
           {tabs.map(([id, label]) => (
             <button
               key={id}
@@ -80,7 +106,9 @@ export function AdminPanel({ me, onClose, callPill }: { me: Me; onClose: () => v
             >
               {label}
               {id === "reports" && openReports > 0 && (
-                <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 text-[11px] font-semibold text-white">{openReports}</span>
+                <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 text-[11px] font-semibold text-white">
+                  {openReports}
+                </span>
               )}
             </button>
           ))}
@@ -141,12 +169,25 @@ function Overview({ onOpenUsers }: { onOpenUsers: () => void }) {
   if (!stats) return <CenteredSpinner />;
 
   const cards: { label: string; value: number; hint?: string; live?: boolean }[] = [
-    { label: "Online now", value: stats.onlineNow, hint: `of ${stats.users - stats.suspended} active accounts`, live: true },
+    {
+      label: "Online now",
+      value: stats.onlineNow,
+      hint: `of ${stats.users - stats.suspended} active accounts`,
+      live: true,
+    },
     { label: "Messages", value: stats.messages, hint: `${stats.messages24h.toLocaleString()} in the last 24h` },
     { label: "Users", value: stats.users, hint: `${stats.newUsers7d} new this week` },
-    { label: "Conversations", value: stats.rooms, hint: stats.pendingRequests ? `${stats.pendingRequests} pending requests` : "No pending requests" },
+    {
+      label: "Conversations",
+      value: stats.rooms,
+      hint: stats.pendingRequests ? `${stats.pendingRequests} pending requests` : "No pending requests",
+    },
     { label: "Active sessions", value: stats.activeSessions, hint: "Signed-in devices" },
-    { label: "Admins", value: stats.admins, hint: stats.suspended ? `${stats.suspended} suspended users` : "No suspended users" },
+    {
+      label: "Admins",
+      value: stats.admins,
+      hint: stats.suspended ? `${stats.suspended} suspended users` : "No suspended users",
+    },
   ];
 
   return (
@@ -158,7 +199,9 @@ function Overview({ onOpenUsers }: { onOpenUsers: () => void }) {
               {c.live && <span className="record-pulse size-2 rounded-full bg-emerald-500" aria-hidden />}
               {c.label}
             </p>
-            <p className="mt-1 text-2xl font-semibold tracking-tight tabular-nums md:text-3xl">{c.value.toLocaleString()}</p>
+            <p className="mt-1 text-2xl font-semibold tracking-tight tabular-nums md:text-3xl">
+              {c.value.toLocaleString()}
+            </p>
             {c.hint && <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{c.hint}</p>}
           </div>
         ))}
@@ -181,10 +224,15 @@ function Overview({ onOpenUsers }: { onOpenUsers: () => void }) {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-baseline justify-between gap-2">
                         <span className="truncate text-sm font-medium">{u.displayName}</span>
-                        <span className="text-xs text-zinc-500 tabular-nums dark:text-zinc-400">{u.messages.toLocaleString()}</span>
+                        <span className="text-xs text-zinc-500 tabular-nums dark:text-zinc-400">
+                          {u.messages.toLocaleString()}
+                        </span>
                       </div>
                       <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
-                        <div className="h-full rounded-full bg-accent" style={{ width: `${Math.max(4, (u.messages / max) * 100)}%` }} />
+                        <div
+                          className="h-full rounded-full bg-accent"
+                          style={{ width: `${Math.max(4, (u.messages / max) * 100)}%` }}
+                        />
                       </div>
                     </div>
                   </li>
@@ -192,14 +240,21 @@ function Overview({ onOpenUsers }: { onOpenUsers: () => void }) {
               })}
             </ol>
           )}
-          <button onClick={onOpenUsers} className="-mx-2 mt-3 rounded-lg px-2 py-2 text-sm font-medium text-accent-fg hover:bg-accent/10">
+          <button
+            onClick={onOpenUsers}
+            className="-mx-2 mt-3 rounded-lg px-2 py-2 text-sm font-medium text-accent-fg hover:bg-accent/10"
+          >
             Manage users →
           </button>
         </div>
       </div>
 
       <div className="flex gap-3 rounded-2xl bg-accent/10 p-4 text-sm text-accent-fg ring-1 ring-accent/20 dark:bg-accent/15">
-        {stats.owners > 0 ? <EyeIcon className="mt-0.5 size-5 shrink-0" /> : <LockIcon className="mt-0.5 size-5 shrink-0" />}
+        {stats.owners > 0 ? (
+          <EyeIcon className="mt-0.5 size-5 shrink-0" />
+        ) : (
+          <LockIcon className="mt-0.5 size-5 shrink-0" />
+        )}
         <div>
           {stats.owners > 0 ? (
             <>
@@ -258,10 +313,16 @@ function ActivityChart({ daily }: { daily: AdminStats["daily"] }) {
             <span className="w-7 -translate-y-1/2 text-right text-[10px] text-zinc-400 tabular-nums">
               {Math.round(top * f).toLocaleString()}
             </span>
-            <span className={`h-px flex-1 ${f === 0 ? "bg-zinc-300 dark:bg-zinc-700" : "bg-zinc-100 dark:bg-zinc-800"}`} />
+            <span
+              className={`h-px flex-1 ${f === 0 ? "bg-zinc-300 dark:bg-zinc-700" : "bg-zinc-100 dark:bg-zinc-800"}`}
+            />
           </div>
         ))}
-        <div className="absolute inset-y-0 right-0 left-9 flex items-end gap-0.5" role="img" aria-label={`Messages per day for the last 14 days, ${total} in total`}>
+        <div
+          className="absolute inset-y-0 right-0 left-9 flex items-end gap-0.5"
+          role="img"
+          aria-label={`Messages per day for the last 14 days, ${total} in total`}
+        >
           {daily.map((d, i) => (
             <button
               key={d.day}
@@ -357,7 +418,13 @@ function Users({ me, onToast }: { me: Me; onToast: (msg: string) => void }) {
   const shown = useMemo(() => {
     if (!users) return null;
     const list = users.filter((u) =>
-      filter === "online" ? u.online : filter === "admins" ? u.role === "admin" : filter === "suspended" ? !!u.suspendedAt : true,
+      filter === "online"
+        ? u.online
+        : filter === "admins"
+          ? u.role === "admin"
+          : filter === "suspended"
+            ? !!u.suspendedAt
+            : true,
     );
     const by: Record<UserSort, (a: AdminUser, b: AdminUser) => number> = {
       newest: (a, b) => b.createdAt - a.createdAt,
@@ -476,18 +543,27 @@ function Users({ me, onToast }: { me: Me; onToast: (msg: string) => void }) {
                   Edit
                 </button>
                 <p className="col-start-1 row-start-2 pl-11 text-xs text-zinc-500 md:hidden dark:text-zinc-400">
-                  {u.messageCount.toLocaleString()} messages · last login {u.lastLoginAt ? formatRelative(u.lastLoginAt) : "never"}
+                  {u.messageCount.toLocaleString()} messages · last login{" "}
+                  {u.lastLoginAt ? formatRelative(u.lastLoginAt) : "never"}
                 </p>
-                <span className="hidden text-sm text-zinc-600 md:col-start-2 md:row-start-1 md:block dark:text-zinc-400" title={formatDateTime(u.createdAt)}>
+                <span
+                  className="hidden text-sm text-zinc-600 md:col-start-2 md:row-start-1 md:block dark:text-zinc-400"
+                  title={formatDateTime(u.createdAt)}
+                >
                   {formatRelative(u.createdAt)}
                 </span>
-                <span className="hidden text-sm text-zinc-600 md:col-start-3 md:row-start-1 md:block dark:text-zinc-400" title={u.lastLoginAt ? formatDateTime(u.lastLoginAt) : undefined}>
+                <span
+                  className="hidden text-sm text-zinc-600 md:col-start-3 md:row-start-1 md:block dark:text-zinc-400"
+                  title={u.lastLoginAt ? formatDateTime(u.lastLoginAt) : undefined}
+                >
                   {u.lastLoginAt ? formatRelative(u.lastLoginAt) : "Never"}
                 </span>
                 <span className="hidden text-right text-sm tabular-nums md:col-start-4 md:row-start-1 md:block">
                   {u.messageCount.toLocaleString()}
                 </span>
-                <span className="hidden text-right text-sm tabular-nums md:col-start-5 md:row-start-1 md:block">{u.activeSessions}</span>
+                <span className="hidden text-right text-sm tabular-nums md:col-start-5 md:row-start-1 md:block">
+                  {u.activeSessions}
+                </span>
               </li>
             ))}
           </ul>
@@ -495,7 +571,12 @@ function Users({ me, onToast }: { me: Me; onToast: (msg: string) => void }) {
       )}
 
       {editing && (
-        <UserDialog me={me} user={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={onSaved} />
+        <UserDialog
+          me={me}
+          user={editing === "new" ? null : editing}
+          onClose={() => setEditing(null)}
+          onSaved={onSaved}
+        />
       )}
     </div>
   );
@@ -508,7 +589,9 @@ function Badge({ tone, children }: { tone: "indigo" | "red" | "zinc" | "amber"; 
     zinc: "bg-zinc-100 text-zinc-600 ring-zinc-500/20 dark:bg-zinc-800 dark:text-zinc-300",
     amber: "bg-amber-50 text-amber-800 ring-amber-600/25 dark:bg-amber-950/50 dark:text-amber-300",
   }[tone];
-  return <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-medium ring-1 ring-inset ${styles}`}>{children}</span>;
+  return (
+    <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-medium ring-1 ring-inset ${styles}`}>{children}</span>
+  );
 }
 
 // ---------- Create / edit dialog ----------
@@ -636,7 +719,9 @@ function UserDialog({
         {locked && (
           <div className="mb-4 flex items-start gap-2 rounded-xl bg-amber-50 px-3.5 py-2.5 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
             <LockIcon className="mt-0.5 size-4 shrink-0" />
-            {user?.superAdmin ? "This is the owner account. Only the owner can change it." : "Only the owner can manage other admins."}
+            {user?.superAdmin
+              ? "This is the owner account. Only the owner can change it."
+              : "Only the owner can manage other admins."}
           </div>
         )}
         <fieldset className="space-y-4" disabled={locked}>
@@ -677,7 +762,9 @@ function UserDialog({
             {isSelf ? (
               <span className="mt-1.5 block text-xs text-zinc-500">You can't change your own role.</span>
             ) : (
-              !me.superAdmin && <span className="mt-1.5 block text-xs text-zinc-500">Only the owner can make or remove admins.</span>
+              !me.superAdmin && (
+                <span className="mt-1.5 block text-xs text-zinc-500">Only the owner can make or remove admins.</span>
+              )
             )}
           </label>
           <label className="block">
@@ -737,7 +824,10 @@ function UserDialog({
                 Sign out
               </SecondaryButton>
             </ActionRow>
-            <ActionRow title="Reset two-step verification" description="Only if they lost their phone and recovery codes. Verify it's really them first.">
+            <ActionRow
+              title="Reset two-step verification"
+              description="Only if they lost their phone and recovery codes. Verify it's really them first."
+            >
               <SecondaryButton onClick={resetTwoFactor} busy={busy === "2fa"} disabled={busy !== null}>
                 Reset
               </SecondaryButton>
@@ -763,8 +853,8 @@ function UserDialog({
             <div className="rounded-xl bg-red-50 p-4 ring-1 ring-red-600/10 dark:bg-red-950/30 dark:ring-red-400/10">
               <p className="text-sm font-medium text-red-800 dark:text-red-300">Delete account</p>
               <p className="mt-0.5 text-xs text-red-700/80 dark:text-red-300/70">
-                Permanently deletes @{user.username}, their direct-message conversations and all their messages.
-                This can't be undone.
+                Permanently deletes @{user.username}, their direct-message conversations and all their messages. This
+                can't be undone.
               </p>
               <input
                 className={`${inputClass} mt-3`}
@@ -894,22 +984,32 @@ function AuditLog() {
           {shown.map((e) => {
             const isView = e.action === "conversation.view";
             return (
-            <li key={e.id} className="flex gap-3 border-b border-zinc-100 px-4 py-3 last:border-0 md:px-5 dark:border-zinc-800">
-              <span className={`mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full ${isView ? "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300" : "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"}`}>
-                {isView ? <EyeIcon className="size-3.5" /> : <ShieldIcon className="size-3.5" />}
-              </span>
-              <div className="min-w-0 flex-1 text-sm">
-                <p>
-                  <span className="font-medium">@{e.adminUsername}</span>{" "}
-                  <span className="text-zinc-600 dark:text-zinc-400">{ACTION_LABELS[e.action] ?? e.action}</span>{" "}
-                  {e.targetUsername && <span className="font-medium">@{e.targetUsername}</span>}
-                </p>
-                {e.details && <p className="mt-0.5 break-words text-xs text-zinc-500 dark:text-zinc-400">{e.details}</p>}
-              </div>
-              <time className="shrink-0 text-xs text-zinc-500 tabular-nums dark:text-zinc-400" title={formatDateTime(e.createdAt)}>
-                {formatRelative(e.createdAt)}
-              </time>
-            </li>
+              <li
+                key={e.id}
+                className="flex gap-3 border-b border-zinc-100 px-4 py-3 last:border-0 md:px-5 dark:border-zinc-800"
+              >
+                <span
+                  className={`mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full ${isView ? "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300" : "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"}`}
+                >
+                  {isView ? <EyeIcon className="size-3.5" /> : <ShieldIcon className="size-3.5" />}
+                </span>
+                <div className="min-w-0 flex-1 text-sm">
+                  <p>
+                    <span className="font-medium">@{e.adminUsername}</span>{" "}
+                    <span className="text-zinc-600 dark:text-zinc-400">{ACTION_LABELS[e.action] ?? e.action}</span>{" "}
+                    {e.targetUsername && <span className="font-medium">@{e.targetUsername}</span>}
+                  </p>
+                  {e.details && (
+                    <p className="mt-0.5 break-words text-xs text-zinc-500 dark:text-zinc-400">{e.details}</p>
+                  )}
+                </div>
+                <time
+                  className="shrink-0 text-xs text-zinc-500 tabular-nums dark:text-zinc-400"
+                  title={formatDateTime(e.createdAt)}
+                >
+                  {formatRelative(e.createdAt)}
+                </time>
+              </li>
             );
           })}
         </ol>
@@ -975,7 +1075,9 @@ function SiteControls({ onToast }: { onToast: (msg: string) => void }) {
     <div className="mx-auto max-w-2xl space-y-4">
       <section className={`${card} p-5`}>
         <h2 className="font-semibold">Announcement</h2>
-        <p className="mt-0.5 text-sm text-zinc-500 dark:text-zinc-400">A banner at the top of everyone's chat list. People can dismiss it; a new one shows again.</p>
+        <p className="mt-0.5 text-sm text-zinc-500 dark:text-zinc-400">
+          A banner at the top of everyone's chat list. People can dismiss it; a new one shows again.
+        </p>
         <textarea
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -990,7 +1092,11 @@ function SiteControls({ onToast }: { onToast: (msg: string) => void }) {
           </span>
           <div className="flex gap-2">
             {site.announcement && (
-              <SecondaryButton onClick={() => update("clear", { announcement: "" }, "Announcement removed").then(() => setText(""))} busy={busy === "clear"} disabled={busy !== null}>
+              <SecondaryButton
+                onClick={() => update("clear", { announcement: "" }, "Announcement removed").then(() => setText(""))}
+                busy={busy === "clear"}
+                disabled={busy !== null}
+              >
                 Remove
               </SecondaryButton>
             )}
@@ -1009,22 +1115,38 @@ function SiteControls({ onToast }: { onToast: (msg: string) => void }) {
       <section className={`${card} divide-y divide-zinc-100 dark:divide-zinc-800`}>
         <SiteToggle
           title="Open sign-ups"
-          description={site.registrationOpen ? "Anyone with the link can create an account." : "Closed: only admins can create accounts (Users → New user)."}
+          description={
+            site.registrationOpen
+              ? "Anyone with the link can create an account."
+              : "Closed: only admins can create accounts (Users → New user)."
+          }
           checked={site.registrationOpen}
           busy={busy === "reg"}
-          onChange={() => update("reg", { registrationOpen: !site.registrationOpen }, site.registrationOpen ? "Sign-ups closed" : "Sign-ups opened")}
+          onChange={() =>
+            update(
+              "reg",
+              { registrationOpen: !site.registrationOpen },
+              site.registrationOpen ? "Sign-ups closed" : "Sign-ups opened",
+            )
+          }
         />
         <SiteToggle
           title="Maintenance mode"
           description={
             site.maintenance
-              ? "ON: everyone except admins sees a \"Back soon\" screen and can't use the app."
+              ? 'ON: everyone except admins sees a "Back soon" screen and can\'t use the app.'
               : "Temporarily lock the app for everyone except admins (e.g. while you deploy)."
           }
           checked={site.maintenance}
           danger
           busy={busy === "maint"}
-          onChange={() => update("maint", { maintenance: !site.maintenance }, site.maintenance ? "Maintenance mode off" : "Maintenance mode on")}
+          onChange={() =>
+            update(
+              "maint",
+              { maintenance: !site.maintenance },
+              site.maintenance ? "Maintenance mode off" : "Maintenance mode on",
+            )
+          }
         />
       </section>
 
@@ -1033,12 +1155,18 @@ function SiteControls({ onToast }: { onToast: (msg: string) => void }) {
           <ShieldIcon className="size-4 text-amber-600" /> What the owner can do
         </h2>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-zinc-600 dark:text-zinc-300">
-          <li>Everything admins can: create, edit, suspend, sign out and delete accounts, reset passwords, see stats and the audit log.</li>
-          <li>Manage admins too: promote, demote, suspend or delete them. Regular admins can't touch other admins or you.</li>
+          <li>
+            Everything admins can: create, edit, suspend, sign out and delete accounts, reset passwords, see stats and
+            the audit log.
+          </li>
+          <li>
+            Manage admins too: promote, demote, suspend or delete them. Regular admins can't touch other admins or you.
+          </li>
           <li>Review any conversation or group, delete single messages or whole chats, export conversations.</li>
           <li>Control the site: announcement, sign-ups, maintenance mode.</li>
           <li>
-            <strong>Secret chats are the one exception:</strong> they're end-to-end encrypted, so they show as locked here. You can still see who and when, and delete them.
+            <strong>Secret chats are the one exception:</strong> they're end-to-end encrypted, so they show as locked
+            here. You can still see who and when, and delete them.
           </li>
         </ul>
         <p className="mt-3 text-xs text-zinc-500 dark:text-zinc-400">Every action here is recorded in the audit log.</p>
@@ -1077,7 +1205,9 @@ function SiteToggle({
         disabled={busy}
         className={`relative h-6 w-11 shrink-0 rounded-full transition-colors before:absolute before:-inset-y-3 before:inset-x-0 before:content-[""] disabled:opacity-50 ${checked ? (danger ? "bg-red-600" : "bg-accent") : "bg-zinc-300 dark:bg-zinc-700"}`}
       >
-        <span className={`absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow transition-transform ${checked ? "translate-x-5" : ""}`} />
+        <span
+          className={`absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow transition-transform ${checked ? "translate-x-5" : ""}`}
+        />
       </button>
     </div>
   );

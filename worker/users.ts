@@ -54,7 +54,9 @@ export async function getProfile(request: Request, env: Env, userId: string): Pr
     }>();
   if (!row) throw new HttpError(404, "User not found.");
   // Hidden if either side chose "Last seen: nobody" (it works both ways, like Telegram).
-  const hidden = row.id !== me.id && (parseSettings(row.settings).lastSeen === "nobody" || parseSettings(row.my_settings).lastSeen === "nobody");
+  const hidden =
+    row.id !== me.id &&
+    (parseSettings(row.settings).lastSeen === "nobody" || parseSettings(row.my_settings).lastSeen === "nobody");
   const contact = row.contact === 1 && !hidden;
   const profile: Profile = {
     ...toUser(row),

@@ -75,7 +75,10 @@ export class ChatRoom extends DurableObject<Env> {
       data     BLOB NOT NULL,
       PRIMARY KEY (media_id, idx)
     )`);
-    const columns = this.sql.exec<{ name: string }>("PRAGMA table_info(media)").toArray().map((c) => c.name);
+    const columns = this.sql
+      .exec<{ name: string }>("PRAGMA table_info(media)")
+      .toArray()
+      .map((c) => c.name);
     if (!columns.includes("chunks")) this.sql.exec("ALTER TABLE media ADD COLUMN chunks INTEGER NOT NULL DEFAULT 0");
     if (!columns.includes("name")) this.sql.exec("ALTER TABLE media ADD COLUMN name TEXT");
     // Messages waiting to be sent at a set time. Kept here, next to the room, and sent by the alarm.
@@ -97,8 +100,12 @@ export class ChatRoom extends DurableObject<Env> {
   /** One alarm serves both jobs: cleaning unsent uploads and sending scheduled messages. */
   private async rearm(): Promise<void> {
     const due = this.sql.exec<{ t: number | null }>("SELECT MIN(send_at) AS t FROM scheduled").one().t;
-    const upload = this.sql.exec<{ t: number | null }>("SELECT MIN(created_at) AS t FROM media WHERE attached = 0").one().t;
-    const times = [due, upload !== null ? upload + UNATTACHED_MEDIA_TTL_MS : null].filter((t): t is number => t !== null);
+    const upload = this.sql
+      .exec<{ t: number | null }>("SELECT MIN(created_at) AS t FROM media WHERE attached = 0")
+      .one().t;
+    const times = [due, upload !== null ? upload + UNATTACHED_MEDIA_TTL_MS : null].filter(
+      (t): t is number => t !== null,
+    );
     if (times.length) await this.ctx.storage.setAlarm(Math.max(Math.min(...times), Date.now() + 50));
     else await this.ctx.storage.deleteAlarm();
   }
@@ -125,18 +132,30 @@ export class ChatRoom extends DurableObject<Env> {
     }
   }
 
-  private async onSchedule(ws: WebSocket, att: Attachment, e: Extract<ClientEvent, { type: "schedule" }>): Promise<void> {
+  private async onSchedule(
+    ws: WebSocket,
+    att: Attachment,
+    e: Extract<ClientEvent, { type: "schedule" }>,
+  ): Promise<void> {
     const body = typeof e.body === "string" ? e.body.trim() : "";
     if (!body) throw new UserError("Message is empty.");
     await this.checkBody(att.roomId, body);
-    if (!(await this.isAccepted(att.roomId))) throw new UserError("You can send messages once your request is accepted.");
+    if (!(await this.isAccepted(att.roomId)))
+      throw new UserError("You can send messages once your request is accepted.");
     if (await this.isBlocked(att.roomId, att.userId)) throw new UserError("You can't send messages in this chat.");
     const sendAt = Number(e.sendAt);
-    if (!Number.isFinite(sendAt) || sendAt < Date.now() + 5_000 || sendAt > Date.now() + SCHEDULE_MAX_DAYS * 86_400_000) {
+    if (
+      !Number.isFinite(sendAt) ||
+      sendAt < Date.now() + 5_000 ||
+      sendAt > Date.now() + SCHEDULE_MAX_DAYS * 86_400_000
+    ) {
       throw new UserError(`Pick a time in the future (up to ${SCHEDULE_MAX_DAYS} days ahead).`);
     }
-    const count = this.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM scheduled WHERE user_id = ?", att.userId).one().n;
-    if (count >= LIMITS.scheduledPerChat) throw new UserError(`You can schedule up to ${LIMITS.scheduledPerChat} messages per chat.`);
+    const count = this.sql
+      .exec<{ n: number }>("SELECT COUNT(*) AS n FROM scheduled WHERE user_id = ?", att.userId)
+      .one().n;
+    if (count >= LIMITS.scheduledPerChat)
+      throw new UserError(`You can schedule up to ${LIMITS.scheduledPerChat} messages per chat.`);
     this.takeToken(ws, att);
     this.sql.exec(
       "INSERT INTO scheduled (id, room_id, user_id, username, display_name, body, send_at, reply_to_id, silent, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -158,16 +177,40 @@ export class ChatRoom extends DurableObject<Env> {
   /** Sends a stored scheduled message now, as if its author had just pressed send. */
   private async deliverScheduled(id: string): Promise<void> {
     const row = this.sql
-      .exec<{ room_id: string; user_id: string; username: string; display_name: string; body: string; reply_to_id: string | null; silent: number }>(
-        "SELECT room_id, user_id, username, display_name, body, reply_to_id, silent FROM scheduled WHERE id = ?",
-        id,
-      )
+      .exec<{
+        room_id: string;
+        user_id: string;
+        username: string;
+        display_name: string;
+        body: string;
+        reply_to_id: string | null;
+        silent: number;
+      }>("SELECT room_id, user_id, username, display_name, body, reply_to_id, silent FROM scheduled WHERE id = ?", id)
       .toArray()[0];
     if (!row) return;
     this.sql.exec("DELETE FROM scheduled WHERE id = ?", id);
-    const att: Attachment = { userId: row.user_id, username: row.username, displayName: row.display_name, roomId: row.room_id, tokens: BUCKET_SIZE, refilledAt: Date.now() };
+    const att: Attachment = {
+      userId: row.user_id,
+      username: row.username,
+      displayName: row.display_name,
+      roomId: row.room_id,
+      tokens: BUCKET_SIZE,
+      refilledAt: Date.now(),
+    };
     try {
-      await this.onSend(null, att, { type: "send", clientId: id, kind: "text", body: row.body, replyToId: row.reply_to_id ?? undefined, silent: row.silent === 1 }, id);
+      await this.onSend(
+        null,
+        att,
+        {
+          type: "send",
+          clientId: id,
+          kind: "text",
+          body: row.body,
+          replyToId: row.reply_to_id ?? undefined,
+          silent: row.silent === 1,
+        },
+        id,
+      );
     } catch (err) {
       // The chat changed in the meantime (left the group, blocked, admins-only…): the message is dropped.
       console.log("scheduled message not sent:", err instanceof Error ? err.message : err);
@@ -301,14 +344,18 @@ export class ChatRoom extends DurableObject<Env> {
 
   private async isAccepted(roomId: string): Promise<boolean> {
     if (this.accepted) return true;
-    const row = await this.env.DB.prepare("SELECT status FROM rooms WHERE id = ?1").bind(roomId).first<{ status: string }>();
+    const row = await this.env.DB.prepare("SELECT status FROM rooms WHERE id = ?1")
+      .bind(roomId)
+      .first<{ status: string }>();
     this.accepted = row?.status === "accepted";
     return this.accepted;
   }
 
   private async isSecret(roomId: string): Promise<boolean> {
     if (this.secret !== null) return this.secret;
-    const row = await this.env.DB.prepare("SELECT dm_key FROM rooms WHERE id = ?1").bind(roomId).first<{ dm_key: string | null }>();
+    const row = await this.env.DB.prepare("SELECT dm_key FROM rooms WHERE id = ?1")
+      .bind(roomId)
+      .first<{ dm_key: string | null }>();
     this.secret = !!row?.dm_key?.startsWith("secret:");
     return this.secret;
   }
@@ -320,10 +367,12 @@ export class ChatRoom extends DurableObject<Env> {
    */
   private async checkBody(roomId: string, body: string): Promise<void> {
     if (await this.isSecret(roomId)) {
-      if (body.length > LIMITS.cipherMax || !E2E_RE.test(body)) throw new UserError("This secret chat only accepts encrypted messages.");
+      if (body.length > LIMITS.cipherMax || !E2E_RE.test(body))
+        throw new UserError("This secret chat only accepts encrypted messages.");
       return;
     }
-    if (body.length > LIMITS.messageMax) throw new UserError(`Messages can be at most ${LIMITS.messageMax} characters.`);
+    if (body.length > LIMITS.messageMax)
+      throw new UserError(`Messages can be at most ${LIMITS.messageMax} characters.`);
     if (isEncrypted(body)) throw new UserError("That message can't be sent here.");
   }
 
@@ -380,7 +429,9 @@ export class ChatRoom extends DurableObject<Env> {
       cutoff,
     );
     this.sql.exec("DELETE FROM media WHERE attached = 0 AND created_at < ?", cutoff);
-    const due = this.sql.exec<{ id: string }>("SELECT id FROM scheduled WHERE send_at <= ? ORDER BY send_at", Date.now() + 1000).toArray();
+    const due = this.sql
+      .exec<{ id: string }>("SELECT id FROM scheduled WHERE send_at <= ? ORDER BY send_at", Date.now() + 1000)
+      .toArray();
     for (const { id } of due) await this.deliverScheduled(id);
     await this.rearm();
   }
@@ -421,7 +472,8 @@ export class ChatRoom extends DurableObject<Env> {
       return;
     }
     const att = ws.deserializeAttachment() as Attachment;
-    const clientId = event.type === "send" && typeof event.clientId === "string" ? event.clientId.slice(0, 64) : undefined;
+    const clientId =
+      event.type === "send" && typeof event.clientId === "string" ? event.clientId.slice(0, 64) : undefined;
 
     try {
       switch (event.type) {
@@ -455,7 +507,10 @@ export class ChatRoom extends DurableObject<Env> {
           await this.rearm();
           return this.sendScheduledList(att.userId);
         case "send-now": {
-          const owned = this.sql.exec("SELECT 1 FROM scheduled WHERE id = ? AND user_id = ?", String(event.id), att.userId).toArray().length > 0;
+          const owned =
+            this.sql
+              .exec("SELECT 1 FROM scheduled WHERE id = ? AND user_id = ?", String(event.id), att.userId)
+              .toArray().length > 0;
           if (owned) await this.deliverScheduled(String(event.id));
           await this.rearm();
           return;
@@ -507,7 +562,9 @@ export class ChatRoom extends DurableObject<Env> {
     event: Extract<ClientEvent, { type: "send" }>,
     clientId: string,
   ): Promise<void> {
-    const kind: MessageKind = (["image", "voice", "video", "file", "call", "poll"] as const).includes(event.kind as never)
+    const kind: MessageKind = (["image", "voice", "video", "file", "call", "poll"] as const).includes(
+      event.kind as never,
+    )
       ? event.kind
       : "text";
     const body = kind === "call" ? "" : typeof event.body === "string" ? event.body.trim() : "";
@@ -535,7 +592,13 @@ export class ChatRoom extends DurableObject<Env> {
         WHERE r.id = ?1`,
     )
       .bind(att.roomId, att.userId)
-      .first<{ disappear_ms: number | null; admins_only: number; slow_mode_ms: number; role: string; last_sent: number | null }>();
+      .first<{
+        disappear_ms: number | null;
+        admins_only: number;
+        slow_mode_ms: number;
+        role: string;
+        last_sent: number | null;
+      }>();
     if (!rules) throw new UserError("You're not in this chat anymore.");
     if (rules.role !== "admin" && kind !== "call") {
       if (rules.admins_only === 1) throw new UserError("Only admins can send messages in this group.");
@@ -565,7 +628,10 @@ export class ChatRoom extends DurableObject<Env> {
         call: {
           video: call.video === true,
           status,
-          duration: status === "ended" && Number.isFinite(duration) && duration > 0 ? Math.min(Math.round(duration), 86_400) : undefined,
+          duration:
+            status === "ended" && Number.isFinite(duration) && duration > 0
+              ? Math.min(Math.round(duration), 86_400)
+              : undefined,
         },
       };
     } else if (kind === "poll") {
@@ -612,7 +678,18 @@ export class ChatRoom extends DurableObject<Env> {
       this.env.DB.prepare(
         `INSERT INTO messages (id, room_id, user_id, body, created_at, kind, media_id, meta, reply_to_id, expires_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`,
-      ).bind(id, att.roomId, att.userId, body, now, kind, mediaId, meta ? JSON.stringify(meta) : null, replyToId, expiresAt),
+      ).bind(
+        id,
+        att.roomId,
+        att.userId,
+        body,
+        now,
+        kind,
+        mediaId,
+        meta ? JSON.stringify(meta) : null,
+        replyToId,
+        expiresAt,
+      ),
       // Your own message counts as read by you.
       this.env.DB.prepare(
         "UPDATE room_members SET last_read_at = MAX(last_read_at, ?1) WHERE room_id = ?2 AND user_id = ?3",
@@ -654,7 +731,10 @@ export class ChatRoom extends DurableObject<Env> {
     const members = people.map((p) => p.user_id);
     const named = new Set(kind === "text" && !isEncrypted(body) ? mentionedUsernames(body) : []);
     const mentions = people
-      .filter((p) => p.user_id !== att.userId && (named.has(p.username.toLowerCase()) || p.user_id === message.replyTo?.userId))
+      .filter(
+        (p) =>
+          p.user_id !== att.userId && (named.has(p.username.toLowerCase()) || p.user_id === message.replyTo?.userId),
+      )
       .map((p) => p.user_id);
 
     // Update everyone's sidebar (and notify them if they're elsewhere in the app).
@@ -699,7 +779,9 @@ export class ChatRoom extends DurableObject<Env> {
   private async onVote(att: Attachment, messageId: unknown, raw: unknown): Promise<void> {
     const msg = await this.findMessage(att, messageId);
     if (msg.kind !== "poll") throw new UserError("That message isn't a poll.");
-    const row = await this.env.DB.prepare("SELECT meta FROM messages WHERE id = ?1").bind(msg.id).first<{ meta: string | null }>();
+    const row = await this.env.DB.prepare("SELECT meta FROM messages WHERE id = ?1")
+      .bind(msg.id)
+      .first<{ meta: string | null }>();
     const poll = (JSON.parse(row?.meta ?? "{}") as MediaMeta).poll;
     if (!poll) throw new UserError("That poll is broken.");
     const picked = Array.isArray(raw)
@@ -710,12 +792,9 @@ export class ChatRoom extends DurableObject<Env> {
     await this.env.DB.batch([
       this.env.DB.prepare("DELETE FROM poll_votes WHERE message_id = ?1 AND user_id = ?2").bind(msg.id, att.userId),
       ...picked.map((i) =>
-        this.env.DB.prepare("INSERT INTO poll_votes (message_id, user_id, option_idx, created_at) VALUES (?1, ?2, ?3, ?4)").bind(
-          msg.id,
-          att.userId,
-          i,
-          now,
-        ),
+        this.env.DB.prepare(
+          "INSERT INTO poll_votes (message_id, user_id, option_idx, created_at) VALUES (?1, ?2, ?3, ?4)",
+        ).bind(msg.id, att.userId, i, now),
       ),
     ]);
     const { results } = await this.env.DB.prepare("SELECT user_id, option_idx FROM poll_votes WHERE message_id = ?1")
@@ -790,7 +869,9 @@ export class ChatRoom extends DurableObject<Env> {
     const msg = await this.findMessage(att, messageId);
     if (msg.kind === "call") throw new UserError("Call records can't be pinned.");
     if (!pinned) {
-      await this.env.DB.prepare("UPDATE messages SET pinned_at = NULL, pinned_by = NULL WHERE id = ?1").bind(msg.id).run();
+      await this.env.DB.prepare("UPDATE messages SET pinned_at = NULL, pinned_by = NULL WHERE id = ?1")
+        .bind(msg.id)
+        .run();
       this.broadcast({ type: "pin", messageId: msg.id, pinnedAt: null });
       return;
     }
@@ -802,8 +883,14 @@ export class ChatRoom extends DurableObject<Env> {
     const pinnedAt = Date.now();
     const unpin = results.slice(0, Math.max(0, results.length - 2)).map((r) => r.id);
     await this.env.DB.batch([
-      this.env.DB.prepare("UPDATE messages SET pinned_at = ?1, pinned_by = ?2 WHERE id = ?3").bind(pinnedAt, att.userId, msg.id),
-      ...unpin.map((id) => this.env.DB.prepare("UPDATE messages SET pinned_at = NULL, pinned_by = NULL WHERE id = ?1").bind(id)),
+      this.env.DB.prepare("UPDATE messages SET pinned_at = ?1, pinned_by = ?2 WHERE id = ?3").bind(
+        pinnedAt,
+        att.userId,
+        msg.id,
+      ),
+      ...unpin.map((id) =>
+        this.env.DB.prepare("UPDATE messages SET pinned_at = NULL, pinned_by = NULL WHERE id = ?1").bind(id),
+      ),
     ]);
     for (const id of unpin) this.broadcast({ type: "pin", messageId: id, pinnedAt: null });
     this.broadcast({ type: "pin", messageId: msg.id, pinnedAt });
@@ -877,8 +964,10 @@ function sanitizePoll(raw: unknown): PollInfo {
   const options = Array.isArray(input.options)
     ? input.options.map((o) => (typeof o === "string" ? o.trim().replace(/\s+/g, " ") : "")).filter(Boolean)
     : [];
-  if (options.some((o) => o.length > LIMITS.pollOptionMax)) throw new UserError(`Answers can be at most ${LIMITS.pollOptionMax} characters.`);
-  if (new Set(options.map((o) => o.toLowerCase())).size !== options.length) throw new UserError("Each answer must be different.");
+  if (options.some((o) => o.length > LIMITS.pollOptionMax))
+    throw new UserError(`Answers can be at most ${LIMITS.pollOptionMax} characters.`);
+  if (new Set(options.map((o) => o.toLowerCase())).size !== options.length)
+    throw new UserError("Each answer must be different.");
   if (options.length < LIMITS.pollOptionsMin || options.length > LIMITS.pollOptionsMax) {
     throw new UserError(`A poll needs ${LIMITS.pollOptionsMin} to ${LIMITS.pollOptionsMax} answers.`);
   }
@@ -912,7 +1001,9 @@ function sanitizeMeta(
     if (Array.isArray(input.waveform)) {
       meta.waveform = input.waveform
         .slice(0, 64)
-        .map((v) => (typeof v === "number" && Number.isFinite(v) ? Math.round(Math.min(1, Math.max(0, v)) * 100) / 100 : 0));
+        .map((v) =>
+          typeof v === "number" && Number.isFinite(v) ? Math.round(Math.min(1, Math.max(0, v)) * 100) / 100 : 0,
+        );
     }
   }
   return meta;

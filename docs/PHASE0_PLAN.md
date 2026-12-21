@@ -4,6 +4,7 @@ Node for every command: `nix --extra-experimental-features 'nix-command flakes' 
 Website only. No Android/Windows work. No deploy, no deletes, no purchases.
 
 ## Goal
+
 Safety net first (tests + tooling), then restructure, then cut D1 load, then the settings engine and i18n scaffolding. Users see the same app.
 
 ## Steps (each is test-first; commit after each green step)
@@ -25,6 +26,7 @@ Safety net first (tests + tooling), then restructure, then cut D1 load, then the
 Parallel subagents (separate files only): `test-automator` for steps 2-3, `frontend-developer` for 4-5, `backend-developer` + `websocket-engineer` for 6-8, `ui-designer` for 9 UI and 10.
 
 ## Free-tier cost (Relay column, 2-30 users)
+
 - Poll removal: 1 fetch/min/open tab gone (about 1,440 Worker requests and 1,440 D1 reads per tab per day saved).
 - Send cache: saves about 4 D1 reads per sent message; adds one DO request per membership/DND change (small).
 - Rate limits: essentially no saving (see step 8), so left as is.
@@ -32,6 +34,7 @@ Parallel subagents (separate files only): `test-automator` for steps 2-3, `front
 - Tests run locally, cost nothing. No new bindings, no new DOs.
 
 ## Risks
+
 - Cached membership going stale (mitigation: explicit invalidation + test with removal on a live socket).
 - Cache invalidation missed at one of ~19 write sites (mitigation: 60 s TTL backstop, one test per site).
 - Big file splits can hide regressions (mitigation: step 3 screenshots before step 4).
@@ -39,4 +42,5 @@ Parallel subagents (separate files only): `test-automator` for steps 2-3, `front
 - Plan assumes the TypeScript 7 / Vite 8 toolchain in package.json works with oxlint and vitest; checked in step 1 first.
 
 ## Not in Phase 0
+
 Argon2id, passkeys, key hierarchy, schema/Guild DO, R2, any new feature, any deploy.

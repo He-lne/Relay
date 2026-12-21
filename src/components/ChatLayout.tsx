@@ -1,5 +1,16 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { isMuted, type CallInfo, type ClientEvent, type LobbyEvent, type Me, type Message, type Room, type Settings, type SiteSettings, type User } from "../../shared/types";
+import {
+  isMuted,
+  type CallInfo,
+  type ClientEvent,
+  type LobbyEvent,
+  type Me,
+  type Message,
+  type Room,
+  type Settings,
+  type SiteSettings,
+  type User,
+} from "../../shared/types";
 import { messagePreview } from "../../shared/types";
 import { api, ApiError, UNAUTHORIZED_EVENT } from "../lib/api";
 import { calls } from "../lib/calls";
@@ -90,7 +101,12 @@ export function ChatLayout({
       if (knownRequests.current) {
         for (const r of incoming) {
           if (!knownRequests.current.has(r.id)) {
-            notify(meRef.current, roomTitle(r), r.secret ? "Invited you to a secret chat 🔒" : "Sent you a friend request", () => setActiveId(r.id));
+            notify(
+              meRef.current,
+              roomTitle(r),
+              r.secret ? "Invited you to a secret chat 🔒" : "Sent you a friend request",
+              () => setActiveId(r.id),
+            );
           }
         }
       }
@@ -145,7 +161,12 @@ export function ChatLayout({
           const quiet = e.silent || (room ? isMuted(room) && !mentioned : false);
           if (!mine && !quiet && (!isOpen || away)) {
             const title = room?.type === "group" ? `${e.fromName} · ${roomTitle(room)}` : e.fromName;
-            notify(meRef.current, mentioned && room?.type === "group" ? `${title} mentioned you` : title, e.lastMessage.preview, () => setActiveId(e.roomId));
+            notify(
+              meRef.current,
+              mentioned && room?.type === "group" ? `${title} mentioned you` : title,
+              e.lastMessage.preview,
+              () => setActiveId(e.roomId),
+            );
           }
           break;
         }
@@ -197,7 +218,12 @@ export function ChatLayout({
       if (!m.settings.notifications || !("Notification" in window) || Notification.permission !== "granted") return;
       if (document.visibilityState === "visible" && document.hasFocus()) return;
       try {
-        const n = new Notification(name, { body: `Incoming ${video ? "video" : "voice"} call`, icon: "/icon-192.png", tag: "relay:call", requireInteraction: true });
+        const n = new Notification(name, {
+          body: `Incoming ${video ? "video" : "voice"} call`,
+          icon: "/icon-192.png",
+          tag: "relay:call",
+          requireInteraction: true,
+        });
         n.onclick = () => {
           window.focus();
           n.close();
@@ -216,10 +242,16 @@ export function ChatLayout({
   }, [refreshRooms]);
 
   // Unread count in the browser tab title and on the installed app's icon (muted chats don't count).
-  const totalUnread = useMemo(() => rooms.reduce((n, r) => n + (isMuted(r) || r.archived ? 0 : r.unreadCount), 0), [rooms]);
+  const totalUnread = useMemo(
+    () => rooms.reduce((n, r) => n + (isMuted(r) || r.archived ? 0 : r.unreadCount), 0),
+    [rooms],
+  );
   useEffect(() => {
     document.title = totalUnread ? `(${totalUnread}) Relay` : "Relay";
-    const nav = navigator as Navigator & { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
+    const nav = navigator as Navigator & {
+      setAppBadge?: (n?: number) => Promise<void>;
+      clearAppBadge?: () => Promise<void>;
+    };
     if (totalUnread) nav.setAppBadge?.(totalUnread).catch(() => {});
     else nav.clearAppBadge?.().catch(() => {});
   }, [totalUnread]);
@@ -275,7 +307,11 @@ export function ChatLayout({
   }, [upsertAndOpen]);
 
   const updateRoom = useCallback((room: Room) => {
-    setRooms((prev) => prev.map((r) => (r.id === room.id ? { ...room, unreadCount: r.id === activeIdRef.current ? 0 : room.unreadCount } : r)));
+    setRooms((prev) =>
+      prev.map((r) =>
+        r.id === room.id ? { ...room, unreadCount: r.id === activeIdRef.current ? 0 : room.unreadCount } : r,
+      ),
+    );
   }, []);
 
   /** Pin / archive / mute: applied instantly, then confirmed by the server. */
@@ -385,7 +421,13 @@ export function ChatLayout({
   if (adminOpen && me.role === "admin") {
     return (
       <>
-        <Suspense fallback={<div className="flex h-dvh items-center justify-center"><Logo size={40} /></div>}>
+        <Suspense
+          fallback={
+            <div className="flex h-dvh items-center justify-center">
+              <Logo size={40} />
+            </div>
+          }
+        >
           <AdminPanel me={me} onClose={() => setAdminOpen(false)} callPill={<CallPill peer={callPeer} />} />
         </Suspense>
         {callScreen}
@@ -395,9 +437,7 @@ export function ChatLayout({
 
   return (
     <div className="flex h-dvh overflow-hidden md:gap-2 md:p-2">
-      <div
-        className={`panel w-full shrink-0 md:block md:w-80 lg:w-96 ${active ? "hidden" : "block"}`}
-      >
+      <div className={`panel w-full shrink-0 md:block md:w-80 lg:w-96 ${active ? "hidden" : "block"}`}>
         <Sidebar
           me={me}
           rooms={rooms}
@@ -467,11 +507,20 @@ export function ChatLayout({
 
       {settingsOpen && (
         <Suspense fallback={null}>
-          <SettingsDialog me={me} onClose={() => setSettingsOpen(false)} onMeUpdated={onMeUpdated} onLogout={onLogout} />
+          <SettingsDialog
+            me={me}
+            onClose={() => setSettingsOpen(false)}
+            onMeUpdated={onMeUpdated}
+            onLogout={onLogout}
+          />
         </Suspense>
       )}
-      {newGroupOpen && <NewGroupDialog rooms={rooms} onCreated={upsertAndOpen} onClose={() => setNewGroupOpen(false)} />}
-      {switcherOpen && <QuickSwitcher rooms={rooms} me={me} onPick={selectRoom} onClose={() => setSwitcherOpen(false)} />}
+      {newGroupOpen && (
+        <NewGroupDialog rooms={rooms} onCreated={upsertAndOpen} onClose={() => setNewGroupOpen(false)} />
+      )}
+      {switcherOpen && (
+        <QuickSwitcher rooms={rooms} me={me} onPick={selectRoom} onClose={() => setSwitcherOpen(false)} />
+      )}
       {profileLink && (
         <ConfirmDialog
           title={profileLink.toLowerCase() === me.username.toLowerCase() ? "That's you!" : `Chat with @${profileLink}?`}
@@ -487,9 +536,19 @@ export function ChatLayout({
           onClose={() => setProfileLink(null)}
         />
       )}
-      {inviteCode && <InviteDialog code={inviteCode} onJoined={upsertAndOpen} onOpen={selectRoom} onClose={() => setInviteCode(null)} />}
+      {inviteCode && (
+        <InviteDialog
+          code={inviteCode}
+          onJoined={upsertAndOpen}
+          onOpen={selectRoom}
+          onClose={() => setInviteCode(null)}
+        />
+      )}
       {alert && (
-        <div role="alert" className="slide-up fixed top-[max(0.75rem,env(safe-area-inset-top))] left-1/2 z-50 flex w-[min(26rem,calc(100vw-1.5rem))] -translate-x-1/2 items-start gap-3 rounded-2xl bg-white p-3.5 shadow-xl ring-1 ring-zinc-900/10 dark:bg-zinc-800 dark:ring-white/10">
+        <div
+          role="alert"
+          className="slide-up fixed top-[max(0.75rem,env(safe-area-inset-top))] left-1/2 z-50 flex w-[min(26rem,calc(100vw-1.5rem))] -translate-x-1/2 items-start gap-3 rounded-2xl bg-white p-3.5 shadow-xl ring-1 ring-zinc-900/10 dark:bg-zinc-800 dark:ring-white/10"
+        >
           <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300">
             <KeyIcon className="size-4.5" />
           </span>
@@ -509,7 +568,11 @@ export function ChatLayout({
               </button>
             </p>
           </div>
-          <button onClick={() => setAlert(null)} className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-700" aria-label="Dismiss">
+          <button
+            onClick={() => setAlert(null)}
+            className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-700"
+            aria-label="Dismiss"
+          >
             <XIcon className="size-4" />
           </button>
         </div>
@@ -525,7 +588,10 @@ export function ChatLayout({
         />
       )}
       {toast && (
-        <div role="status" className="fade-in fixed bottom-6 left-1/2 z-50 max-w-[90%] -translate-x-1/2 rounded-xl bg-zinc-900 px-4 py-2.5 text-sm text-white shadow-lg dark:bg-white dark:text-zinc-900">
+        <div
+          role="status"
+          className="fade-in fixed bottom-6 left-1/2 z-50 max-w-[90%] -translate-x-1/2 rounded-xl bg-zinc-900 px-4 py-2.5 text-sm text-white shadow-lg dark:bg-white dark:text-zinc-900"
+        >
           {toast}
         </div>
       )}
@@ -547,7 +613,8 @@ function deleteMessage(room: Room): string {
       ? `"${name}" and all its messages will be deleted for everyone in it. This can't be undone.`
       : `You'll leave "${name}" and stop getting its messages.`;
   }
-  if (room.secret) return `The secret chat with ${name} and its messages will be destroyed on both sides. This can't be undone.`;
+  if (room.secret)
+    return `The secret chat with ${name} and its messages will be destroyed on both sides. This can't be undone.`;
   if (room.saved) return "Everything in Saved Messages will be deleted. This can't be undone.";
   return `The chat with ${name} and all its messages, photos and files will be deleted for both of you. You'll need to send a new friend request to talk again.`;
 }
@@ -563,7 +630,9 @@ function MaintenanceScreen({ onLogout, onRetry }: { onLogout: () => void; onRetr
         <WrenchIcon className="size-8" />
       </span>
       <h1 className="text-xl font-semibold">Back soon</h1>
-      <p className="max-w-sm text-sm text-zinc-500 dark:text-zinc-400">Relay is getting some maintenance. Your chats are safe; this page will reload by itself when we're back.</p>
+      <p className="max-w-sm text-sm text-zinc-500 dark:text-zinc-400">
+        Relay is getting some maintenance. Your chats are safe; this page will reload by itself when we're back.
+      </p>
       <button onClick={onLogout} className="rounded-xl px-4 py-2 text-sm font-medium text-accent-fg hover:bg-accent/10">
         Sign out
       </button>
@@ -609,6 +678,8 @@ function notify(me: Me, from: string, body: string, onClick: () => void, importa
     };
   } catch {
     // Some mobile browsers only allow notifications from a service worker.
-    navigator.serviceWorker?.ready.then((reg) => reg.showNotification(from, { body: text, icon: "/icon-192.png", tag: `relay:${from}` })).catch(() => {});
+    navigator.serviceWorker?.ready
+      .then((reg) => reg.showNotification(from, { body: text, icon: "/icon-192.png", tag: `relay:${from}` }))
+      .catch(() => {});
   }
 }

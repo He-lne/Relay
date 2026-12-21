@@ -1,5 +1,13 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { isMuted, MUTE_FOREVER, type Me, type Message, type Room, type SiteSettings, type User } from "../../shared/types";
+import {
+  isMuted,
+  MUTE_FOREVER,
+  type Me,
+  type Message,
+  type Room,
+  type SiteSettings,
+  type User,
+} from "../../shared/types";
 import { api, ApiError } from "../lib/api";
 import { useDrafts } from "../lib/drafts";
 import { plainText } from "../lib/richText";
@@ -235,7 +243,10 @@ export function Sidebar({
                 at,
                 title: `Mute ${roomTitle(room)}`,
                 items: [
-                  ...MUTE_OPTIONS.map(([label, ms]) => ({ label, onClick: () => onPrefs(room, { mutedUntil: Date.now() + ms }) })),
+                  ...MUTE_OPTIONS.map(([label, ms]) => ({
+                    label,
+                    onClick: () => onPrefs(room, { mutedUntil: Date.now() + ms }),
+                  })),
                   { label: "Until I turn it back on", onClick: () => onPrefs(room, { mutedUntil: MUTE_FOREVER }) },
                 ],
               }),
@@ -249,7 +260,14 @@ export function Sidebar({
     if (room.status === "accepted") {
       items.push({
         icon: <TrashIcon />,
-        label: room.type === "group" ? (room.role === "admin" ? "Delete group" : "Leave group") : room.secret ? "End secret chat" : "Delete chat",
+        label:
+          room.type === "group"
+            ? room.role === "admin"
+              ? "Delete group"
+              : "Leave group"
+            : room.secret
+              ? "End secret chat"
+              : "Delete chat",
         danger: true,
         onClick: () => onDelete(room),
       });
@@ -286,8 +304,18 @@ export function Sidebar({
                 at: { x: r.left - 180, y: r.bottom + 6 },
                 items: [
                   { icon: <UsersIcon />, label: "New group", hint: "Chat with several friends", onClick: onNewGroup },
-                  { icon: <BookmarkIcon />, label: "Saved Messages", hint: "Notes, links and files for yourself", onClick: onOpenSaved },
-                  { icon: <SearchIcon />, label: "Find a friend", hint: "Search by username", onClick: () => searchRef.current?.focus() },
+                  {
+                    icon: <BookmarkIcon />,
+                    label: "Saved Messages",
+                    hint: "Notes, links and files for yourself",
+                    onClick: onOpenSaved,
+                  },
+                  {
+                    icon: <SearchIcon />,
+                    label: "Find a friend",
+                    hint: "Search by username",
+                    onClick: () => searchRef.current?.focus(),
+                  },
                 ],
               });
             }}
@@ -309,7 +337,10 @@ export function Sidebar({
       </header>
 
       {banner && (
-        <div className="fade-in mx-3 mb-2 flex items-start gap-2.5 rounded-xl bg-accent/10 px-3 py-2.5 text-sm md:mx-4" role="status">
+        <div
+          className="fade-in mx-3 mb-2 flex items-start gap-2.5 rounded-xl bg-accent/10 px-3 py-2.5 text-sm md:mx-4"
+          role="status"
+        >
           <MegaphoneIcon className="mt-0.5 size-4 shrink-0 text-accent-fg" />
           <p className="min-w-0 flex-1 whitespace-pre-wrap break-words">{banner.text}</p>
           <button
@@ -361,7 +392,11 @@ export function Sidebar({
       </div>
 
       {!q && !showArchive && loaded && main.length > 0 && (
-        <div className="no-scrollbar fade-x flex shrink-0 gap-1.5 overflow-x-auto px-3 pb-2 md:px-4" role="tablist" aria-label="Chat folders">
+        <div
+          className="no-scrollbar fade-x flex shrink-0 gap-1.5 overflow-x-auto px-3 pb-2 md:px-4"
+          role="tablist"
+          aria-label="Chat folders"
+        >
           {folders.map(([f, label, count]) => (
             <button
               key={f}
@@ -429,10 +464,16 @@ export function Sidebar({
                           <span className="min-w-0 flex-1">
                             <span className="flex items-baseline justify-between gap-2">
                               <span className="truncate text-sm font-medium">{roomTitle(room)}</span>
-                              <span className="shrink-0 text-xs text-zinc-400 tabular-nums">{formatListTime(m.createdAt)}</span>
+                              <span className="shrink-0 text-xs text-zinc-400 tabular-nums">
+                                {formatListTime(m.createdAt)}
+                              </span>
                             </span>
                             <span className="block truncate text-sm text-zinc-500 dark:text-zinc-400">
-                              {room.type === "group" ? `${m.userId === me.id ? "You" : m.displayName}: ` : m.userId === me.id ? "You: " : ""}
+                              {room.type === "group"
+                                ? `${m.userId === me.id ? "You" : m.displayName}: `
+                                : m.userId === me.id
+                                  ? "You: "
+                                  : ""}
                               <Highlight text={plainText(m.body)} q={q} />
                             </span>
                           </span>
@@ -454,7 +495,15 @@ export function Sidebar({
             >
               <BackIcon className="size-4" /> Archived chats
             </button>
-            <RoomList rooms={listed} me={me} activeId={activeId} presence={presence} onSelect={onSelect} onMenu={openChatMenu} empty="No archived chats." />
+            <RoomList
+              rooms={listed}
+              me={me}
+              activeId={activeId}
+              presence={presence}
+              onSelect={onSelect}
+              onMenu={openChatMenu}
+              empty="No archived chats."
+            />
           </>
         ) : rooms.length === 0 ? (
           <div className="px-6 py-12 text-center">
@@ -462,8 +511,13 @@ export function Sidebar({
               <ChatIcon className="size-7" />
             </span>
             <p className="mt-4 font-medium">No conversations yet</p>
-            <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">Search for a friend's username above to send a friend request.</p>
-            <button onClick={onOpenSaved} className="mt-4 inline-flex items-center gap-2 rounded-xl bg-accent/10 px-4 py-2 text-sm font-medium text-accent-fg hover:bg-accent/15">
+            <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+              Search for a friend's username above to send a friend request.
+            </p>
+            <button
+              onClick={onOpenSaved}
+              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-accent/10 px-4 py-2 text-sm font-medium text-accent-fg hover:bg-accent/15"
+            >
               <BookmarkIcon className="size-4" /> Open Saved Messages
             </button>
           </div>
@@ -481,7 +535,9 @@ export function Sidebar({
                         className="flex w-14 flex-col items-center gap-1 rounded-xl py-1 transition hover:bg-zinc-100 dark:hover:bg-zinc-800/70"
                       >
                         <Avatar name={roomTitle(room)} seed={room.peer!.id} user={room.peer} online />
-                        <span className="w-full truncate text-center text-[11px] text-zinc-600 dark:text-zinc-300">{roomTitle(room).split(" ")[0]}</span>
+                        <span className="w-full truncate text-center text-[11px] text-zinc-600 dark:text-zinc-300">
+                          {roomTitle(room).split(" ")[0]}
+                        </span>
                       </button>
                     </li>
                   ))}
@@ -498,9 +554,13 @@ export function Sidebar({
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-semibold">Archived chats</span>
-                  <span className="block truncate text-sm text-zinc-500 dark:text-zinc-400">{archived.map(roomTitle).join(", ")}</span>
+                  <span className="block truncate text-sm text-zinc-500 dark:text-zinc-400">
+                    {archived.map(roomTitle).join(", ")}
+                  </span>
                 </span>
-                {archived.some((r) => r.unreadCount > 0) && <span className="size-2.5 rounded-full bg-zinc-400" aria-label="Unread" />}
+                {archived.some((r) => r.unreadCount > 0) && (
+                  <span className="size-2.5 rounded-full bg-zinc-400" aria-label="Unread" />
+                )}
               </button>
             )}
             {requests.length > 0 && folder === "all" && (
@@ -527,7 +587,15 @@ export function Sidebar({
                   <ul className="fade-in mt-0.5 space-y-0.5 border-l-2 border-accent/30 pl-2">
                     {requests.map((room) => (
                       <li key={room.id}>
-                        <RoomItem room={room} meId={me.id} active={room.id === activeId} online={false} previews onSelect={onSelect} onMenu={openChatMenu} />
+                        <RoomItem
+                          room={room}
+                          meId={me.id}
+                          active={room.id === activeId}
+                          online={false}
+                          previews
+                          onSelect={onSelect}
+                          onMenu={openChatMenu}
+                        />
                       </li>
                     ))}
                   </ul>
@@ -564,15 +632,29 @@ export function Sidebar({
             <p className="truncate text-sm font-medium">{me.displayName}</p>
             <p className="flex items-center gap-1 truncate text-xs text-zinc-500 dark:text-zinc-400">
               {s.presence !== "online" && (
-                <span className={`size-2 shrink-0 rounded-full ${s.presence === "dnd" ? "bg-red-500" : "bg-zinc-400 ring-2 ring-inset ring-zinc-200 dark:ring-zinc-700"}`} aria-hidden="true" />
+                <span
+                  className={`size-2 shrink-0 rounded-full ${s.presence === "dnd" ? "bg-red-500" : "bg-zinc-400 ring-2 ring-inset ring-zinc-200 dark:ring-zinc-700"}`}
+                  aria-hidden="true"
+                />
               )}
-              <span className="truncate">{me.statusText || (s.presence === "dnd" ? "Do not disturb" : s.presence === "invisible" ? "Invisible" : `@${me.username}`)}</span>
+              <span className="truncate">
+                {me.statusText ||
+                  (s.presence === "dnd"
+                    ? "Do not disturb"
+                    : s.presence === "invisible"
+                      ? "Invisible"
+                      : `@${me.username}`)}
+              </span>
             </p>
           </div>
           {me.superAdmin ? (
-            <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 uppercase dark:bg-amber-900/50 dark:text-amber-300">Owner</span>
+            <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 uppercase dark:bg-amber-900/50 dark:text-amber-300">
+              Owner
+            </span>
           ) : me.role === "admin" ? (
-            <span className="rounded-md bg-accent/15 px-1.5 py-0.5 text-[10px] font-semibold text-accent-fg uppercase">Admin</span>
+            <span className="rounded-md bg-accent/15 px-1.5 py-0.5 text-[10px] font-semibold text-accent-fg uppercase">
+              Admin
+            </span>
           ) : null}
         </button>
       </footer>
@@ -600,7 +682,8 @@ function RoomList({
   empty: string;
 }) {
   const drafts = useDrafts();
-  if (rooms.length === 0) return <p className="px-4 py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">{empty}</p>;
+  if (rooms.length === 0)
+    return <p className="px-4 py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">{empty}</p>;
   return (
     <ul className="space-y-0.5">
       {rooms.map((room) => (
@@ -707,7 +790,9 @@ const RoomItem = memo(function RoomItem({
             {muted && <BellOffIcon className="size-3.5 shrink-0 text-zinc-400" aria-label="Muted" />}
           </p>
           {last && (
-            <span className={`shrink-0 text-xs tabular-nums ${unread && !muted ? "font-semibold text-accent-fg" : "text-zinc-400"}`}>
+            <span
+              className={`shrink-0 text-xs tabular-nums ${unread && !muted ? "font-semibold text-accent-fg" : "text-zinc-400"}`}
+            >
               {formatListTime(last.createdAt)}
             </span>
           )}
@@ -716,7 +801,11 @@ const RoomItem = memo(function RoomItem({
           <div className="flex items-center gap-2">
             <p
               className={`min-w-0 flex-1 truncate text-sm ${
-                unread ? "font-medium text-zinc-800 dark:text-zinc-200" : last ? "text-zinc-500 dark:text-zinc-400" : "text-zinc-400 italic"
+                unread
+                  ? "font-medium text-zinc-800 dark:text-zinc-200"
+                  : last
+                    ? "text-zinc-500 dark:text-zinc-400"
+                    : "text-zinc-400 italic"
               }`}
             >
               {draft && !active && room.status === "accepted" ? (
@@ -729,7 +818,11 @@ const RoomItem = memo(function RoomItem({
               )}
             </p>
             {room.mentions > 0 && !active && (
-              <span className="pop-in flex size-5 shrink-0 items-center justify-center rounded-full bg-accent text-[12px] font-bold text-accent-ink" aria-label={`${room.mentions} mentions`} title="You were mentioned">
+              <span
+                className="pop-in flex size-5 shrink-0 items-center justify-center rounded-full bg-accent text-[12px] font-bold text-accent-ink"
+                aria-label={`${room.mentions} mentions`}
+                title="You were mentioned"
+              >
                 @
               </span>
             )}
@@ -749,7 +842,9 @@ const RoomItem = memo(function RoomItem({
         )}
       </div>
       {!previews && unread && (
-        <span className={`flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold ${muted ? "bg-zinc-300 dark:bg-zinc-700" : "bg-accent text-accent-ink"}`}>
+        <span
+          className={`flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold ${muted ? "bg-zinc-300 dark:bg-zinc-700" : "bg-accent text-accent-ink"}`}
+        >
           {room.unreadCount > 99 ? "99+" : room.unreadCount}
         </span>
       )}

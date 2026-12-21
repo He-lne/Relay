@@ -72,7 +72,9 @@ export function AuthScreen({ onAuthed }: { onAuthed: (user: Me) => void }) {
       <div className="w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center text-center">
           <Logo size={52} />
-          <h1 className="mt-5 text-2xl font-semibold tracking-tight">{mode === "login" ? "Welcome back" : "Create your account"}</h1>
+          <h1 className="mt-5 text-2xl font-semibold tracking-tight">
+            {mode === "login" ? "Welcome back" : "Create your account"}
+          </h1>
           <p className="mt-1.5 text-sm text-zinc-500 dark:text-zinc-400">
             {mode === "login" ? "Sign in to keep chatting." : "Real-time, private chat with your friends."}
           </p>
@@ -85,7 +87,9 @@ export function AuthScreen({ onAuthed }: { onAuthed: (user: Me) => void }) {
               type="button"
               onClick={() => switchMode(m)}
               className={`rounded-lg py-2 transition ${
-                mode === m ? "bg-white shadow-sm dark:bg-zinc-800" : "text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
+                mode === m
+                  ? "bg-white shadow-sm dark:bg-zinc-800"
+                  : "text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
               }`}
             >
               {m === "login" ? "Sign in" : "Sign up"}
@@ -151,7 +155,15 @@ export function AuthScreen({ onAuthed }: { onAuthed: (user: Me) => void }) {
 }
 
 /** Second step of signing in: the 6-digit code from the authenticator app, or a recovery code. */
-function TwoFactorStep({ challenge, onAuthed, onBack }: { challenge: string; onAuthed: (user: Me) => void; onBack: () => void }) {
+function TwoFactorStep({
+  challenge,
+  onAuthed,
+  onBack,
+}: {
+  challenge: string;
+  onAuthed: (user: Me) => void;
+  onBack: () => void;
+}) {
   const [code, setCode] = useState("");
   const [recovery, setRecovery] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -174,7 +186,11 @@ function TwoFactorStep({ challenge, onAuthed, onBack }: { challenge: string; onA
   return (
     <main className="flex min-h-full items-center justify-center px-4 py-12">
       <form onSubmit={submit} className="w-full max-w-sm space-y-5">
-        <button type="button" onClick={onBack} className="-ml-2 flex items-center gap-1 rounded-lg px-2 py-1 text-sm text-zinc-500 hover:bg-zinc-200/60 dark:hover:bg-zinc-900">
+        <button
+          type="button"
+          onClick={onBack}
+          className="-ml-2 flex items-center gap-1 rounded-lg px-2 py-1 text-sm text-zinc-500 hover:bg-zinc-200/60 dark:hover:bg-zinc-900"
+        >
           <BackIcon className="size-4" /> Back
         </button>
         <div className="flex flex-col items-center text-center">
@@ -183,7 +199,9 @@ function TwoFactorStep({ challenge, onAuthed, onBack }: { challenge: string; onA
           </span>
           <h1 className="mt-4 text-2xl font-semibold tracking-tight">Two-step verification</h1>
           <p className="mt-1.5 text-sm text-zinc-500 dark:text-zinc-400">
-            {recovery ? "Enter one of the recovery codes you saved. Each code works once." : "Enter the 6-digit code from your authenticator app."}
+            {recovery
+              ? "Enter one of the recovery codes you saved. Each code works once."
+              : "Enter the 6-digit code from your authenticator app."}
           </p>
         </div>
         {recovery ? (
@@ -205,7 +223,8 @@ function TwoFactorStep({ challenge, onAuthed, onBack }: { challenge: string; onA
             onChange={(e) => {
               const digits = e.target.value.replace(/\D/g, "").slice(0, 6);
               setCode(digits);
-              if (digits.length === 6 && !busy) setTimeout(() => (document.getElementById("verify-2fa") as HTMLButtonElement | null)?.click(), 0);
+              if (digits.length === 6 && !busy)
+                setTimeout(() => (document.getElementById("verify-2fa") as HTMLButtonElement | null)?.click(), 0);
             }}
             inputMode="numeric"
             autoComplete="one-time-code"
@@ -215,7 +234,12 @@ function TwoFactorStep({ challenge, onAuthed, onBack }: { challenge: string; onA
           />
         )}
         {error && <ErrorBox text={error} />}
-        <button id="verify-2fa" type="submit" disabled={busy || (recovery ? code.length < 10 : code.length !== 6)} className={primaryButton}>
+        <button
+          id="verify-2fa"
+          type="submit"
+          disabled={busy || (recovery ? code.length < 10 : code.length !== 6)}
+          className={primaryButton}
+        >
           {busy && <Spinner />}
           Verify
         </button>
@@ -237,14 +261,27 @@ function TwoFactorStep({ challenge, onAuthed, onBack }: { challenge: string; onA
 
 function ErrorBox({ text }: { text: string }) {
   return (
-    <div role="alert" className="flex items-start gap-2 rounded-xl bg-red-50 px-3.5 py-2.5 text-sm text-red-700 dark:bg-red-950/50 dark:text-red-300">
+    <div
+      role="alert"
+      className="flex items-start gap-2 rounded-xl bg-red-50 px-3.5 py-2.5 text-sm text-red-700 dark:bg-red-950/50 dark:text-red-300"
+    >
       <AlertIcon className="mt-0.5 size-4 shrink-0" />
       {text}
     </div>
   );
 }
 
-function Field({ label, htmlFor, hint, children }: { label: string; htmlFor: string; hint?: string; children: React.ReactNode }) {
+function Field({
+  label,
+  htmlFor,
+  hint,
+  children,
+}: {
+  label: string;
+  htmlFor: string;
+  hint?: string;
+  children: React.ReactNode;
+}) {
   return (
     <div>
       <label htmlFor={htmlFor} className="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300">

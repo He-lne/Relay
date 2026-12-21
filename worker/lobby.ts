@@ -87,7 +87,14 @@ export class Lobby extends DurableObject<Env> {
     // Nobody to ring: tell the caller straight away instead of ringing forever.
     if (signal.type === "invite" && !this.isUserOnline(to)) {
       ws.send(
-        JSON.stringify({ type: "call", from: to, fromName: "", roomId, callId, signal: { type: "unavailable" } } satisfies LobbyEvent),
+        JSON.stringify({
+          type: "call",
+          from: to,
+          fromName: "",
+          roomId,
+          callId,
+          signal: { type: "unavailable" },
+        } satisfies LobbyEvent),
       );
       return;
     }
@@ -222,13 +229,13 @@ export class Lobby extends DurableObject<Env> {
   // ---------- internals ----------
 
   private isHidden(userId: string): boolean {
-    return this.ctx.getWebSockets(userId).some((ws) => ((ws.deserializeAttachment() ?? {}) as LobbyAttachment).hidden === true);
+    return this.ctx
+      .getWebSockets(userId)
+      .some((ws) => ((ws.deserializeAttachment() ?? {}) as LobbyAttachment).hidden === true);
   }
 
   private isUserOnline(userId: string, exclude?: WebSocket): boolean {
-    return this.ctx
-      .getWebSockets(userId)
-      .some((ws) => ws !== exclude && ws.readyState === WebSocket.OPEN);
+    return this.ctx.getWebSockets(userId).some((ws) => ws !== exclude && ws.readyState === WebSocket.OPEN);
   }
 
   private async onDisconnect(ws: WebSocket): Promise<void> {

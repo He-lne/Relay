@@ -74,7 +74,9 @@ export async function readUpload(
   }
   const mime = mimeFor(kind, sniffContainer(bytes));
   if (!mime) {
-    const what = { image: "an image", voice: "a supported audio file", video: "a supported video (MP4, WebM or MOV)" }[kind];
+    const what = { image: "an image", voice: "a supported audio file", video: "a supported video (MP4, WebM or MOV)" }[
+      kind
+    ];
     throw new HttpError(415, `That isn't ${what}.`);
   }
   return { bytes, mime };
@@ -115,11 +117,7 @@ async function readCapped(request: Request, maxBytes: number): Promise<Uint8Arra
 }
 
 /** Headers for serving user-uploaded files safely from our own origin. */
-export function mediaHeaders(
-  mime: string,
-  cache: "immutable" | "no-store",
-  download?: string,
-): Record<string, string> {
+export function mediaHeaders(mime: string, cache: "immutable" | "no-store", download?: string): Record<string, string> {
   return {
     "Content-Type": mime,
     "X-Content-Type-Options": "nosniff",

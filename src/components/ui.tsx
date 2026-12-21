@@ -387,9 +387,21 @@ export const MaximizeIcon = (p: IconProps) => (
 export function Ticks({ read, className = "" }: { read: boolean; className?: string }) {
   return (
     <svg viewBox="0 0 20 12" className={`h-3 w-4 ${className}`} fill="none" aria-label={read ? "Read" : "Sent"}>
-      <path d="M1 6.5 4.5 10 11 2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      <path
+        d="M1 6.5 4.5 10 11 2"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
       {read && (
-        <path d="M8.5 9.2 9.3 10 15.8 2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        <path
+          d="M8.5 9.2 9.3 10 15.8 2"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
       )}
     </svg>
   );

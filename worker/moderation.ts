@@ -1,4 +1,12 @@
-import { isEncrypted, LIMITS, REPORT_REASONS, type AdminReport, type GroupBan, type MessageKind, type ReportReason } from "../shared/types";
+import {
+  isEncrypted,
+  LIMITS,
+  REPORT_REASONS,
+  type AdminReport,
+  type GroupBan,
+  type MessageKind,
+  type ReportReason,
+} from "../shared/types";
 import { audit } from "./admin";
 import { rateLimit, requireUser, type SessionUser } from "./auth";
 import { lobby, type Env } from "./env";
@@ -52,7 +60,14 @@ export async function searchEverywhere(request: Request, env: Env, url: URL): Pr
 export async function createReport(request: Request, env: Env): Promise<Response> {
   const me = await requireUser(request, env);
   await rateLimit(env, `report:${me.id}`, 20, HOUR);
-  const body = await readJson<{ reason?: unknown; details?: unknown; userId?: unknown; roomId?: unknown; messageId?: unknown; evidence?: unknown }>(request);
+  const body = await readJson<{
+    reason?: unknown;
+    details?: unknown;
+    userId?: unknown;
+    roomId?: unknown;
+    messageId?: unknown;
+    evidence?: unknown;
+  }>(request);
   const reason = str(body.reason) as ReportReason;
   if (!Object.hasOwn(REPORT_REASONS, reason)) throw new HttpError(400, "Pick a reason.");
   const details = str(body.details).trim().slice(0, LIMITS.reportDetailsMax) || null;
@@ -65,7 +80,9 @@ export async function createReport(request: Request, env: Env): Promise<Response
   if (body.messageId !== undefined) {
     roomId = str(body.roomId);
     await assertMember(env, roomId, me.id);
-    const msg = await env.DB.prepare("SELECT id, user_id, kind, body, created_at FROM messages WHERE id = ?1 AND room_id = ?2")
+    const msg = await env.DB.prepare(
+      "SELECT id, user_id, kind, body, created_at FROM messages WHERE id = ?1 AND room_id = ?2",
+    )
       .bind(str(body.messageId), roomId)
       .first<{ id: string; user_id: string; kind: MessageKind; body: string; created_at: number }>();
     if (!msg) throw new HttpError(404, "Message not found.");
@@ -75,7 +92,12 @@ export async function createReport(request: Request, env: Env): Promise<Response
     // Secret chats: the server only has ciphertext, so the reporter can choose to share what it said.
     const encrypted = isEncrypted(msg.body);
     const evidence = str(body.evidence).slice(0, LIMITS.messageMax);
-    snapshot = { kind: msg.kind, body: encrypted ? evidence : msg.body.slice(0, LIMITS.messageMax), createdAt: msg.created_at, ...(encrypted ? { encrypted: true } : {}) };
+    snapshot = {
+      kind: msg.kind,
+      body: encrypted ? evidence : msg.body.slice(0, LIMITS.messageMax),
+      createdAt: msg.created_at,
+      ...(encrypted ? { encrypted: true } : {}),
+    };
   }
   if (!targetId || targetId === me.id) throw new HttpError(400, "Choose who to report.");
   // You can only report people you actually share a chat with.
@@ -90,11 +112,24 @@ export async function createReport(request: Request, env: Env): Promise<Response
     `INSERT INTO reports (id, reporter_id, target_user_id, room_id, message_id, reason, details, snapshot, created_at)
      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`,
   )
-    .bind(crypto.randomUUID(), me.id, targetId, roomId, messageId, reason, details, snapshot ? JSON.stringify(snapshot) : null, Date.now())
+    .bind(
+      crypto.randomUUID(),
+      me.id,
+      targetId,
+      roomId,
+      messageId,
+      reason,
+      details,
+      snapshot ? JSON.stringify(snapshot) : null,
+      Date.now(),
+    )
     .run();
   // Admins with the app open see the new report count straight away.
   const { results: admins } = await env.DB.prepare("SELECT id FROM users WHERE role = 'admin'").all<{ id: string }>();
-  await lobby(env).notify(admins.map((a) => a.id), { type: "site-changed" });
+  await lobby(env).notify(
+    admins.map((a) => a.id),
+    { type: "site-changed" },
+  );
   return json({ ok: true }, 201);
 }
 
@@ -132,7 +167,9 @@ export async function listReports(env: Env, url: URL): Promise<Response> {
     status: r.status,
     createdAt: r.created_at,
     reporter: r.r_username ? { id: r.reporter_id, username: r.r_username, displayName: r.r_name! } : null,
-    target: r.t_username ? { id: r.target_user_id!, username: r.t_username, displayName: r.t_name!, suspended: r.t_suspended !== null } : null,
+    target: r.t_username
+      ? { id: r.target_user_id!, username: r.t_username, displayName: r.t_name!, suspended: r.t_suspended !== null }
+      : null,
     roomId: r.room_id,
     snapshot: r.snapshot ? JSON.parse(r.snapshot) : null,
     resolvedBy: r.resolved_by,
@@ -152,7 +189,9 @@ export async function resolveReport(request: Request, env: Env, admin: SessionUs
     .first<{ target_user_id: string | null; reason: string }>();
   if (!row) throw new HttpError(404, "Report not found.");
   const target = row.target_user_id
-    ? await env.DB.prepare("SELECT id, username FROM users WHERE id = ?1").bind(row.target_user_id).first<{ id: string; username: string }>()
+    ? await env.DB.prepare("SELECT id, username FROM users WHERE id = ?1")
+        .bind(row.target_user_id)
+        .first<{ id: string; username: string }>()
     : null;
   await audit(env, admin, `report.${status}`, target, `reason: ${row.reason}`);
   return json({ ok: true });
@@ -163,7 +202,9 @@ export async function resolveReport(request: Request, env: Env, admin: SessionUs
 // ---------------------------------------------------------------------------
 
 export async function isBanned(env: Env, roomId: string, userId: string): Promise<boolean> {
-  return !!(await env.DB.prepare("SELECT 1 FROM group_bans WHERE room_id = ?1 AND user_id = ?2").bind(roomId, userId).first());
+  return !!(await env.DB.prepare("SELECT 1 FROM group_bans WHERE room_id = ?1 AND user_id = ?2")
+    .bind(roomId, userId)
+    .first());
 }
 
 export async function listBans(request: Request, env: Env, roomId: string): Promise<Response> {
@@ -175,7 +216,13 @@ export async function listBans(request: Request, env: Env, roomId: string): Prom
   )
     .bind(roomId)
     .all<{ id: string; username: string; display_name: string; avatar_version: number | null; created_at: number }>();
-  const bans: GroupBan[] = results.map((r) => ({ id: r.id, username: r.username, displayName: r.display_name, avatarVersion: r.avatar_version, bannedAt: r.created_at }));
+  const bans: GroupBan[] = results.map((r) => ({
+    id: r.id,
+    username: r.username,
+    displayName: r.display_name,
+    avatarVersion: r.avatar_version,
+    bannedAt: r.created_at,
+  }));
   return json({ bans });
 }
 
@@ -217,7 +264,9 @@ export async function setGroupPhoto(request: Request, env: Env, roomId: string, 
 export async function getGroupPhoto(request: Request, env: Env, roomId: string): Promise<Response> {
   const me = await requireUser(request, env);
   await assertMember(env, roomId, me.id);
-  const row = await env.DB.prepare("SELECT mime, data FROM room_avatars WHERE room_id = ?1").bind(roomId).first<{ mime: string; data: ArrayBuffer | number[] }>();
+  const row = await env.DB.prepare("SELECT mime, data FROM room_avatars WHERE room_id = ?1")
+    .bind(roomId)
+    .first<{ mime: string; data: ArrayBuffer | number[] }>();
   if (!row) throw new HttpError(404, "No group photo.");
   const bytes = row.data instanceof ArrayBuffer ? row.data : new Uint8Array(row.data);
   return new Response(bytes, { headers: mediaHeaders(row.mime, "immutable") });

@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
 import type { NoiseSuppression, Settings, User } from "../../shared/types";
 import { avatarUrl } from "../lib/api";
 import { calls, type CallState } from "../lib/calls";
@@ -19,7 +27,10 @@ import {
   XIcon,
 } from "./ui";
 
-type VoiceSettings = Pick<Settings, "noiseSuppression" | "echoCancellation" | "autoGainControl" | "noiseGate" | "cleanIncoming">;
+type VoiceSettings = Pick<
+  Settings,
+  "noiseSuppression" | "echoCancellation" | "autoGainControl" | "noiseGate" | "cleanIncoming"
+>;
 
 function useCall() {
   return useSyncExternalStore(calls.subscribe, calls.getState);
@@ -133,7 +144,11 @@ export function CallScreen({
       ) : (
         <div className="absolute inset-0 overflow-hidden">
           {picture ? (
-            <img src={picture} alt="" className="absolute inset-0 size-full scale-125 object-cover opacity-45 blur-3xl" />
+            <img
+              src={picture}
+              alt=""
+              className="absolute inset-0 size-full scale-125 object-cover opacity-45 blur-3xl"
+            />
           ) : (
             <div className="call-glow absolute -inset-1/4 bg-[radial-gradient(circle_at_30%_30%,var(--accent),transparent_55%),radial-gradient(circle_at_70%_70%,var(--bubble),transparent_50%)] opacity-50 blur-3xl" />
           )}
@@ -192,8 +207,12 @@ export function CallScreen({
             {status}
           </p>
           <div className="mt-3 flex flex-wrap justify-center gap-2">
-            {call.phase === "active" && call.video && !call.peerCamOn && <Chip icon={<VideoOffIcon className="size-3.5" />}>Camera off</Chip>}
-            {call.phase === "active" && !call.peerMicOn && <Chip icon={<MicOffIcon className="size-3.5" />}>{name} is muted</Chip>}
+            {call.phase === "active" && call.video && !call.peerCamOn && (
+              <Chip icon={<VideoOffIcon className="size-3.5" />}>Camera off</Chip>
+            )}
+            {call.phase === "active" && !call.peerMicOn && (
+              <Chip icon={<MicOffIcon className="size-3.5" />}>{name} is muted</Chip>
+            )}
           </div>
         </div>
       ) : (
@@ -242,7 +261,11 @@ export function CallScreen({
             <BigAction label="Decline" color="bg-red-600 hover:bg-red-500" onClick={() => calls.decline()}>
               <PhoneOffIcon className="size-8" />
             </BigAction>
-            <BigAction label="Accept" color="accept-pulse bg-emerald-600 hover:bg-emerald-500" onClick={() => calls.accept()}>
+            <BigAction
+              label="Accept"
+              color="accept-pulse bg-emerald-600 hover:bg-emerald-500"
+              onClick={() => calls.accept()}
+            >
               {call.video ? <VideoIcon className="size-8" /> : <PhoneIcon className="size-8" />}
             </BigAction>
           </div>
@@ -305,7 +328,11 @@ export function CallScreen({
       </div>
 
       {call.problem && call.phase === "ended" && (
-        <DeviceHelp problem={call.problem} device={call.video ? "camera" : "microphone"} onClose={() => calls.dismiss()} />
+        <DeviceHelp
+          problem={call.problem}
+          device={call.video ? "camera" : "microphone"}
+          onClose={() => calls.dismiss()}
+        />
       )}
     </div>
   );
@@ -341,10 +368,15 @@ function NoisePanel({
         <div>
           <p className="font-semibold">Noise suppression</p>
           <p className="text-xs text-white/60">
-            Changes apply instantly{running && running !== voice.noiseSuppression ? " · AI isn't available in this browser" : ""}
+            Changes apply instantly
+            {running && running !== voice.noiseSuppression ? " · AI isn't available in this browser" : ""}
           </p>
         </div>
-        <button onClick={onClose} aria-label="Close" className="rounded-full p-1.5 text-white/70 hover:bg-white/10 hover:text-white">
+        <button
+          onClick={onClose}
+          aria-label="Close"
+          className="rounded-full p-1.5 text-white/70 hover:bg-white/10 hover:text-white"
+        >
           <XIcon className="size-5" />
         </button>
       </div>
@@ -361,7 +393,9 @@ function NoisePanel({
                 selected ? "bg-white/15 ring-1 ring-white/25" : "hover:bg-white/5"
               }`}
             >
-              <span className={`flex size-5 shrink-0 items-center justify-center rounded-full ring-2 ${selected ? "ring-emerald-400" : "ring-white/30"}`}>
+              <span
+                className={`flex size-5 shrink-0 items-center justify-center rounded-full ring-2 ${selected ? "ring-emerald-400" : "ring-white/30"}`}
+              >
                 {selected && <span className="size-2.5 rounded-full bg-emerald-400" />}
               </span>
               <span className="min-w-0 flex-1">
@@ -380,9 +414,21 @@ function NoisePanel({
         })}
       </div>
       <div className="mt-3 space-y-1 border-t border-white/10 pt-3">
-        <PanelToggle label="Echo cancellation" checked={voice.echoCancellation} onChange={() => onChange({ echoCancellation: !voice.echoCancellation })} />
-        <PanelToggle label="Automatic gain control" checked={voice.autoGainControl} onChange={() => onChange({ autoGainControl: !voice.autoGainControl })} />
-        <PanelToggle label="Noise gate (silence between words)" checked={voice.noiseGate} onChange={() => onChange({ noiseGate: !voice.noiseGate })} />
+        <PanelToggle
+          label="Echo cancellation"
+          checked={voice.echoCancellation}
+          onChange={() => onChange({ echoCancellation: !voice.echoCancellation })}
+        />
+        <PanelToggle
+          label="Automatic gain control"
+          checked={voice.autoGainControl}
+          onChange={() => onChange({ autoGainControl: !voice.autoGainControl })}
+        />
+        <PanelToggle
+          label="Noise gate (silence between words)"
+          checked={voice.noiseGate}
+          onChange={() => onChange({ noiseGate: !voice.noiseGate })}
+        />
       </div>
       <div className="mt-3 border-t border-white/10 pt-3">
         <PanelToggle
@@ -410,8 +456,12 @@ function PanelToggle({ label, checked, onChange }: { label: string; checked: boo
       className="flex w-full items-center justify-between gap-3 rounded-xl px-1 py-1.5 text-left text-sm"
     >
       <span className="text-white/85">{label}</span>
-      <span className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${checked ? "bg-emerald-500" : "bg-white/20"}`}>
-        <span className={`absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow transition-transform ${checked ? "translate-x-5" : ""}`} />
+      <span
+        className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${checked ? "bg-emerald-500" : "bg-white/20"}`}
+      >
+        <span
+          className={`absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow transition-transform ${checked ? "translate-x-5" : ""}`}
+        />
       </span>
     </button>
   );
@@ -459,7 +509,17 @@ function ControlButton({
   );
 }
 
-function BigAction({ label, color, onClick, children }: { label: string; color: string; onClick: () => void; children: ReactNode }) {
+function BigAction({
+  label,
+  color,
+  onClick,
+  children,
+}: {
+  label: string;
+  color: string;
+  onClick: () => void;
+  children: ReactNode;
+}) {
   return (
     <div className="flex flex-col items-center gap-2">
       <button
@@ -530,7 +590,14 @@ function Chip({ icon, children }: { icon: ReactNode; children: ReactNode }) {
 
 function LockGlyph() {
   return (
-    <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+    <svg
+      viewBox="0 0 24 24"
+      className="size-3.5"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      aria-hidden="true"
+    >
       <rect x="4" y="11" width="16" height="10" rx="2" />
       <path d="M8 11V7a4 4 0 0 1 8 0v4" />
     </svg>

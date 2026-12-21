@@ -63,7 +63,10 @@ export function ImageViewer({
           <XIcon className="size-5" />
         </button>
       </div>
-      <div className="flex min-h-0 flex-1 items-center justify-center p-4" onContextMenu={viewOnce ? (e) => e.preventDefault() : undefined}>
+      <div
+        className="flex min-h-0 flex-1 items-center justify-center p-4"
+        onContextMenu={viewOnce ? (e) => e.preventDefault() : undefined}
+      >
         {video ? (
           <video
             src={src}

@@ -137,10 +137,13 @@ async function route(request: Request, env: Env, url: URL): Promise<Response> {
   if (p === "/api/search" && m === "GET") return searchEverywhere(request, env, url);
   if (p === "/api/reports" && m === "POST") return createReport(request, env);
   if (p === "/api/blocks" && m === "GET") return listBlocked(request, env);
-  if ((match = p.match(new RegExp(`^/api/users/${ID}/block$`))) && m === "POST") return blockUser(request, env, match[1]);
-  if ((match = p.match(new RegExp(`^/api/users/${ID}/unblock$`))) && m === "POST") return unblockUser(request, env, match[1]);
+  if ((match = p.match(new RegExp(`^/api/users/${ID}/block$`))) && m === "POST")
+    return blockUser(request, env, match[1]);
+  if ((match = p.match(new RegExp(`^/api/users/${ID}/unblock$`))) && m === "POST")
+    return unblockUser(request, env, match[1]);
   if ((match = p.match(new RegExp(`^/api/users/${ID}$`))) && m === "GET") return getProfile(request, env, match[1]);
-  if ((match = p.match(new RegExp(`^/api/users/${ID}/avatar$`))) && m === "GET") return getAvatar(request, env, match[1]);
+  if ((match = p.match(new RegExp(`^/api/users/${ID}/avatar$`))) && m === "GET")
+    return getAvatar(request, env, match[1]);
 
   // Rooms
   if (p === "/api/rooms" && m === "GET") {
@@ -151,9 +154,11 @@ async function route(request: Request, env: Env, url: URL): Promise<Response> {
   if (p === "/api/groups" && m === "POST") return createGroup(request, env);
   if (p === "/api/rooms/saved" && m === "POST") return openSaved(request, env);
   if ((match = p.match(new RegExp(`^/api/rooms/${ID}$`))) && m === "DELETE") return deleteChat(request, env, match[1]);
-  if ((match = p.match(new RegExp(`^/api/rooms/${ID}/prefs$`))) && m === "PATCH") return updatePrefs(request, env, match[1]);
+  if ((match = p.match(new RegExp(`^/api/rooms/${ID}/prefs$`))) && m === "PATCH")
+    return updatePrefs(request, env, match[1]);
   if ((match = p.match(new RegExp(`^/api/rooms/${ID}/bans$`))) && m === "GET") return listBans(request, env, match[1]);
-  if ((match = p.match(new RegExp(`^/api/rooms/${ID}/bans/${ID}$`))) && m === "DELETE") return unban(request, env, match[1], match[2]);
+  if ((match = p.match(new RegExp(`^/api/rooms/${ID}/bans/${ID}$`))) && m === "DELETE")
+    return unban(request, env, match[1], match[2]);
   if ((match = p.match(new RegExp(`^/api/rooms/${ID}/avatar$`)))) {
     if (m === "GET") return getGroupPhoto(request, env, match[1]);
     if (m === "PUT") return setGroupPhoto(request, env, match[1], false);
@@ -171,7 +176,8 @@ async function route(request: Request, env: Env, url: URL): Promise<Response> {
     if (m === "POST") return startSecret(request, env, match[1]);
     if (m === "GET") return getSecretInfo(request, env, match[1]);
   }
-  if ((match = p.match(new RegExp(`^/api/rooms/${ID}/secret/accept$`))) && m === "POST") return acceptSecret(request, env, match[1]);
+  if ((match = p.match(new RegExp(`^/api/rooms/${ID}/secret/accept$`))) && m === "POST")
+    return acceptSecret(request, env, match[1]);
   if ((match = p.match(new RegExp(`^/api/rooms/${ID}$`))) && m === "PATCH") return updateRoom(request, env, match[1]);
   if ((match = p.match(new RegExp(`^/api/rooms/${ID}/accept$`))) && m === "POST") {
     return acceptRequest(request, env, match[1]);
@@ -187,13 +193,16 @@ async function route(request: Request, env: Env, url: URL): Promise<Response> {
     if (m === "DELETE") return removeMember(request, env, match[1], match[2], url.searchParams.get("ban") === "1");
     if (m === "PATCH") return setMemberRole(request, env, match[1], match[2]);
   }
-  if ((match = p.match(new RegExp(`^/api/rooms/${ID}/pinned$`))) && m === "GET") return listPinned(request, env, match[1]);
-  if ((match = p.match(new RegExp(`^/api/rooms/${ID}/starred$`))) && m === "GET") return listStarred(request, env, match[1]);
+  if ((match = p.match(new RegExp(`^/api/rooms/${ID}/pinned$`))) && m === "GET")
+    return listPinned(request, env, match[1]);
+  if ((match = p.match(new RegExp(`^/api/rooms/${ID}/starred$`))) && m === "GET")
+    return listStarred(request, env, match[1]);
   if ((match = p.match(new RegExp(`^/api/rooms/${ID}/messages/${ID}/star$`)))) {
     if (m === "POST") return setStar(request, env, match[1], match[2], true);
     if (m === "DELETE") return setStar(request, env, match[1], match[2], false);
   }
-  if ((match = p.match(new RegExp(`^/api/rooms/${ID}/forward$`))) && m === "POST") return forwardMedia(request, env, match[1]);
+  if ((match = p.match(new RegExp(`^/api/rooms/${ID}/forward$`))) && m === "POST")
+    return forwardMedia(request, env, match[1]);
   if ((match = p.match(new RegExp(`^/api/rooms/${ID}/messages$`))) && m === "GET") {
     return getMessages(request, env, url, match[1]);
   }
@@ -246,7 +255,10 @@ async function register(request: Request, env: Env): Promise<Response> {
     throw err;
   }
 
-  const { token, maxAge } = await createSession(env, id, { device: describeDevice(request), location: describeLocation(request) });
+  const { token, maxAge } = await createSession(env, id, {
+    device: describeDevice(request),
+    location: describeLocation(request),
+  });
   return json({ user: await loadMe(env, id) }, 201, { "Set-Cookie": sessionCookie(token, maxAge) });
 }
 
@@ -289,7 +301,10 @@ async function connectLobby(request: Request, env: Env, url: URL): Promise<Respo
   const forwarded = new Request(request);
   forwarded.headers.set("X-User-Id", me.id);
   forwarded.headers.set("X-Display-Name", me.displayName);
-  forwarded.headers.set("X-Hide-Presence", me.settings.lastSeen === "nobody" || me.settings.presence === "invisible" ? "1" : "0");
+  forwarded.headers.set(
+    "X-Hide-Presence",
+    me.settings.lastSeen === "nobody" || me.settings.presence === "invisible" ? "1" : "0",
+  );
   forwarded.headers.set("X-Session", (await getSessionUser(request, env))!.sessionHash.slice(0, 16));
   return lobby(env).fetch(forwarded);
 }

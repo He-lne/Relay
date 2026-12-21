@@ -27,7 +27,16 @@ import { api, ApiError } from "../lib/api";
 import { createAudioContext, micConstraints, processMic, type VoiceSettings } from "../lib/audio";
 import { hasAnySecretKeys } from "../lib/e2e";
 import { deviceProblem, prepareAvatar, type DeviceProblem } from "../lib/media";
-import { canInstall, disablePush, enablePush, install, isInstalled, onInstallChange, pushStatus, type PushStatus } from "../lib/pwa";
+import {
+  canInstall,
+  disablePush,
+  enablePush,
+  install,
+  isInstalled,
+  onInstallChange,
+  pushStatus,
+  type PushStatus,
+} from "../lib/pwa";
 import { playMessageSound } from "../lib/sound";
 import { ConfirmDialog } from "./Dialogs";
 import { PasswordStrength } from "./PasswordStrength";
@@ -64,12 +73,48 @@ type Section = "profile" | "appearance" | "chats" | "notifications" | "privacy" 
 
 const SECTIONS: { id: Section; label: string; hint: string; icon: ReactNode; color: string }[] = [
   { id: "profile", label: "Profile", hint: "Photo, name and bio", icon: <UserIcon />, color: "bg-sky-500" },
-  { id: "appearance", label: "Appearance", hint: "Theme, colors, bubbles, wallpaper", icon: <PaletteIcon />, color: "bg-fuchsia-500" },
-  { id: "chats", label: "Chats & text", hint: "Text size, font, layout, keys", icon: <ChatIcon />, color: "bg-emerald-500" },
-  { id: "notifications", label: "Notifications", hint: "Alerts, sounds, install app", icon: <BellIcon />, color: "bg-rose-500" },
-  { id: "privacy", label: "Privacy & security", hint: "2-step, devices, passcode, blocked", icon: <LockIcon />, color: "bg-amber-500" },
-  { id: "voice", label: "Voice & video", hint: "Noise suppression, mic test", icon: <MicIcon />, color: "bg-violet-500" },
-  { id: "data", label: "Your data", hint: "Export or delete your account", icon: <DatabaseIcon />, color: "bg-zinc-500" },
+  {
+    id: "appearance",
+    label: "Appearance",
+    hint: "Theme, colors, bubbles, wallpaper",
+    icon: <PaletteIcon />,
+    color: "bg-fuchsia-500",
+  },
+  {
+    id: "chats",
+    label: "Chats & text",
+    hint: "Text size, font, layout, keys",
+    icon: <ChatIcon />,
+    color: "bg-emerald-500",
+  },
+  {
+    id: "notifications",
+    label: "Notifications",
+    hint: "Alerts, sounds, install app",
+    icon: <BellIcon />,
+    color: "bg-rose-500",
+  },
+  {
+    id: "privacy",
+    label: "Privacy & security",
+    hint: "2-step, devices, passcode, blocked",
+    icon: <LockIcon />,
+    color: "bg-amber-500",
+  },
+  {
+    id: "voice",
+    label: "Voice & video",
+    hint: "Noise suppression, mic test",
+    icon: <MicIcon />,
+    color: "bg-violet-500",
+  },
+  {
+    id: "data",
+    label: "Your data",
+    hint: "Export or delete your account",
+    icon: <DatabaseIcon />,
+    color: "bg-zinc-500",
+  },
 ];
 
 const inputClass =
@@ -82,7 +127,8 @@ const primaryButton =
   "shadow-sm transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50";
 
 type Status = { kind: "error" | "success"; text: string } | null;
-const errText = (e: unknown) => (e instanceof ApiError ? e.message : e instanceof Error ? e.message : "Something went wrong.");
+const errText = (e: unknown) =>
+  e instanceof ApiError ? e.message : e instanceof Error ? e.message : "Something went wrong.";
 
 /** Full screen on phones (list → page), two columns on bigger screens. */
 export function SettingsDialog({
@@ -96,7 +142,9 @@ export function SettingsDialog({
   onMeUpdated: (me: Me) => void;
   onLogout: () => void;
 }) {
-  const [section, setSection] = useState<Section | null>(() => (window.matchMedia("(min-width: 768px)").matches ? "profile" : null));
+  const [section, setSection] = useState<Section | null>(() =>
+    window.matchMedia("(min-width: 768px)").matches ? "profile" : null,
+  );
   const [confirmLogout, setConfirmLogout] = useState<string | null>(null);
 
   useEffect(() => {
@@ -122,7 +170,10 @@ export function SettingsDialog({
   const current = SECTIONS.find((s) => s.id === section);
 
   return (
-    <div className="fade-in fixed inset-0 z-50 flex items-stretch justify-center bg-zinc-950/50 backdrop-blur-sm md:items-center md:p-6" onClick={onClose}>
+    <div
+      className="fade-in fixed inset-0 z-50 flex items-stretch justify-center bg-zinc-950/50 backdrop-blur-sm md:items-center md:p-6"
+      onClick={onClose}
+    >
       <div
         role="dialog"
         aria-modal="true"
@@ -131,15 +182,25 @@ export function SettingsDialog({
         className="safe-top flex w-full flex-col overflow-hidden bg-white shadow-2xl md:h-[min(760px,92dvh)] md:max-w-4xl md:flex-row md:rounded-3xl dark:bg-zinc-900"
       >
         {/* Section list */}
-        <nav className={`flex-col border-zinc-200 md:flex md:w-64 md:shrink-0 md:border-r dark:border-zinc-800 ${section ? "hidden" : "flex"} min-h-0 flex-1 md:flex-none`} aria-label="Settings sections">
+        <nav
+          className={`flex-col border-zinc-200 md:flex md:w-64 md:shrink-0 md:border-r dark:border-zinc-800 ${section ? "hidden" : "flex"} min-h-0 flex-1 md:flex-none`}
+          aria-label="Settings sections"
+        >
           <div className="flex items-center justify-between px-4 pt-4 pb-2">
             <h2 className="text-lg font-semibold">Settings</h2>
-            <button onClick={onClose} className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 md:hidden dark:hover:bg-zinc-800" aria-label="Close">
+            <button
+              onClick={onClose}
+              className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 md:hidden dark:hover:bg-zinc-800"
+              aria-label="Close"
+            >
               <XIcon className="size-5" />
             </button>
           </div>
           <div className="flex-1 overflow-y-auto px-2 pb-2">
-            <button onClick={() => setSection("profile")} className="mb-2 flex w-full items-center gap-3 rounded-xl p-2 text-left hover:bg-zinc-100 md:hidden dark:hover:bg-zinc-800">
+            <button
+              onClick={() => setSection("profile")}
+              className="mb-2 flex w-full items-center gap-3 rounded-xl p-2 text-left hover:bg-zinc-100 md:hidden dark:hover:bg-zinc-800"
+            >
               <Avatar name={me.displayName} seed={me.id} user={me} size="lg" />
               <span className="min-w-0">
                 <span className="block truncate font-semibold">{me.displayName}</span>
@@ -156,10 +217,16 @@ export function SettingsDialog({
                       section === s.id ? "bg-accent/10 dark:bg-accent/20" : "hover:bg-zinc-100 dark:hover:bg-zinc-800"
                     }`}
                   >
-                    <span className={`flex size-8 shrink-0 items-center justify-center rounded-lg text-white ${s.color} [&>svg]:size-4.5`}>{s.icon}</span>
+                    <span
+                      className={`flex size-8 shrink-0 items-center justify-center rounded-lg text-white ${s.color} [&>svg]:size-4.5`}
+                    >
+                      {s.icon}
+                    </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-medium">{s.label}</span>
-                      <span className="block truncate text-xs text-zinc-500 md:hidden dark:text-zinc-400">{s.hint}</span>
+                      <span className="block truncate text-xs text-zinc-500 md:hidden dark:text-zinc-400">
+                        {s.hint}
+                      </span>
                     </span>
                     <ChevronRightIcon className="size-4 text-zinc-400 md:hidden" />
                   </button>
@@ -168,7 +235,10 @@ export function SettingsDialog({
             </ul>
           </div>
           <div className="border-t border-zinc-200 px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] dark:border-zinc-800">
-            <button onClick={signOut} className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left text-sm font-medium text-red-600 transition hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40">
+            <button
+              onClick={signOut}
+              className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left text-sm font-medium text-red-600 transition hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"
+            >
               <span className="flex size-8 items-center justify-center rounded-lg bg-red-500 text-white">
                 <LogoutIcon className="size-4" />
               </span>
@@ -180,11 +250,19 @@ export function SettingsDialog({
         {/* Section content */}
         <div className={`min-h-0 min-w-0 flex-1 flex-col ${section ? "flex" : "hidden md:flex"}`}>
           <div className="flex shrink-0 items-center gap-2 border-b border-zinc-200 px-3 py-3 md:px-6 md:py-4 dark:border-zinc-800">
-            <button onClick={() => setSection(null)} className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-100 md:hidden dark:hover:bg-zinc-800" aria-label="Back to settings">
+            <button
+              onClick={() => setSection(null)}
+              className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-100 md:hidden dark:hover:bg-zinc-800"
+              aria-label="Back to settings"
+            >
               <BackIcon className="size-5" />
             </button>
             <h3 className="flex-1 truncate text-base font-semibold md:text-lg">{current?.label}</h3>
-            <button onClick={onClose} className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200" aria-label="Close settings">
+            <button
+              onClick={onClose}
+              className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+              aria-label="Close settings"
+            >
               <XIcon className="size-5" />
             </button>
           </div>
@@ -205,7 +283,14 @@ export function SettingsDialog({
         </div>
       </div>
       {confirmLogout && (
-        <ConfirmDialog title="Sign out?" message={confirmLogout} confirmLabel="Sign out" danger onConfirm={onLogout} onClose={() => setConfirmLogout(null)} />
+        <ConfirmDialog
+          title="Sign out?"
+          message={confirmLogout}
+          confirmLabel="Sign out"
+          danger
+          onConfirm={onLogout}
+          onClose={() => setConfirmLogout(null)}
+        />
       )}
     </div>
   );
@@ -268,7 +353,13 @@ function ProfileTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) => void
   return (
     <form onSubmit={save} className="mx-auto max-w-xl space-y-5">
       <div className="flex flex-col items-center gap-4 text-center sm:flex-row sm:text-left">
-        <button type="button" onClick={() => fileRef.current?.click()} className="group avatar-shape relative" aria-label="Change profile picture" disabled={busy !== null}>
+        <button
+          type="button"
+          onClick={() => fileRef.current?.click()}
+          className="group avatar-shape relative"
+          aria-label="Change profile picture"
+          disabled={busy !== null}
+        >
           <Avatar name={me.displayName} seed={me.id} user={me} size="xl" />
           <span className="avatar-shape absolute inset-0 flex items-center justify-center bg-black/40 text-white opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100">
             {busy === "avatar" ? <Spinner className="size-6" /> : <CameraIcon className="size-6" />}
@@ -290,7 +381,12 @@ function ProfileTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) => void
               {me.avatarVersion ? "Change photo" : "Add photo"}
             </button>
             {me.avatarVersion && (
-              <button type="button" onClick={removePicture} disabled={busy !== null} className="rounded-lg px-2.5 py-1 text-sm font-medium text-zinc-500 transition hover:bg-zinc-100 disabled:opacity-50 dark:hover:bg-zinc-800">
+              <button
+                type="button"
+                onClick={removePicture}
+                disabled={busy !== null}
+                className="rounded-lg px-2.5 py-1 text-sm font-medium text-zinc-500 transition hover:bg-zinc-100 disabled:opacity-50 dark:hover:bg-zinc-800"
+              >
                 Remove
               </button>
             )}
@@ -311,7 +407,13 @@ function ProfileTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) => void
 
       <label className="block">
         <span className="mb-1.5 block text-sm font-medium">Display name</span>
-        <input className={inputClass} value={displayName} onChange={(e) => setDisplayName(e.target.value)} maxLength={LIMITS.displayNameMax} autoComplete="nickname" />
+        <input
+          className={inputClass}
+          value={displayName}
+          onChange={(e) => setDisplayName(e.target.value)}
+          maxLength={LIMITS.displayNameMax}
+          autoComplete="nickname"
+        />
       </label>
       <label className="block">
         <span className="mb-1.5 flex justify-between text-sm font-medium">
@@ -320,7 +422,14 @@ function ProfileTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) => void
             {bio.length}/{LIMITS.bioMax}
           </span>
         </span>
-        <textarea className={`${inputClass} resize-none`} rows={3} value={bio} onChange={(e) => setBio(e.target.value)} maxLength={LIMITS.bioMax} placeholder="A few words about you" />
+        <textarea
+          className={`${inputClass} resize-none`}
+          rows={3}
+          value={bio}
+          onChange={(e) => setBio(e.target.value)}
+          maxLength={LIMITS.bioMax}
+          placeholder="A few words about you"
+        />
       </label>
       <StatusLine status={status} />
       <div className="flex justify-end">
@@ -356,7 +465,12 @@ function useSettingSaver(me: Me, onMeUpdated: (me: Me) => void) {
 }
 
 /** For sliders: shows the change live, saves once you let go. */
-function useLiveSetting<K extends keyof Settings>(me: Me, onMeUpdated: (me: Me) => void, key: K, save: (p: Partial<Settings>) => void) {
+function useLiveSetting<K extends keyof Settings>(
+  me: Me,
+  onMeUpdated: (me: Me) => void,
+  key: K,
+  save: (p: Partial<Settings>) => void,
+) {
   const timer = useRef<number | undefined>(undefined);
   return (value: Settings[K]) => {
     onMeUpdated({ ...me, settings: { ...me.settings, [key]: value } });
@@ -390,7 +504,9 @@ function AppearanceTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) => v
               aria-checked={s.theme === value}
               onClick={() => save({ theme: value })}
               className={`flex flex-col items-center gap-1.5 rounded-xl px-3 py-3 text-sm font-medium ring-1 transition ${
-                s.theme === value ? "bg-accent/10 text-accent-fg ring-2 ring-accent" : "ring-zinc-200 hover:bg-zinc-50 dark:ring-zinc-700 dark:hover:bg-zinc-800"
+                s.theme === value
+                  ? "bg-accent/10 text-accent-fg ring-2 ring-accent"
+                  : "ring-zinc-200 hover:bg-zinc-50 dark:ring-zinc-700 dark:hover:bg-zinc-800"
               }`}
             >
               {icon}
@@ -441,7 +557,10 @@ function AppearanceTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) => v
       </section>
 
       <section>
-        <SectionTitle title="App color" hint="Buttons, links, badges and highlights. Pick any color: text on it always stays readable." />
+        <SectionTitle
+          title="App color"
+          hint="Buttons, links, badges and highlights. Pick any color: text on it always stays readable."
+        />
         <Swatches label="App color" value={s.accentColor} onPick={(c) => save({ accentColor: c })} />
         <CustomColor value={s.accentColor} onPick={(c) => save({ accentColor: c })} />
       </section>
@@ -450,7 +569,10 @@ function AppearanceTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) => v
         <div className="flex items-end justify-between gap-3">
           <SectionTitle title="Your bubble" hint="Your messages. Your friends see this color too." />
           {s.bubbleColor !== s.accentColor && (
-            <button onClick={() => save({ bubbleColor: s.accentColor })} className="shrink-0 rounded-lg px-2 py-1 text-xs font-medium text-accent-fg hover:bg-accent/10">
+            <button
+              onClick={() => save({ bubbleColor: s.accentColor })}
+              className="shrink-0 rounded-lg px-2 py-1 text-xs font-medium text-accent-fg hover:bg-accent/10"
+            >
               Match app color
             </button>
           )}
@@ -491,9 +613,19 @@ function AppearanceTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) => v
 
       <section>
         <SectionTitle title="Chat wallpaper" />
-        <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-5" role="radiogroup" aria-label="Chat wallpaper">
+        <div
+          className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-5"
+          role="radiogroup"
+          aria-label="Chat wallpaper"
+        >
           {(Object.entries(WALLPAPERS) as [Wallpaper, string][]).map(([name, label]) => (
-            <button key={name} role="radio" aria-checked={s.wallpaper === name} onClick={() => save({ wallpaper: name })} className="group flex flex-col items-center gap-1.5">
+            <button
+              key={name}
+              role="radio"
+              aria-checked={s.wallpaper === name}
+              onClick={() => save({ wallpaper: name })}
+              className="group flex flex-col items-center gap-1.5"
+            >
               <span
                 className={`chat-wall wall-${name} relative flex h-16 w-full items-end justify-end overflow-hidden rounded-xl p-1.5 ring-1 transition group-hover:scale-[1.03] ${
                   s.wallpaper === name ? "ring-2 ring-accent" : "ring-zinc-200 dark:ring-zinc-700"
@@ -506,7 +638,11 @@ function AppearanceTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) => v
                   </span>
                 )}
               </span>
-              <span className={`text-xs ${s.wallpaper === name ? "font-semibold text-accent-fg" : "text-zinc-500 dark:text-zinc-400"}`}>{label}</span>
+              <span
+                className={`text-xs ${s.wallpaper === name ? "font-semibold text-accent-fg" : "text-zinc-500 dark:text-zinc-400"}`}
+              >
+                {label}
+              </span>
             </button>
           ))}
         </div>
@@ -524,7 +660,12 @@ function AppearanceTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) => v
           ]}
           onPick={(v) => save({ avatarShape: v })}
         />
-        <ToggleRow title="Animations" description="Message pop-ins, transitions and effects. Turn off for a calmer, faster feel." checked={s.animations} onChange={() => save({ animations: !s.animations })} />
+        <ToggleRow
+          title="Animations"
+          description="Message pop-ins, transitions and effects. Turn off for a calmer, faster feel."
+          checked={s.animations}
+          onChange={() => save({ animations: !s.animations })}
+        />
       </section>
 
       {error && <StatusLine status={{ kind: "error", text: error }} />}
@@ -549,7 +690,16 @@ function ChatsTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) => void }
       <section className="space-y-5">
         <SectionTitle title="Text" />
         <Slider label="Message text size" value={s.messageSize} min={12} max={22} unit="px" onChange={setMessageSize} />
-        <Slider label="App size" hint="Makes everything bigger or smaller." value={s.uiScale} min={85} max={125} step={5} unit="%" onChange={setUiScale} />
+        <Slider
+          label="App size"
+          hint="Makes everything bigger or smaller."
+          value={s.uiScale}
+          min={85}
+          max={125}
+          step={5}
+          unit="%"
+          onChange={setUiScale}
+        />
         <div>
           <p className="mb-2 text-sm font-medium">Font</p>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Font">
@@ -607,7 +757,12 @@ function ChatsTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) => void }
 
       <section className="space-y-4">
         <SectionTitle title="Messages" />
-        <ToggleRow title="Big emoji" description="Messages of just 1 to 3 emoji are shown large, without a bubble." checked={s.bigEmoji} onChange={() => save({ bigEmoji: !s.bigEmoji })} />
+        <ToggleRow
+          title="Big emoji"
+          description="Messages of just 1 to 3 emoji are shown large, without a bubble."
+          checked={s.bigEmoji}
+          onChange={() => save({ bigEmoji: !s.bigEmoji })}
+        />
         <ToggleRow
           title="Link previews"
           description="Show the title of web pages people send. Fetched by our server, so the site never sees your IP. Never in secret chats."
@@ -616,7 +771,11 @@ function ChatsTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) => void }
         />
         <ToggleRow
           title="Enter sends the message"
-          description={s.enterToSend ? "Shift+Enter adds a new line. (On phones, use the send button.)" : "Enter adds a new line; Ctrl+Enter (⌘+Enter on Mac) sends."}
+          description={
+            s.enterToSend
+              ? "Shift+Enter adds a new line. (On phones, use the send button.)"
+              : "Enter adds a new line; Ctrl+Enter (⌘+Enter on Mac) sends."
+          }
           checked={s.enterToSend}
           onChange={() => save({ enterToSend: !s.enterToSend })}
         />
@@ -624,8 +783,18 @@ function ChatsTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) => void }
 
       <section className="space-y-4">
         <SectionTitle title="Chat list" />
-        <ToggleRow title="Message previews" description="Show the last message under each chat." checked={s.listPreviews} onChange={() => save({ listPreviews: !s.listPreviews })} />
-        <ToggleRow title={`"Online now" row`} description="Friends who are online, at the top of your chats." checked={s.showOnlineRow} onChange={() => save({ showOnlineRow: !s.showOnlineRow })} />
+        <ToggleRow
+          title="Message previews"
+          description="Show the last message under each chat."
+          checked={s.listPreviews}
+          onChange={() => save({ listPreviews: !s.listPreviews })}
+        />
+        <ToggleRow
+          title={`"Online now" row`}
+          description="Friends who are online, at the top of your chats."
+          checked={s.showOnlineRow}
+          onChange={() => save({ showOnlineRow: !s.showOnlineRow })}
+        />
       </section>
       {error && <StatusLine status={{ kind: "error", text: error }} />}
     </div>
@@ -686,11 +855,26 @@ function Slider({
   );
 }
 
-function Segmented<T extends string>({ label, value, options, onPick }: { label: string; value: T; options: [T, string][]; onPick: (v: T) => void }) {
+function Segmented<T extends string>({
+  label,
+  value,
+  options,
+  onPick,
+}: {
+  label: string;
+  value: T;
+  options: [T, string][];
+  onPick: (v: T) => void;
+}) {
   return (
     <div>
       <p className="mb-2 text-sm font-medium">{label}</p>
-      <div className="grid gap-1 rounded-xl bg-zinc-100 p-1 dark:bg-zinc-800" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }} role="radiogroup" aria-label={label}>
+      <div
+        className="grid gap-1 rounded-xl bg-zinc-100 p-1 dark:bg-zinc-800"
+        style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
+        role="radiogroup"
+        aria-label={label}
+      >
         {options.map(([v, l]) => (
           <button
             key={v}
@@ -698,7 +882,9 @@ function Segmented<T extends string>({ label, value, options, onPick }: { label:
             aria-checked={value === v}
             onClick={() => onPick(v)}
             className={`truncate rounded-lg px-2 py-1.5 text-sm font-medium transition ${
-              value === v ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-600 dark:text-white" : "text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
+              value === v
+                ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-600 dark:text-white"
+                : "text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
             }`}
           >
             {l}
@@ -733,12 +919,16 @@ function StylePicker({
             aria-checked={value === id}
             onClick={() => onPick(id)}
             className={`flex items-center gap-2 rounded-full py-1 pr-3 pl-1 text-xs font-medium ring-1 transition ${
-              value === id ? "bg-accent/10 text-accent-fg ring-2 ring-accent" : "ring-zinc-200 hover:bg-zinc-50 dark:ring-zinc-700 dark:hover:bg-zinc-800"
+              value === id
+                ? "bg-accent/10 text-accent-fg ring-2 ring-accent"
+                : "ring-zinc-200 hover:bg-zinc-50 dark:ring-zinc-700 dark:hover:bg-zinc-800"
             }`}
           >
             <span
               className="size-5 rounded-full ring-1 ring-black/10 dark:ring-white/15"
-              style={{ background: `linear-gradient(135deg, ${swatches[id]?.[0] ?? "#fff"} 50%, ${swatches[id]?.[1] ?? "#eee"} 50%)` }}
+              style={{
+                background: `linear-gradient(135deg, ${swatches[id]?.[0] ?? "#fff"} 50%, ${swatches[id]?.[1] ?? "#eee"} 50%)`,
+              }}
             />
             {name}
           </button>
@@ -776,8 +966,14 @@ function CustomColor({ value, onPick }: { value: string; onPick: (c: AccentColor
   const timer = useRef<number | undefined>(undefined);
   const info = colorInfo(draft as AccentColor);
   return (
-    <div className={`mt-3 flex items-center gap-3 rounded-xl p-2 ring-1 ${custom ? "ring-2 ring-accent" : "ring-zinc-200 dark:ring-zinc-700"}`}>
-      <label className="relative size-9 shrink-0 cursor-pointer overflow-hidden rounded-full ring-1 ring-black/10" style={{ background: draft }} title="Pick a custom color">
+    <div
+      className={`mt-3 flex items-center gap-3 rounded-xl p-2 ring-1 ${custom ? "ring-2 ring-accent" : "ring-zinc-200 dark:ring-zinc-700"}`}
+    >
+      <label
+        className="relative size-9 shrink-0 cursor-pointer overflow-hidden rounded-full ring-1 ring-black/10"
+        style={{ background: draft }}
+        title="Pick a custom color"
+      >
         <input
           type="color"
           value={draft}
@@ -797,7 +993,10 @@ function CustomColor({ value, onPick }: { value: string; onPick: (c: AccentColor
         <span className="block font-mono text-xs text-zinc-500 uppercase dark:text-zinc-400">{draft}</span>
       </span>
       {!custom && (
-        <button onClick={() => onPick(draft as AccentColor)} className="rounded-lg px-3 py-2 text-xs font-semibold text-accent-fg ring-1 ring-accent/30 hover:bg-accent/10">
+        <button
+          onClick={() => onPick(draft as AccentColor)}
+          className="rounded-lg px-3 py-2 text-xs font-semibold text-accent-fg ring-1 ring-accent/30 hover:bg-accent/10"
+        >
           Use
         </button>
       )}
@@ -810,14 +1009,22 @@ function AppearancePreview({ me }: { me: Me }) {
   const friend = bubbleLook("g-berry");
   const showFriend = me.settings.showOthersBubbles;
   return (
-    <div className="overflow-hidden rounded-2xl ring-1 ring-zinc-200 dark:ring-zinc-800" aria-label="Preview" role="img">
+    <div
+      className="overflow-hidden rounded-2xl ring-1 ring-zinc-200 dark:ring-zinc-800"
+      aria-label="Preview"
+      role="img"
+    >
       <div className="flex items-center gap-2.5 border-b border-zinc-200 bg-white px-3 py-2 dark:border-zinc-800 dark:bg-zinc-900">
-        <span className="avatar-shape flex size-8 items-center justify-center bg-rose-500 text-xs font-semibold text-white">MA</span>
+        <span className="avatar-shape flex size-8 items-center justify-center bg-rose-500 text-xs font-semibold text-white">
+          MA
+        </span>
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-semibold">Marinas</span>
           <span className="block text-xs text-accent-fg">Online</span>
         </span>
-        <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[11px] font-semibold text-accent-ink">2</span>
+        <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[11px] font-semibold text-accent-ink">
+          2
+        </span>
       </div>
       <div className={`chat-wall wall-${me.settings.wallpaper} px-3 py-3 transition-colors`}>
         <div className="flex">
@@ -838,7 +1045,9 @@ function AppearancePreview({ me }: { me: Me }) {
         </div>
       </div>
       <div className="flex items-center gap-2 border-t border-zinc-200 bg-white px-3 py-2 dark:border-zinc-800 dark:bg-zinc-900">
-        <span className="h-8 flex-1 rounded-full bg-zinc-100 px-3 text-xs leading-8 text-zinc-400 dark:bg-zinc-800">Message</span>
+        <span className="h-8 flex-1 rounded-full bg-zinc-100 px-3 text-xs leading-8 text-zinc-400 dark:bg-zinc-800">
+          Message
+        </span>
         <span className="flex size-8 items-center justify-center rounded-full bg-accent text-accent-ink">
           <SendIcon className="size-4" />
         </span>
@@ -850,7 +1059,11 @@ function AppearancePreview({ me }: { me: Me }) {
 // ---------- Voice & video ----------
 
 const SUPPRESSION: [NoiseSuppression, string, string][] = [
-  ["ai", "AI noise suppression", "A neural network removes fans, keyboards, traffic and background voices while keeping yours clear, like Discord's Krisp."],
+  [
+    "ai",
+    "AI noise suppression",
+    "A neural network removes fans, keyboards, traffic and background voices while keeping yours clear, like Discord's Krisp.",
+  ],
   ["standard", "Standard", "Your browser's built-in noise filter. Lighter, but lets more background noise through."],
   ["off", "Off", "Your raw microphone. Best for music or a professional mic."],
 ];
@@ -861,7 +1074,10 @@ function VoiceTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) => void }
   return (
     <div className="space-y-7">
       <section>
-        <SectionTitle title="Noise suppression" hint="Used in calls and voice messages. Everything runs on your device." />
+        <SectionTitle
+          title="Noise suppression"
+          hint="Used in calls and voice messages. Everything runs on your device."
+        />
         <div className="mt-3 space-y-2" role="radiogroup" aria-label="Noise suppression">
           {SUPPRESSION.map(([value, title, description]) => (
             <button
@@ -1013,7 +1229,12 @@ function MicTest({ voice }: { voice: VoiceSettings }) {
   return (
     <section className="rounded-2xl bg-zinc-50 p-4 dark:bg-zinc-800/60">
       <div className="flex items-center justify-between gap-3">
-        <SectionTitle title="Mic test" hint={running ? "Say something — this is how you sound to others." : "Check your microphone with these settings."} />
+        <SectionTitle
+          title="Mic test"
+          hint={
+            running ? "Say something — this is how you sound to others." : "Check your microphone with these settings."
+          }
+        />
         <button
           onClick={toggle}
           className={`shrink-0 rounded-xl px-4 py-2 text-sm font-semibold transition ${
@@ -1023,12 +1244,25 @@ function MicTest({ voice }: { voice: VoiceSettings }) {
           {running ? "Stop" : "Let's check"}
         </button>
       </div>
-      <div className="mt-4 flex h-3 gap-[3px]" aria-label="Microphone level" role="meter" aria-valuenow={Math.round(level * 100)} aria-valuemin={0} aria-valuemax={100}>
+      <div
+        className="mt-4 flex h-3 gap-[3px]"
+        aria-label="Microphone level"
+        role="meter"
+        aria-valuenow={Math.round(level * 100)}
+        aria-valuemin={0}
+        aria-valuemax={100}
+      >
         {Array.from({ length: 32 }, (_, i) => (
           <span
             key={i}
             className={`flex-1 rounded-full transition-colors duration-75 ${
-              i / 32 < level ? (i > 26 ? "bg-red-500" : i > 20 ? "bg-amber-400" : "bg-emerald-500") : "bg-zinc-200 dark:bg-zinc-700"
+              i / 32 < level
+                ? i > 26
+                  ? "bg-red-500"
+                  : i > 20
+                    ? "bg-amber-400"
+                    : "bg-emerald-500"
+                : "bg-zinc-200 dark:bg-zinc-700"
             }`}
           />
         ))}
@@ -1038,7 +1272,11 @@ function MicTest({ voice }: { voice: VoiceSettings }) {
           <span>
             Active:{" "}
             <span className="font-medium text-zinc-700 dark:text-zinc-200">
-              {mode === "ai" ? `AI noise suppression (${engine === "gtcrn" ? "GTCRN, max quality" : "RNNoise, battery saver"})` : mode === "standard" ? "Standard" : "Off"}
+              {mode === "ai"
+                ? `AI noise suppression (${engine === "gtcrn" ? "GTCRN, max quality" : "RNNoise, battery saver"})`
+                : mode === "standard"
+                  ? "Standard"
+                  : "Off"}
               {mode && mode !== voice.noiseSuppression && " (AI isn't supported in this browser)"}
             </span>
           </span>
@@ -1145,7 +1383,9 @@ function NotificationsTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) =
             save({ sounds: !me.settings.sounds });
           }}
         />
-        <p className="text-xs text-zinc-500 dark:text-zinc-400">Mute individual chats from their menu (right-click or long-press in the chat list).</p>
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+          Mute individual chats from their menu (right-click or long-press in the chat list).
+        </p>
       </section>
 
       <section className="rounded-2xl bg-zinc-50 p-4 dark:bg-zinc-800/60">
@@ -1161,7 +1401,10 @@ function NotificationsTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) =
             }
           />
           {installable && !isInstalled() && (
-            <button onClick={() => install().then(() => setInstallable(canInstall()))} className={`${primaryButton} shrink-0`}>
+            <button
+              onClick={() => install().then(() => setInstallable(canInstall()))}
+              className={`${primaryButton} shrink-0`}
+            >
               <DownloadIcon className="size-4" /> Install
             </button>
           )}
@@ -1195,7 +1438,12 @@ function PrivacyTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) => void
             ? "Nobody sees when you're online. Like Telegram, it works both ways: you won't see anyone else's either."
             : "Only people you've accepted a friend request with. Strangers never see it."}
         </p>
-        <ToggleRow title="Typing indicator" description={`Let others see "typing…" while you write.`} checked={s.sendTyping} onChange={() => save({ sendTyping: !s.sendTyping })} />
+        <ToggleRow
+          title="Typing indicator"
+          description={`Let others see "typing…" while you write.`}
+          checked={s.sendTyping}
+          onChange={() => save({ sendTyping: !s.sendTyping })}
+        />
         {error && <StatusLine status={{ kind: "error", text: error }} />}
       </section>
 
@@ -1204,7 +1452,9 @@ function PrivacyTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) => void
           <LockIcon className="size-4" /> Secret chats
         </p>
         <p className="mt-1 text-xs leading-relaxed">
-          Open any 1:1 chat, tap the name, then <strong>Secret chat</strong>. Messages are end-to-end encrypted on your device: no one else can read them, not even the server or the admins. They only live on the two devices that set them up, and signing out removes them from this device.
+          Open any 1:1 chat, tap the name, then <strong>Secret chat</strong>. Messages are end-to-end encrypted on your
+          device: no one else can read them, not even the server or the admins. They only live on the two devices that
+          set them up, and signing out removes them from this device.
         </p>
       </section>
 
@@ -1224,15 +1474,22 @@ function ProfileLinkRow({ username }: { username: string }) {
     <div className="space-y-2 pb-3">
       <SectionTitle title="Your profile link" hint="Share it so friends can find you in one tap." />
       <div className="flex gap-2">
-        <p className="min-w-0 flex-1 truncate rounded-xl bg-zinc-100 px-3.5 py-2.5 font-mono text-xs leading-5 dark:bg-zinc-800" title={link}>
+        <p
+          className="min-w-0 flex-1 truncate rounded-xl bg-zinc-100 px-3.5 py-2.5 font-mono text-xs leading-5 dark:bg-zinc-800"
+          title={link}
+        >
           {link}
         </p>
         <button
           type="button"
           onClick={() => {
             const share = (navigator as Navigator & { share?: (d: ShareData) => Promise<void> }).share;
-            if (share && matchMedia("(pointer: coarse)").matches) share.call(navigator, { title: "Chat with me on Relay", url: link }).catch(() => {});
-            else navigator.clipboard?.writeText(link).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500)));
+            if (share && matchMedia("(pointer: coarse)").matches)
+              share.call(navigator, { title: "Chat with me on Relay", url: link }).catch(() => {});
+            else
+              navigator.clipboard
+                ?.writeText(link)
+                .then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500)));
           }}
           className={`${primaryButton} shrink-0`}
         >
@@ -1245,7 +1502,15 @@ function ProfileLinkRow({ username }: { username: string }) {
 
 // ---------- Status (Discord-style) ----------
 
-const STATUS_IDEAS = ["💬 Available", "📚 Studying", "💼 At work", "🎮 Gaming", "🏖️ On holiday", "🤒 Off sick", "😴 Sleeping"];
+const STATUS_IDEAS = [
+  "💬 Available",
+  "📚 Studying",
+  "💼 At work",
+  "🎮 Gaming",
+  "🏖️ On holiday",
+  "🤒 Off sick",
+  "😴 Sleeping",
+];
 
 function StatusSection({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) => void }) {
   const { save, error } = useSettingSaver(me, onMeUpdated);
@@ -1269,8 +1534,18 @@ function StatusSection({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) => v
 
   const modes: [Settings["presence"], string, string, string][] = [
     ["online", "Online", "bg-emerald-500", "Friends see when you're online."],
-    ["dnd", "Do not disturb", "bg-red-500", "No notifications or sounds (security alerts still come through). Friends see you're busy."],
-    ["invisible", "Invisible", "bg-zinc-400", "You appear offline to everyone, and (like Telegram) you won't see others online either."],
+    [
+      "dnd",
+      "Do not disturb",
+      "bg-red-500",
+      "No notifications or sounds (security alerts still come through). Friends see you're busy.",
+    ],
+    [
+      "invisible",
+      "Invisible",
+      "bg-zinc-400",
+      "You appear offline to everyone, and (like Telegram) you won't see others online either.",
+    ],
   ];
   return (
     <div className="mx-auto mt-10 max-w-xl space-y-5 border-t border-zinc-200 pt-8 dark:border-zinc-800">
@@ -1284,7 +1559,9 @@ function StatusSection({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) => v
             aria-checked={me.settings.presence === value}
             onClick={() => save({ presence: value })}
             className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-medium ring-1 transition ${
-              me.settings.presence === value ? "bg-accent/10 ring-2 ring-accent" : "ring-zinc-200 hover:bg-zinc-50 dark:ring-zinc-700 dark:hover:bg-zinc-800"
+              me.settings.presence === value
+                ? "bg-accent/10 ring-2 ring-accent"
+                : "ring-zinc-200 hover:bg-zinc-50 dark:ring-zinc-700 dark:hover:bg-zinc-800"
             }`}
           >
             <span className={`size-2.5 shrink-0 rounded-full ${dot}`} />
@@ -1292,7 +1569,9 @@ function StatusSection({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) => v
           </button>
         ))}
       </div>
-      <p className="-mt-2 text-xs text-zinc-500 dark:text-zinc-400">{modes.find((m) => m[0] === me.settings.presence)?.[3]}</p>
+      <p className="-mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+        {modes.find((m) => m[0] === me.settings.presence)?.[3]}
+      </p>
       {error && <StatusLine status={{ kind: "error", text: error }} />}
 
       <form
@@ -1304,19 +1583,39 @@ function StatusSection({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) => v
       >
         <span className="block text-sm font-medium">Custom status</span>
         <div className="flex gap-2">
-          <input className={inputClass} value={text} onChange={(e) => setText(e.target.value)} maxLength={LIMITS.statusMax} placeholder="What's happening?" aria-label="Custom status" />
-          <button type="submit" disabled={busy || text.trim() === me.statusText} className={`${primaryButton} shrink-0`}>
+          <input
+            className={inputClass}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            maxLength={LIMITS.statusMax}
+            placeholder="What's happening?"
+            aria-label="Custom status"
+          />
+          <button
+            type="submit"
+            disabled={busy || text.trim() === me.statusText}
+            className={`${primaryButton} shrink-0`}
+          >
             {busy ? <Spinner /> : "Set"}
           </button>
         </div>
         <div className="flex flex-wrap gap-1.5">
           {STATUS_IDEAS.map((idea) => (
-            <button key={idea} type="button" onClick={() => saveText(idea)} className="min-h-9 rounded-full px-3 py-1.5 text-xs ring-1 ring-zinc-200 transition hover:bg-zinc-50 dark:ring-zinc-700 dark:hover:bg-zinc-800">
+            <button
+              key={idea}
+              type="button"
+              onClick={() => saveText(idea)}
+              className="min-h-9 rounded-full px-3 py-1.5 text-xs ring-1 ring-zinc-200 transition hover:bg-zinc-50 dark:ring-zinc-700 dark:hover:bg-zinc-800"
+            >
               {idea}
             </button>
           ))}
           {me.statusText && (
-            <button type="button" onClick={() => saveText("")} className="min-h-9 rounded-full px-3 py-1.5 text-xs font-medium text-red-600 ring-1 ring-red-600/25 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40">
+            <button
+              type="button"
+              onClick={() => saveText("")}
+              className="min-h-9 rounded-full px-3 py-1.5 text-xs font-medium text-red-600 ring-1 ring-red-600/25 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"
+            >
               Clear
             </button>
           )}
@@ -1353,14 +1652,19 @@ function BlockedSection() {
 
   return (
     <section className="space-y-3">
-      <SectionTitle title="Blocked people" hint="Blocked people can't message or call you, and you won't see each other's online status." />
+      <SectionTitle
+        title="Blocked people"
+        hint="Blocked people can't message or call you, and you won't see each other's online status."
+      />
       {error && <StatusLine status={{ kind: "error", text: error }} />}
       {!blocked ? (
         <div className="flex justify-center py-6 text-zinc-400">
           <Spinner className="size-5" />
         </div>
       ) : blocked.length === 0 ? (
-        <p className="rounded-xl bg-zinc-50 px-4 py-6 text-center text-sm text-zinc-500 dark:bg-zinc-800/60 dark:text-zinc-400">You haven't blocked anyone.</p>
+        <p className="rounded-xl bg-zinc-50 px-4 py-6 text-center text-sm text-zinc-500 dark:bg-zinc-800/60 dark:text-zinc-400">
+          You haven't blocked anyone.
+        </p>
       ) : (
         <ul className="divide-y divide-zinc-100 overflow-hidden rounded-xl ring-1 ring-zinc-200 dark:divide-zinc-800 dark:ring-zinc-800">
           {blocked.map((u) => (
@@ -1421,18 +1725,43 @@ function PasswordSection({ username }: { username: string }) {
       <input type="text" autoComplete="username" className="hidden" readOnly tabIndex={-1} aria-hidden="true" />
       <label className="block">
         <span className="mb-1.5 block text-sm font-medium">Current password</span>
-        <input type="password" className={inputClass} value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" maxLength={LIMITS.passwordMax} />
+        <input
+          type="password"
+          className={inputClass}
+          value={current}
+          onChange={(e) => setCurrent(e.target.value)}
+          autoComplete="current-password"
+          maxLength={LIMITS.passwordMax}
+        />
       </label>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block">
           <span className="mb-1.5 block text-sm font-medium">New password</span>
-          <input type="password" className={inputClass} value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" maxLength={LIMITS.passwordMax} aria-invalid={tooShort} />
+          <input
+            type="password"
+            className={inputClass}
+            value={next}
+            onChange={(e) => setNext(e.target.value)}
+            autoComplete="new-password"
+            maxLength={LIMITS.passwordMax}
+            aria-invalid={tooShort}
+          />
           <PasswordStrength password={next} username={username} />
         </label>
         <label className="block">
           <span className="mb-1.5 block text-sm font-medium">Confirm new password</span>
-          <input type="password" className={inputClass} value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" maxLength={LIMITS.passwordMax} aria-invalid={mismatch} />
-          {mismatch && <span className="mt-1.5 block text-xs text-red-600 dark:text-red-400">Passwords don't match.</span>}
+          <input
+            type="password"
+            className={inputClass}
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+            autoComplete="new-password"
+            maxLength={LIMITS.passwordMax}
+            aria-invalid={mismatch}
+          />
+          {mismatch && (
+            <span className="mt-1.5 block text-xs text-red-600 dark:text-red-400">Passwords don't match.</span>
+          )}
         </label>
       </div>
       <StatusLine status={status} />
@@ -1455,7 +1784,10 @@ function DataTab({ me }: { me: Me }) {
     <div className="mx-auto max-w-2xl space-y-8">
       <section className="rounded-2xl bg-zinc-50 p-4 dark:bg-zinc-800/60">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <SectionTitle title="Download your data" hint="Your profile, settings and every message in your chats, as a JSON file. Secret chats stay encrypted." />
+          <SectionTitle
+            title="Download your data"
+            hint="Your profile, settings and every message in your chats, as a JSON file. Secret chats stay encrypted."
+          />
           <a href={api.exportUrl} download className={`${primaryButton} shrink-0`}>
             <DownloadIcon className="size-4" /> Export
           </a>
@@ -1488,7 +1820,11 @@ function DataTab({ me }: { me: Me }) {
               autoComplete="current-password"
               className={inputClass}
             />
-            <button type="submit" disabled={!password} className="flex shrink-0 items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-500 disabled:opacity-50">
+            <button
+              type="submit"
+              disabled={!password}
+              className="flex shrink-0 items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-500 disabled:opacity-50"
+            >
               <TrashIcon className="size-4" /> Delete account
             </button>
           </form>
@@ -1528,7 +1864,9 @@ function ToggleRow({
 }) {
   // The whole row is the label, so tapping the text toggles it too (big, easy target on phones).
   return (
-    <label className={`-mx-2 flex items-start justify-between gap-4 rounded-xl px-2 py-1.5 ${disabled ? "" : "cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-800/50"}`}>
+    <label
+      className={`-mx-2 flex items-start justify-between gap-4 rounded-xl px-2 py-1.5 ${disabled ? "" : "cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-800/50"}`}
+    >
       <div className="min-w-0">
         <p className="text-sm font-medium">{title}</p>
         <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{description}</p>
@@ -1541,7 +1879,9 @@ function ToggleRow({
         disabled={disabled}
         className={`relative h-6 w-11 shrink-0 rounded-full transition-colors before:absolute before:-inset-y-3 before:inset-x-0 before:content-[""] disabled:opacity-40 ${checked ? "bg-accent" : "bg-zinc-300 dark:bg-zinc-700"}`}
       >
-        <span className={`absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow transition-transform ${checked ? "translate-x-5" : ""}`} />
+        <span
+          className={`absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow transition-transform ${checked ? "translate-x-5" : ""}`}
+        />
       </button>
     </label>
   );
@@ -1554,7 +1894,9 @@ function StatusLine({ status }: { status: Status }) {
     <div
       role={ok ? "status" : "alert"}
       className={`flex items-start gap-2 rounded-xl px-3.5 py-2.5 text-sm ${
-        ok ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300" : "bg-red-50 text-red-700 dark:bg-red-950/50 dark:text-red-300"
+        ok
+          ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"
+          : "bg-red-50 text-red-700 dark:bg-red-950/50 dark:text-red-300"
       }`}
     >
       {ok ? <CheckIcon className="mt-0.5 size-4 shrink-0" /> : <AlertIcon className="mt-0.5 size-4 shrink-0" />}

@@ -52,7 +52,13 @@ export function passcodeFor(userId: string): { autoLockMinutes: number } | null 
 
 export async function setPasscode(userId: string, pin: string, autoLockMinutes: number): Promise<void> {
   const salt = crypto.getRandomValues(new Uint8Array(16));
-  const stored: Stored = { userId, salt: b64(salt), hash: await derive(pin, salt, ITERATIONS), iterations: ITERATIONS, autoLockMinutes };
+  const stored: Stored = {
+    userId,
+    salt: b64(salt),
+    hash: await derive(pin, salt, ITERATIONS),
+    iterations: ITERATIONS,
+    autoLockMinutes,
+  };
   localStorage.setItem(KEY, JSON.stringify(stored));
   localStorage.removeItem(FAILS_KEY);
 }

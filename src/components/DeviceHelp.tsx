@@ -59,7 +59,9 @@ export function DeviceHelp({
       title = "Open Relay in your browser";
       steps = [
         "You're inside another app's built-in browser (like Instagram or Snapchat), which can't use the microphone or camera.",
-        os === "ios" ? "Tap ••• or the share icon, then “Open in Safari”." : "Tap ⋮, then “Open in Chrome” (or your browser).",
+        os === "ios"
+          ? "Tap ••• or the share icon, then “Open in Safari”."
+          : "Tap ⋮, then “Open in Chrome” (or your browser).",
       ];
       break;
     case "not-found":
@@ -126,17 +128,18 @@ export function DeviceHelp({
           >
             Close
           </button>
-          {onRetry && (problem === "blocked" || problem === "busy" || problem === "not-found" || problem === "other") && (
-            <button
-              onClick={() => {
-                dialogRef.current?.close();
-                onRetry();
-              }}
-              className="rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-accent-ink hover:opacity-90"
-            >
-              Try again
-            </button>
-          )}
+          {onRetry &&
+            (problem === "blocked" || problem === "busy" || problem === "not-found" || problem === "other") && (
+              <button
+                onClick={() => {
+                  dialogRef.current?.close();
+                  onRetry();
+                }}
+                className="rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-accent-ink hover:opacity-90"
+              >
+                Try again
+              </button>
+            )}
         </div>
       </div>
     </dialog>

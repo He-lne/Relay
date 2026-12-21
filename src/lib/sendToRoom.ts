@@ -5,7 +5,10 @@ import type { ClientEvent, ServerEvent } from "../../shared/types";
  * for chats that aren't open (forwarding, call records). Resolves when the
  * server confirms it, rejects with the server's error message otherwise.
  */
-export function sendToRoom(roomId: string, event: Omit<Extract<ClientEvent, { type: "send" }>, "type" | "clientId">): Promise<void> {
+export function sendToRoom(
+  roomId: string,
+  event: Omit<Extract<ClientEvent, { type: "send" }>, "type" | "clientId">,
+): Promise<void> {
   return new Promise((resolve, reject) => {
     const proto = location.protocol === "https:" ? "wss" : "ws";
     const ws = new WebSocket(`${proto}://${location.host}/api/rooms/${roomId}/ws`);

@@ -132,7 +132,16 @@ function rgb(hex: string): [number, number, number] {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 function toHex([r, g, b]: [number, number, number]): string {
-  return "#" + [r, g, b].map((v) => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, "0")).join("");
+  return (
+    "#" +
+    [r, g, b]
+      .map((v) =>
+        Math.round(Math.min(255, Math.max(0, v)))
+          .toString(16)
+          .padStart(2, "0"),
+      )
+      .join("")
+  );
 }
 export function luminance(hex: string): number {
   const [r, g, b] = rgb(hex);
@@ -158,7 +167,13 @@ function readableOn(hex: string, background: string, target = 4.5): string {
 export function colorInfo(color: AccentColor): PaletteColor {
   if (isHexColor(color)) {
     const ink = contrast(color, "#ffffff") >= contrast(color, DARK_INK) ? "#ffffff" : DARK_INK;
-    return { label: "Custom", hex: color, ink, onLight: readableOn(color, "#ffffff"), onDark: readableOn(color, "#18181b") };
+    return {
+      label: "Custom",
+      hex: color,
+      ink,
+      onLight: readableOn(color, "#ffffff"),
+      onDark: readableOn(color, "#18181b"),
+    };
   }
   return PALETTE[color in PALETTE ? color : "indigo"];
 }
@@ -212,8 +227,32 @@ export function bubbleLook(style: BubbleStyle): { background: string; ink: strin
 export type Theme = "system" | "light" | "dark";
 
 /** Styles for each mode. "System" uses your light style by day and dark style by night. */
-export const LIGHT_THEMES = { classic: "Classic", cream: "Cream", cool: "Cool", rose: "Rose", mint: "Mint", lilac: "Lilac", sky: "Sky", sand: "Sand", peach: "Peach", fog: "Fog" } as const;
-export const DARK_THEMES = { classic: "Classic", dim: "Dim", amoled: "AMOLED black", midnight: "Midnight", forest: "Forest", wine: "Wine", ocean: "Ocean", mocha: "Mocha", grape: "Grape", nordic: "Nordic", slate: "Slate", plum: "Plum" } as const;
+export const LIGHT_THEMES = {
+  classic: "Classic",
+  cream: "Cream",
+  cool: "Cool",
+  rose: "Rose",
+  mint: "Mint",
+  lilac: "Lilac",
+  sky: "Sky",
+  sand: "Sand",
+  peach: "Peach",
+  fog: "Fog",
+} as const;
+export const DARK_THEMES = {
+  classic: "Classic",
+  dim: "Dim",
+  amoled: "AMOLED black",
+  midnight: "Midnight",
+  forest: "Forest",
+  wine: "Wine",
+  ocean: "Ocean",
+  mocha: "Mocha",
+  grape: "Grape",
+  nordic: "Nordic",
+  slate: "Slate",
+  plum: "Plum",
+} as const;
 export type LightTheme = keyof typeof LIGHT_THEMES;
 export type DarkTheme = keyof typeof DARK_THEMES;
 
@@ -246,7 +285,10 @@ export type NoiseSuppression = "ai" | "standard" | "off";
 /** Font choices use fonts already on the device (nothing is downloaded). */
 export const FONTS = {
   system: { label: "System", stack: 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' },
-  rounded: { label: "Rounded", stack: 'ui-rounded, "SF Pro Rounded", Nunito, "Varela Round", "Arial Rounded MT Bold", system-ui, sans-serif' },
+  rounded: {
+    label: "Rounded",
+    stack: 'ui-rounded, "SF Pro Rounded", Nunito, "Varela Round", "Arial Rounded MT Bold", system-ui, sans-serif',
+  },
   serif: { label: "Serif", stack: 'ui-serif, "New York", Georgia, Cambria, "Times New Roman", serif' },
   mono: { label: "Mono", stack: 'ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace' },
   humanist: { label: "Humanist", stack: '"Segoe UI", "Gill Sans", "Trebuchet MS", Candara, Optima, sans-serif' },
@@ -861,8 +903,29 @@ export const VIDEO_TYPES = ["video/mp4", "video/webm", "video/quicktime"] as con
 
 /** File types that can run code on someone's computer are refused. */
 export const BLOCKED_EXTENSIONS = [
-  "exe", "msi", "bat", "cmd", "com", "scr", "pif", "ps1", "vbs", "vbe", "js", "jse",
-  "wsf", "wsh", "hta", "cpl", "reg", "lnk", "jar", "dll", "sys", "msc", "application",
+  "exe",
+  "msi",
+  "bat",
+  "cmd",
+  "com",
+  "scr",
+  "pif",
+  "ps1",
+  "vbs",
+  "vbe",
+  "js",
+  "jse",
+  "wsf",
+  "wsh",
+  "hta",
+  "cpl",
+  "reg",
+  "lnk",
+  "jar",
+  "dll",
+  "sys",
+  "msc",
+  "application",
 ];
 
 export function fileExtension(name: string): string {
@@ -871,7 +934,12 @@ export function fileExtension(name: string): string {
 }
 
 /** Text used for sidebar previews and notifications. */
-export function messagePreview(m: { kind: MessageKind; body: string; deletedAt?: number | null; meta?: MediaMeta | null }): string {
+export function messagePreview(m: {
+  kind: MessageKind;
+  body: string;
+  deletedAt?: number | null;
+  meta?: MediaMeta | null;
+}): string {
   if (m.deletedAt) return "Message deleted";
   if (isEncrypted(m.body)) return "🔒 Encrypted message";
   if (m.kind === "image") return m.meta?.viewOnce ? "📷 View-once photo" : m.body ? `📷 ${m.body}` : "📷 Photo";

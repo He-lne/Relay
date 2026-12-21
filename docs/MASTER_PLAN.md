@@ -47,21 +47,22 @@ D5 **Scale target.** Recommended design target: 10–30 friends, 1–3 servers. 
 
 ## 4. Phases
 
-| # | Phase | Status |
-|---|---|---|
-| 0 | Foundations: tests, tooling, split giants, kill polling | To do |
-| 1 | Security core: Argon2id login, passkeys, key hierarchy, strict CSP | To do |
-| 2 | Data layer: Guild Durable Objects, encrypted schema, R2 media | To do |
-| 3 | Discord structure: servers, channels, roles, permissions | To do |
-| 4 | Messaging: threads, mentions, markdown, emoji, search, reactions | To do |
-| 5 | Voice channels on the SFU, audio controls | To do |
-| 6 | Video, camera, screenshare up to 4K, video controls | To do |
-| 7 | Customization: profiles, themes, layout, notifications | To do |
-| 8 | Moderation, audit log, bots/webhooks, invites | To do |
-| 9 | Apps everywhere: platform layer, PWA, desktop installers, Android APK (section 11) | To do |
-| 10 | Final hardening: pen-test pass, fuzzing, load test, docs | To do |
+| #   | Phase                                                                              | Status |
+| --- | ---------------------------------------------------------------------------------- | ------ |
+| 0   | Foundations: tests, tooling, split giants, kill polling                            | To do  |
+| 1   | Security core: Argon2id login, passkeys, key hierarchy, strict CSP                 | To do  |
+| 2   | Data layer: Guild Durable Objects, encrypted schema, R2 media                      | To do  |
+| 3   | Discord structure: servers, channels, roles, permissions                           | To do  |
+| 4   | Messaging: threads, mentions, markdown, emoji, search, reactions                   | To do  |
+| 5   | Voice channels on the SFU, audio controls                                          | To do  |
+| 6   | Video, camera, screenshare up to 4K, video controls                                | To do  |
+| 7   | Customization: profiles, themes, layout, notifications                             | To do  |
+| 8   | Moderation, audit log, bots/webhooks, invites                                      | To do  |
+| 9   | Apps everywhere: platform layer, PWA, desktop installers, Android APK (section 11) | To do  |
+| 10  | Final hardening: pen-test pass, fuzzing, load test, docs                           | To do  |
 
 ### Phase 0: Foundations (1 session). Also: i18n + RTL scaffolding (English, Arabic, French), see DECISIONS.md
+
 - Add vitest + Playwright, oxlint, prettier, `npm run check`. Add `@cloudflare/vitest-pool-workers` tests for auth, rooms and uploads before touching them (characterization tests).
 - Split `ChatPane.tsx` (1,709), `SettingsDialog.tsx` (1,564), `AdminPanel.tsx` (1,084), `ChatInfo.tsx`, `Composer.tsx`, `Sidebar.tsx`, `shared/types.ts` (913) into feature folders. Lazy-load Admin, Settings, Call, and the noise-suppressor WASM.
 - Remove the 60 s `refreshRooms` poll (`ChatLayout.tsx:214`): push room changes over the existing Lobby socket. Cache room membership in the WebSocket attachment instead of a D1 read per message (`room.ts:531,592,648`).
@@ -70,6 +71,7 @@ D5 **Scale target.** Recommended design target: 10–30 friends, 1–3 servers. 
 - Gate: no behaviour change; tests green; bundle size baseline recorded.
 
 ### Phase 1: Security core (1–2 sessions)
+
 - **Auth:** browser Argon2id (WASM, tuned ~300 ms) derives `authKey` and `wrapKey` from the password; server stores a salted hash of `authKey`, never the password. Session token 32 bytes, stored hashed (already). Passkeys (WebAuthn) as a second factor or sign-in; TOTP and recovery codes stay. Device list and remote sign-out stay.
 - **Key hierarchy (if D1=a or b):** per-user identity keypair (X25519 + Ed25519) wrapped by `wrapKey`; per-device keys; per-channel sender keys rotated on member removal; safety-number / key verification screen; recovery phrase.
 - **Headers:** remove `style-src 'unsafe-inline'` (hashes/nonces or CSS files only), add Trusted Types, `require-trusted-types-for 'script'`, COEP where compatible, Permissions-Policy that allows `display-capture`, `microphone`, `camera` for self only.
@@ -79,6 +81,7 @@ D5 **Scale target.** Recommended design target: 10–30 friends, 1–3 servers. 
 - Gate: `security-auditor` + `penetration-tester` on a staging copy; Wycheproof vectors for the crypto wrapper; property tests on key derivation round trips.
 
 ### Phase 2: Data layer (2 sessions)
+
 - **Guild DO** (one per server, SQLite, hibernating WebSockets): channels, members, roles, messages (ciphertext), reactions, pins, threads. Replaces per-message D1 writes. A small D1 directory keeps users, server list and invites only.
 - **Schema rules for the free plan:** one row per message (+ at most two indexes), reactions stored as a compact blob per message, read state as one row per user per channel updated at most every 10 s, presence never persisted. Budget: ≤ 3 row writes per message ⇒ about 25,000 messages/day at the Relay limit.
 - **Media to R2:** client encrypts files in 1–4 MB chunks (AEAD, per-file key wrapped in the message), uploads through the Worker (ops counted, ≤ 800k writes/month), thumbnails are separate tiny objects. Quota and per-user caps enforced in the Guild DO ledger. Retention: auto-delete orphaned chunks on a cron.
@@ -86,6 +89,7 @@ D5 **Scale target.** Recommended design target: 10–30 friends, 1–3 servers. 
 - Gate: load test with 30 simulated users for an hour; row-write counter stays under budget.
 
 ### Phase 3: Discord structure (2 sessions)
+
 - Servers with name, icon, banner; categories; text channels; voice channels; announcement channels; forum channels (threads as posts); private channels.
 - Roles with a permission bitfield (view, send, embed, attach, react, mention-all, manage messages/channels/roles, kick, ban, connect, speak, video, stream, mute/deafen others, priority speaker) and per-channel overrides, evaluated server-side on every action; role order and colours; default `@everyone`.
 - Invites: link with expiry/uses, vanity-style short codes; join screening (rules acceptance); member list with grouping by role and live presence from the Lobby DO.
@@ -93,22 +97,27 @@ D5 **Scale target.** Recommended design target: 10–30 friends, 1–3 servers. 
 - Friends list and DMs/group DMs keep working inside the same shell.
 
 ### Phase 4: Messaging (2 sessions)
+
 Threads, replies, mentions (`@user`, `@role`, `@everyone`, `#channel`), slash-style command palette, markdown + code blocks with syntax highlight (lazy), spoilers, custom server emoji and stickers (R2, tiny), GIF picker via a privacy proxy or none, polls, embeds from sender-side previews, message edit history (encrypted), pins, bookmarks, drafts per channel, scheduled messages, reminders, disappearing messages, view-once media, voice messages, typing indicators over the socket (never stored), read receipts opt-in. Search: local encrypted index in IndexedDB with `from:`, `in:`, `has:`, `before:`, `after:`, `mentions:`.
 
 ### Phase 5: Voice channels (2 sessions)
+
 - Cloudflare Realtime SFU session per voice channel; join/leave persistent rooms; speaking indicators from audio levels; server mute/deafen/move; priority speaker; push-to-talk and push-to-mute with global hotkeys in the desktop shell; join/leave sounds.
 - **Audio controls:** input and output device pickers (`enumerateDevices`, `setSinkId`); input volume; output volume; per-user volume 0–200 % and per-user mute; echo cancellation, AGC, noise suppression (off / standard / AI, already built); noise gate with sensitivity slider and live meter; mic test and loopback; Opus bitrate 16–128 kbps and "music mode" (stereo, higher bitrate, DTX off, no processing); 8-band EQ and compressor/limiter via Web Audio; optional spatial pan; soundboard with per-server clips (tiny, R2); call quality stats panel (RTT, loss, jitter, bitrate).
 - Reconnect, ICE restart, "sleep call" style low-power mode ported from CyberBuns.
 - E2E: SFU frame encryption with WebRTC Insertable Streams (SFrame style) keyed from the channel sender key, if D1=a.
 
 ### Phase 6: Video and screenshare (2 sessions)
+
 - Camera: device picker, resolution 360p–1080p, fps 15/30/60, background blur/replace (lazy WASM), mirror, brightness/contrast, test preview.
 - **Screenshare:** `getDisplayMedia` with window/tab/screen choice, system audio, `contentHint` (motion vs detail), resolutions 720p/1080p/1440p/4K, fps 15/30/60, bitrate cap slider, codec preference (AV1 > VP9 > H.264, with hardware-encoder detection), simulcast/SVC so viewers on weak links get lower layers, viewer-side quality choice, pop-out viewer, picture-in-picture, multi-stream grid and focus mode, stream preview thumbnails.
 - 4K reality: a 4K60 stream is 20–35 Mbps up, and each viewer pulls the same from the SFU. Guard rails: a per-month egress meter, a warning before enabling 4K, auto-fallback to 1080p when the meter is high. Table in section 6.
 - Gate: manual matrix on Chrome and Firefox, two networks; `performance-engineer` review of CPU use.
 
 ### Phase 7: Customization (2 sessions): deliver catalog sections 1, 2, 3, 4, 9 in full and wire sections 5-6 controls built earlier
+
 Everything lives in a settings schema that syncs encrypted across devices.
+
 - **Profile:** display name, username, pronouns, bio (rich, markdown subset), status text and emoji, activity line, avatar, animated avatar (size-capped), banner image or colour, accent colour, profile theme (two colours), badges (server-granted), links, birthday opt-in, per-server nickname/avatar/bio, show/hide online status, "do not disturb" schedule.
 - **Appearance:** light/dark/system plus 8 curated themes and a theme builder (accent, surface, text, radius, density, saved presets, import/export as JSON, no custom CSS injection), font family (system/Inter/serif/mono/dyslexia-friendly), font size 12–20 px, line spacing, message layout (cozy / compact / bubbles), avatar size and shape, timestamp format, 12/24 h, reduce motion, high contrast, colour-blind-safe palettes, per-channel wallpapers, sidebar width, emoji size, animated emoji on/off.
 - **Text:** message formatting toolbar, markdown shortcuts, auto-emoji, per-server custom emoji, text-to-link rules, spellcheck language, translate-on-demand (local only), keyboard shortcut editor.
@@ -116,12 +125,15 @@ Everything lives in a settings schema that syncs encrypted across devices.
 - **Privacy:** who can DM, friend requests, read receipts, typing indicator, link-preview toggle, media auto-download rules, screen-reader/accessibility options, data export.
 
 ### Phase 8: Moderation and extras (2 sessions): deliver catalog sections 6 (moderation, engagement, data), 7 and 8 in full
+
 Audit log (encrypted on the owner's side where possible), kick/ban/timeout, message reports, slowmode, automod word filter (client-evaluated for E2E channels), role-gated channels, webhooks and a tiny bot API (signed requests, scoped tokens, rate limits), integrations off by default.
 
 ### Phase 9: Apps everywhere (2 sessions; see section 11)
+
 PWA install, offline cache for the shell and recent history, Web Push with encrypted payloads (`web-push` VAPID, generic text unless opted in), app lock passcode (exists), desktop wrapper from CyberBuns' Electron shell for global hotkeys and tray, auto-update.
 
 ### Phase 10: Final hardening (1–2 sessions)
+
 Third-party-style pen test with `penetration-tester` + `security-auditor` on staging; fuzz parsers (`property-based-testing`); `supply-chain-risk-auditor` on every dependency; secrets scan; CSP report-only soak; backup/export drill; load test; update docs and `relay.md`.
 
 ## 5. Security rules the code must satisfy (checked by CI and reviewers)
@@ -139,13 +151,13 @@ Third-party-style pen test with `penetration-tester` + `security-auditor` on sta
 
 ## 6. Voice and video on the free plan (Cloudflare Realtime SFU: 1,000 GB egress/month, shared with TURN)
 
-| Stream seen by one viewer | About | GB per viewer-hour | Viewer-hours in 1,000 GB |
-|---|---|---|---|
-| Voice, Opus 64 kbps | 0.06 Mbps | 0.03 | ~30,000 |
-| Camera 720p30 | 2 Mbps | 0.9 | ~1,100 |
-| Screenshare 1080p60 | 8 Mbps | 3.6 | ~275 |
-| Screenshare 4K30 | 15 Mbps | 6.7 | ~150 |
-| Screenshare 4K60 | 25 Mbps | 11 | ~90 |
+| Stream seen by one viewer | About     | GB per viewer-hour | Viewer-hours in 1,000 GB |
+| ------------------------- | --------- | ------------------ | ------------------------ |
+| Voice, Opus 64 kbps       | 0.06 Mbps | 0.03               | ~30,000                  |
+| Camera 720p30             | 2 Mbps    | 0.9                | ~1,100                   |
+| Screenshare 1080p60       | 8 Mbps    | 3.6                | ~275                     |
+| Screenshare 4K30          | 15 Mbps   | 6.7                | ~150                     |
+| Screenshare 4K60          | 25 Mbps   | 11                 | ~90                      |
 
 Estimates, not measurements; measure in Phase 6. 1:1 DM calls and 1:1 screenshares are P2P and cost 0 egress. Relay's share of the pool: 850 GB; CyberBuns: 150 GB.
 
@@ -170,14 +182,15 @@ Agents: cf-free-tier-auditor, code-slop-reviewer, ui-slop-reviewer, security-aud
 
 Goal from Anas: this becomes a real app that works on every device, and he can just send it to friends. One codebase, several wrappers; the web build stays the source of truth, so everything built for the web must already be app-ready.
 
-| Platform | How | How a friend gets it | Cost |
-|---|---|---|---|
-| Any phone/computer (instant) | Installable PWA | Send the link, tap "Install" / "Add to Home Screen" | Free |
-| Windows, macOS, Linux | Desktop app (Electron shell, bundles the built web app; tray, global hotkeys, auto-update) | Send an installer file or a download link; auto-updates after | Free (unsigned installers show a "unknown publisher" warning; code signing costs money, ask first) |
-| Android | Capacitor wrapper around the same build (native push, background audio, share sheet) | Send the APK file (sideload) | Free; Play Store is $25 once, optional |
-| iPhone/iPad | Capacitor wrapper, or the PWA | PWA: link + Add to Home Screen (push works on iOS 16.4+ when installed). Real App Store/TestFlight app needs an Apple developer account | $99/year, ask before buying; PWA is free |
+| Platform                     | How                                                                                        | How a friend gets it                                                                                                                    | Cost                                                                                               |
+| ---------------------------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Any phone/computer (instant) | Installable PWA                                                                            | Send the link, tap "Install" / "Add to Home Screen"                                                                                     | Free                                                                                               |
+| Windows, macOS, Linux        | Desktop app (Electron shell, bundles the built web app; tray, global hotkeys, auto-update) | Send an installer file or a download link; auto-updates after                                                                           | Free (unsigned installers show a "unknown publisher" warning; code signing costs money, ask first) |
+| Android                      | Capacitor wrapper around the same build (native push, background audio, share sheet)       | Send the APK file (sideload)                                                                                                            | Free; Play Store is $25 once, optional                                                             |
+| iPhone/iPad                  | Capacitor wrapper, or the PWA                                                              | PWA: link + Add to Home Screen (push works on iOS 16.4+ when installed). Real App Store/TestFlight app needs an Apple developer account | $99/year, ask before buying; PWA is free                                                           |
 
 Rules so it truly works everywhere:
+
 1. **App-ready web code from Phase 0:** responsive down to 360 px, touch targets, safe-area insets, no hover-only actions, offline shell, no `window.open` popups, keyboard and gamepad-free.
 2. **A platform layer** (`src/platform/`): one interface for notifications, push, file picking, share, haptics, background audio, wake lock, global hotkeys, screen capture source, auto-launch, secure storage. Web, Electron and Capacitor each implement it. Features call the interface, never the browser API directly.
 3. **Bundled, not remote:** native and desktop apps ship the built web files inside the app (not "load the website"), so a hacked server cannot swap in hostile code; updates are signed releases.
@@ -194,11 +207,11 @@ Scope per DECISIONS.md: Android APK and Windows installer are the targets; macOS
 
 Browsers: `getDisplayMedia` is **not supported in Chrome Android or Firefox Android**, and only in **Safari on iOS 27 and later**. So a plain web page cannot share a phone screen everywhere. The native wrappers can:
 
-| Phone | Method | Limits |
-|---|---|---|
+| Phone                                          | Method                                                                                                                                                                                                        | Limits                                                                                                                                                                                                  |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Android (APK, Capacitor + small native plugin) | Android `MediaProjection` API captures the screen, fed into the same WebRTC pipeline; foreground service with a notification while sharing; optional playback-audio capture (Android 10+, apps that allow it) | Free to build and send as an APK. Quality capped by phone encoder: default 720p30, up to 1080p30 on strong phones; battery and heat warnings; the user must accept the system capture prompt every time |
-| iPhone/iPad, iOS 27+ | Safari/PWA `getDisplayMedia`, if it works in the installed PWA (to be tested on a real device in the phase) | Browser-style limits; no system audio |
-| iPhone/iPad, older iOS | Native app with a ReplayKit Broadcast Upload Extension (system-wide screen capture) | Needs the Apple developer account ($99/year, ask first). The extension has a small memory limit, so about 720p, 15–30 fps; the user starts it from the system broadcast picker |
+| iPhone/iPad, iOS 27+                           | Safari/PWA `getDisplayMedia`, if it works in the installed PWA (to be tested on a real device in the phase)                                                                                                   | Browser-style limits; no system audio                                                                                                                                                                   |
+| iPhone/iPad, older iOS                         | Native app with a ReplayKit Broadcast Upload Extension (system-wide screen capture)                                                                                                                           | Needs the Apple developer account ($99/year, ask first). The extension has a small memory limit, so about 720p, 15–30 fps; the user starts it from the system broadcast picker                          |
 
 Design: the platform layer has a `screenCapture()` capability with three backends (web, Android MediaProjection, iOS ReplayKit) that all return a `MediaStream`; the call UI doesn't care which one. Settings: mobile share quality (480p/720p/1080p), fps 10/15/30, bitrate cap, "pause when screen off", "stop on low battery", "share audio" where supported. Viewing a share works on every phone already (it is just video). A device that can't capture shows the share button greyed out with a one-line reason, never a broken button.
 Order: Android MediaProjection (the target). iOS 27 web check only as a bonus; ReplayKit is dropped (no Apple account).

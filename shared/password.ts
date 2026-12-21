@@ -2,12 +2,60 @@ import { LIMITS } from "./types";
 
 /** The most used passwords (and obvious variants) are refused outright. */
 const COMMON = new Set([
-  "password", "password1", "password12", "password123", "passw0rd", "p@ssw0rd", "12345678", "123456789", "1234567890",
-  "11111111", "00000000", "qwertyuiop", "qwerty123", "qwertyui", "azertyuiop", "azerty123", "iloveyou", "iloveyou1",
-  "sunshine", "princess", "football", "baseball", "superman", "starwars", "whatever", "trustno1", "letmein1",
-  "welcome1", "welcome123", "admin123", "administrator", "abc12345", "abcd1234", "monkey123", "dragon123", "11223344",
-  "12341234", "87654321", "a1b2c3d4", "1q2w3e4r", "1qaz2wsx", "zaq12wsx", "changeme", "computer", "internet",
-  "michael1", "jennifer", "charlie1", "shadow12", "master12", "qazwsxedc", "asdfghjkl", "zxcvbnm1", "relay123",
+  "password",
+  "password1",
+  "password12",
+  "password123",
+  "passw0rd",
+  "p@ssw0rd",
+  "12345678",
+  "123456789",
+  "1234567890",
+  "11111111",
+  "00000000",
+  "qwertyuiop",
+  "qwerty123",
+  "qwertyui",
+  "azertyuiop",
+  "azerty123",
+  "iloveyou",
+  "iloveyou1",
+  "sunshine",
+  "princess",
+  "football",
+  "baseball",
+  "superman",
+  "starwars",
+  "whatever",
+  "trustno1",
+  "letmein1",
+  "welcome1",
+  "welcome123",
+  "admin123",
+  "administrator",
+  "abc12345",
+  "abcd1234",
+  "monkey123",
+  "dragon123",
+  "11223344",
+  "12341234",
+  "87654321",
+  "a1b2c3d4",
+  "1q2w3e4r",
+  "1qaz2wsx",
+  "zaq12wsx",
+  "changeme",
+  "computer",
+  "internet",
+  "michael1",
+  "jennifer",
+  "charlie1",
+  "shadow12",
+  "master12",
+  "qazwsxedc",
+  "asdfghjkl",
+  "zxcvbnm1",
+  "relay123",
 ]);
 
 /** Why a password isn't allowed, or null when it's fine. The same rules run on the server. */
@@ -15,8 +63,10 @@ export function passwordProblem(password: string, username = ""): string | null 
   if (password.length < LIMITS.passwordMin) return `Password must be at least ${LIMITS.passwordMin} characters.`;
   if (password.length > LIMITS.passwordMax) return `Password can be at most ${LIMITS.passwordMax} characters.`;
   const lower = password.toLowerCase();
-  if (COMMON.has(lower) || /^(.)\1+$/.test(password)) return "That password is too common. Pick something harder to guess.";
-  if (username.length >= 3 && lower.includes(username.toLowerCase())) return "Your password can't contain your username.";
+  if (COMMON.has(lower) || /^(.)\1+$/.test(password))
+    return "That password is too common. Pick something harder to guess.";
+  if (username.length >= 3 && lower.includes(username.toLowerCase()))
+    return "Your password can't contain your username.";
   if (new Set(password).size < 4) return "Use a mix of different characters.";
   return null;
 }

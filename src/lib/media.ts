@@ -11,8 +11,7 @@ export interface PreparedImage {
 }
 
 async function encode(canvas: HTMLCanvasElement, quality: number): Promise<Blob> {
-  const toBlob = (type: string) =>
-    new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, quality));
+  const toBlob = (type: string) => new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, quality));
   // WebP is ~30% smaller; older Safari falls back to JPEG.
   const webp = await toBlob("image/webp");
   if (webp && webp.type === "image/webp") return webp;
@@ -74,15 +73,7 @@ export async function prepareAvatar(file: File): Promise<Blob> {
     throw new Error("Couldn't read this image.");
   });
   const side = Math.min(bitmap.width, bitmap.height);
-  const canvas = drawToCanvas(
-    bitmap,
-    256,
-    256,
-    (bitmap.width - side) / 2,
-    (bitmap.height - side) / 2,
-    side,
-    side,
-  );
+  const canvas = drawToCanvas(bitmap, 256, 256, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side);
   bitmap.close();
   const blob = await encode(canvas, 0.85);
   if (blob.size > LIMITS.avatarMaxBytes) throw new Error("This image is too large.");
@@ -270,7 +261,9 @@ export type DeviceProblem = "blocked" | "unsupported" | "in-app" | "not-found" |
 
 /** Apps like Instagram, Snapchat or TikTok open links in a built-in browser that can't use the mic/camera. */
 export function isInAppBrowser(): boolean {
-  return /Instagram|FBAN|FBAV|FB_IAB|Snapchat|TikTok|musical_ly|Line\/|MicroMessenger|; wv\)/i.test(navigator.userAgent);
+  return /Instagram|FBAN|FBAV|FB_IAB|Snapchat|TikTok|musical_ly|Line\/|MicroMessenger|; wv\)/i.test(
+    navigator.userAgent,
+  );
 }
 
 export function deviceProblem(err: unknown): DeviceProblem {
@@ -278,7 +271,8 @@ export function deviceProblem(err: unknown): DeviceProblem {
   if (!navigator.mediaDevices?.getUserMedia) return isInAppBrowser() ? "in-app" : "unsupported";
   const name = (err as DOMException | undefined)?.name;
   if (name === "NotAllowedError" || name === "SecurityError" || name === "PermissionDeniedError") return "blocked";
-  if (name === "NotFoundError" || name === "DevicesNotFoundError" || name === "OverconstrainedError") return "not-found";
+  if (name === "NotFoundError" || name === "DevicesNotFoundError" || name === "OverconstrainedError")
+    return "not-found";
   if (name === "NotReadableError" || name === "TrackStartError" || name === "AbortError") return "busy";
   return "other";
 }

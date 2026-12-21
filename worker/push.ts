@@ -62,7 +62,9 @@ async function vapidHeader(env: Env, endpoint: string): Promise<string> {
   );
   const unsigned = `${header}.${payload}`;
   // WebCrypto returns the raw r||s signature, which is exactly what JWS ES256 expects.
-  const sig = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, await vapidKey(env), enc.encode(unsigned)));
+  const sig = new Uint8Array(
+    await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, await vapidKey(env), enc.encode(unsigned)),
+  );
   return `vapid t=${unsigned}.${b64url(sig)}, k=${env.VAPID_PUBLIC_KEY}`;
 }
 
@@ -78,7 +80,12 @@ export async function pushTo(env: Env, userIds: string[]): Promise<void> {
       try {
         const res = await fetch(endpoint, {
           method: "POST",
-          headers: { Authorization: await vapidHeader(env, endpoint), TTL: "86400", Urgency: "high", "Content-Length": "0" },
+          headers: {
+            Authorization: await vapidHeader(env, endpoint),
+            TTL: "86400",
+            Urgency: "high",
+            "Content-Length": "0",
+          },
         });
         if (res.status === 404 || res.status === 410) {
           await env.DB.prepare("DELETE FROM push_subscriptions WHERE endpoint = ?1").bind(endpoint).run();
@@ -122,10 +129,19 @@ export async function routePush(request: Request, env: Env, url: URL): Promise<R
     const endpoint = typeof body.endpoint === "string" ? body.endpoint : "";
     const p256dh = typeof body.keys?.p256dh === "string" ? body.keys.p256dh : "";
     const auth = typeof body.keys?.auth === "string" ? body.keys.auth : "";
-    if (!allowedEndpoint(endpoint) || endpoint.length > 1000 || !p256dh || !auth || p256dh.length > 200 || auth.length > 100) {
+    if (
+      !allowedEndpoint(endpoint) ||
+      endpoint.length > 1000 ||
+      !p256dh ||
+      !auth ||
+      p256dh.length > 200 ||
+      auth.length > 100
+    ) {
       throw new HttpError(400, "Invalid push subscription.");
     }
-    const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM push_subscriptions WHERE user_id = ?1").bind(me.id).first<{ n: number }>();
+    const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM push_subscriptions WHERE user_id = ?1")
+      .bind(me.id)
+      .first<{ n: number }>();
     if ((count?.n ?? 0) >= 10) {
       // Keep the 9 newest devices.
       await env.DB.prepare(
@@ -145,7 +161,9 @@ export async function routePush(request: Request, env: Env, url: URL): Promise<R
   if (p === "/api/push/unsubscribe" && m === "POST") {
     const body = await readJson<{ endpoint?: unknown }>(request);
     if (typeof body.endpoint === "string") {
-      await env.DB.prepare("DELETE FROM push_subscriptions WHERE endpoint = ?1 AND user_id = ?2").bind(body.endpoint, me.id).run();
+      await env.DB.prepare("DELETE FROM push_subscriptions WHERE endpoint = ?1 AND user_id = ?2")
+        .bind(body.endpoint, me.id)
+        .run();
     }
     return json({ ok: true });
   }

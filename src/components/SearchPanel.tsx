@@ -53,9 +53,17 @@ export function SearchPanel({
   }, [q, roomId]);
 
   return (
-    <div className="fade-in absolute inset-0 z-30 flex flex-col bg-white dark:bg-zinc-900" role="dialog" aria-label="Search messages">
+    <div
+      className="fade-in absolute inset-0 z-30 flex flex-col bg-white dark:bg-zinc-900"
+      role="dialog"
+      aria-label="Search messages"
+    >
       <div className="flex items-center gap-2 border-b border-zinc-200 px-2 py-2 md:px-4 dark:border-zinc-800">
-        <button onClick={onClose} className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800" aria-label="Close search">
+        <button
+          onClick={onClose}
+          className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+          aria-label="Close search"
+        >
           <BackIcon className="size-5" />
         </button>
         <div className="relative flex-1">

@@ -1,10 +1,22 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { UiMessage } from "./MessageBubble";
-import { AlertIcon, CopyIcon, EditIcon, EyeIcon, ForwardIcon, PinIcon, ReplyIcon, SelectIcon, StarIcon, TrashIcon } from "./ui";
+import {
+  AlertIcon,
+  CopyIcon,
+  EditIcon,
+  EyeIcon,
+  ForwardIcon,
+  PinIcon,
+  ReplyIcon,
+  SelectIcon,
+  StarIcon,
+  TrashIcon,
+} from "./ui";
 
 export const QUICK_REACTIONS = ["❤️", "😂", "😮", "😢", "🙏", "👍"];
 
-export type MenuAction = "reply" | "copy" | "edit" | "delete" | "pin" | "star" | "forward" | "select" | "report" | "seen" | { react: string };
+export type MenuAction =
+  "reply" | "copy" | "edit" | "delete" | "pin" | "star" | "forward" | "select" | "report" | "seen" | { react: string };
 
 /** Reaction bar + actions, anchored next to the long-pressed / right-clicked bubble. */
 export function MessageMenu({
@@ -92,16 +104,41 @@ export function MessageMenu({
         </div>
         <div className="p-1 text-sm">
           <MenuItem icon={<ReplyIcon className="size-4" />} label="Reply" onClick={() => onAction("reply")} />
-          {canCopy && <MenuItem icon={<CopyIcon className="size-4" />} label="Copy text" onClick={() => onAction("copy")} />}
-          {canForward && <MenuItem icon={<ForwardIcon className="size-4" />} label="Forward" onClick={() => onAction("forward")} />}
-          {canPin && (
-            <MenuItem icon={<PinIcon className="size-4" />} label={message.pinnedAt ? "Unpin" : "Pin for everyone"} onClick={() => onAction("pin")} />
+          {canCopy && (
+            <MenuItem icon={<CopyIcon className="size-4" />} label="Copy text" onClick={() => onAction("copy")} />
           )}
-          <MenuItem icon={<StarIcon className="size-4" filled={starred} />} label={starred ? "Unstar" : "Star"} onClick={() => onAction("star")} />
+          {canForward && (
+            <MenuItem icon={<ForwardIcon className="size-4" />} label="Forward" onClick={() => onAction("forward")} />
+          )}
+          {canPin && (
+            <MenuItem
+              icon={<PinIcon className="size-4" />}
+              label={message.pinnedAt ? "Unpin" : "Pin for everyone"}
+              onClick={() => onAction("pin")}
+            />
+          )}
+          <MenuItem
+            icon={<StarIcon className="size-4" filled={starred} />}
+            label={starred ? "Unstar" : "Star"}
+            onClick={() => onAction("star")}
+          />
           {canEdit && <MenuItem icon={<EditIcon className="size-4" />} label="Edit" onClick={() => onAction("edit")} />}
           <MenuItem icon={<SelectIcon className="size-4" />} label="Select" onClick={() => onAction("select")} />
-          {seenCount !== undefined && <MenuItem icon={<EyeIcon className="size-4" />} label={seenCount ? `Seen by ${seenCount}` : "Not seen yet"} onClick={() => onAction("seen")} />}
-          {!mine && message.kind !== "call" && <MenuItem icon={<AlertIcon className="size-4" />} label="Report" danger onClick={() => onAction("report")} />}
+          {seenCount !== undefined && (
+            <MenuItem
+              icon={<EyeIcon className="size-4" />}
+              label={seenCount ? `Seen by ${seenCount}` : "Not seen yet"}
+              onClick={() => onAction("seen")}
+            />
+          )}
+          {!mine && message.kind !== "call" && (
+            <MenuItem
+              icon={<AlertIcon className="size-4" />}
+              label="Report"
+              danger
+              onClick={() => onAction("report")}
+            />
+          )}
           {mine && (
             <MenuItem
               icon={<TrashIcon className="size-4" />}

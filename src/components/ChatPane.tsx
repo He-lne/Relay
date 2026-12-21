@@ -1,5 +1,18 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from "react";
-import { bubbleLook, disappearLabel, SLOW_MODE_OPTIONS, type MediaKind, type MediaMeta, type Me, type Message, type MessageKind, type PollInfo, type Room, type ScheduledMessage, type User } from "../../shared/types";
+import {
+  bubbleLook,
+  disappearLabel,
+  SLOW_MODE_OPTIONS,
+  type MediaKind,
+  type MediaMeta,
+  type Me,
+  type Message,
+  type MessageKind,
+  type PollInfo,
+  type Room,
+  type ScheduledMessage,
+  type User,
+} from "../../shared/types";
 import { api, ApiError, fetchMedia, mediaUrl } from "../lib/api";
 import { formatDayDivider, formatRelative, sameDay } from "../lib/format";
 import type { PreparedImage, PreparedVideo, Recording } from "../lib/media";
@@ -179,7 +192,9 @@ export function ChatPane({
   const [replyTo, setReplyTo] = useState<UiMessage | null>(null);
   const [editing, setEditing] = useState<UiMessage | null>(null);
   const [menu, setMenu] = useState<{ message: UiMessage; rect: DOMRect } | null>(null);
-  const [viewer, setViewer] = useState<{ src: string; caption?: string; viewOnce?: boolean; video?: boolean } | null>(null);
+  const [viewer, setViewer] = useState<{ src: string; caption?: string; viewOnce?: boolean; video?: boolean } | null>(
+    null,
+  );
   const [newBelow, setNewBelow] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -232,12 +247,18 @@ export function ChatPane({
 
   // Pinned messages (shared by everyone) and your starred ones.
   const loadPins = useCallback(() => {
-    api.pinned(room.id).then((r) => setPins(r.messages)).catch(() => {});
+    api
+      .pinned(room.id)
+      .then((r) => setPins(r.messages))
+      .catch(() => {});
   }, [room.id]);
   useEffect(() => {
     if (room.status !== "accepted") return;
     loadPins();
-    api.starred(room.id).then((r) => setStarred(new Set(r.messages.map((m) => m.id)))).catch(() => {});
+    api
+      .starred(room.id)
+      .then((r) => setStarred(new Set(r.messages.map((m) => m.id))))
+      .catch(() => {});
   }, [loadPins, room.id, room.status]);
 
   // Secret chats: decrypt whatever is on screen (each message once).
@@ -324,13 +345,24 @@ export function ChatPane({
           patch(e.messageId, (m) => ({ ...m, body: e.body, editedAt: e.editedAt }));
           break;
         case "delete":
-          patch(e.messageId, (m) => ({ ...m, deletedAt: e.deletedAt, body: "", meta: null, mediaId: null, reactions: {} }));
+          patch(e.messageId, (m) => ({
+            ...m,
+            deletedAt: e.deletedAt,
+            body: "",
+            meta: null,
+            mediaId: null,
+            reactions: {},
+          }));
           setMessages((prev) =>
-            prev.map((m) => (m.replyTo?.id === e.messageId ? { ...m, replyTo: { ...m.replyTo, deleted: true, body: "" } } : m)),
+            prev.map((m) =>
+              m.replyTo?.id === e.messageId ? { ...m, replyTo: { ...m.replyTo, deleted: true, body: "" } } : m,
+            ),
           );
           break;
         case "viewed":
-          patch(e.messageId, (m) => (m.viewedBy.includes(e.userId) ? m : { ...m, viewedBy: [...m.viewedBy, e.userId] }));
+          patch(e.messageId, (m) =>
+            m.viewedBy.includes(e.userId) ? m : { ...m, viewedBy: [...m.viewedBy, e.userId] },
+          );
           break;
         case "pin":
           patch(e.messageId, (m) => ({ ...m, pinnedAt: e.pinnedAt }));
@@ -642,7 +674,13 @@ export function ChatPane({
 
   const sendVoice = (rec: Recording) =>
     queue(
-      { kind: "voice", body: "", replyToId: replyTo?.id, blob: rec.blob, meta: { duration: rec.duration, waveform: rec.waveform } },
+      {
+        kind: "voice",
+        body: "",
+        replyToId: replyTo?.id,
+        blob: rec.blob,
+        meta: { duration: rec.duration, waveform: rec.waveform },
+      },
       URL.createObjectURL(rec.blob),
     );
 
@@ -714,7 +752,9 @@ export function ChatPane({
         setNotice(err instanceof ApiError ? err.message : "Couldn't open this.");
       } finally {
         setMessages((prev) =>
-          prev.map((m) => (m.id === message.id && !m.viewedBy.includes(me.id) ? { ...m, viewedBy: [...m.viewedBy, me.id] } : m)),
+          prev.map((m) =>
+            m.id === message.id && !m.viewedBy.includes(me.id) ? { ...m, viewedBy: [...m.viewedBy, me.id] } : m,
+          ),
         );
       }
     },
@@ -805,7 +845,8 @@ export function ChatPane({
         if (!send({ type: "delete", messageId: m.id })) setNotice("You're offline. Try again in a moment.");
         break;
       case "pin":
-        if (!send({ type: "pin", messageId: m.id, pinned: !m.pinnedAt })) setNotice("You're offline. Try again in a moment.");
+        if (!send({ type: "pin", messageId: m.id, pinned: !m.pinnedAt }))
+          setNotice("You're offline. Try again in a moment.");
         break;
       case "star": {
         const on = !starred.has(m.id);
@@ -858,7 +899,9 @@ export function ChatPane({
   // The other person's chosen bubble style, unless you've turned that off in Settings.
   // Same color as yours? Then theirs stays neutral, so you can always tell the two sides apart.
   const peerBubble =
-    me.settings.showOthersBubbles && peer?.bubbleColor && peer.bubbleColor !== me.settings.bubbleColor ? peer.bubbleColor : undefined;
+    me.settings.showOthersBubbles && peer?.bubbleColor && peer.bubbleColor !== me.settings.bubbleColor
+      ? peer.bubbleColor
+      : undefined;
   const peerTint = useMemo(() => (peerBubble ? bubbleLook(peerBubble) : undefined), [peerBubble]);
   const typingNames = Object.values(typing).map((t) => t.name);
   const statusText =
@@ -872,13 +915,13 @@ export function ChatPane({
           ? `${room.memberCount} members`
           : peer?.statusText
             ? `${peer.statusText}${peerPresence?.online ? " · online" : ""}`
-          : peerPresence?.online
-            ? "Online"
-            : peerPresence?.lastSeenAt
-              ? `Last seen ${formatRelative(peerPresence.lastSeenAt)}`
-              : peer
-                ? `@${peer.username}`
-                : "";
+            : peerPresence?.online
+              ? "Online"
+              : peerPresence?.lastSeenAt
+                ? `Last seen ${formatRelative(peerPresence.lastSeenAt)}`
+                : peer
+                  ? `@${peer.username}`
+                  : "";
 
   // What's on screen: decrypted (secret chats), without anything that has disappeared.
   const view = useMemo(
@@ -921,7 +964,9 @@ export function ChatPane({
   // Where the "Unread messages" divider goes (only for messages that were already there when you opened the chat).
   const firstUnreadId = useMemo(() => {
     if (unreadFrom === null || !unreadFrom) return null;
-    return view.find((m) => m.userId !== me.id && m.createdAt > unreadFrom && m.createdAt <= openedAt.current)?.id ?? null;
+    return (
+      view.find((m) => m.userId !== me.id && m.createdAt > unreadFrom && m.createdAt <= openedAt.current)?.id ?? null
+    );
   }, [view, unreadFrom, me.id]);
 
   // Groups: load the member list for @mention suggestions.
@@ -941,7 +986,9 @@ export function ChatPane({
   const selectedList = selected ? view.filter((m) => selected.has(m.id)) : [];
   const allMine = selectedList.length > 0 && selectedList.every((m) => m.userId === me.id);
   const canForwardSelected =
-    !room.secret && selectedList.length > 0 && selectedList.every((m) => !m.locked && m.kind !== "call" && m.kind !== "poll" && !m.meta?.viewOnce);
+    !room.secret &&
+    selectedList.length > 0 &&
+    selectedList.every((m) => !m.locked && m.kind !== "call" && m.kind !== "poll" && !m.meta?.viewOnce);
   useEffect(() => {
     if (!selected) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setSelected(null);
@@ -968,7 +1015,10 @@ export function ChatPane({
 
   // Announcement channels and slow mode (admins are exempt).
   const readOnly = room.type === "group" && room.adminsOnly && room.role !== "admin";
-  const slowLabel = room.type === "group" && room.slowModeMs && room.role !== "admin" ? SLOW_MODE_OPTIONS.find((o) => o.ms === room.slowModeMs)?.label : null;
+  const slowLabel =
+    room.type === "group" && room.slowModeMs && room.role !== "admin"
+      ? SLOW_MODE_OPTIONS.find((o) => o.ms === room.slowModeMs)?.label
+      : null;
 
   const headerButton =
     "flex size-10 items-center justify-center rounded-full text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100";
@@ -990,19 +1040,39 @@ export function ChatPane({
         {/* Selection bar (replaces the header while selecting) */}
         {selected && (
           <div className="divider-b absolute inset-x-0 top-0 z-20 flex items-center gap-1 bg-white px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 md:px-4 dark:bg-zinc-900">
-            <button onClick={() => setSelected(null)} className="flex size-10 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800" aria-label="Cancel selection">
+            <button
+              onClick={() => setSelected(null)}
+              className="flex size-10 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+              aria-label="Cancel selection"
+            >
               <XIcon className="size-5" />
             </button>
-            <p className="min-w-0 flex-1 truncate pl-1 font-semibold tabular-nums">
-              {selected.size} selected
-            </p>
-            <button onClick={copySelected} disabled={!selectedList.some((m) => m.body && !m.locked)} className={`${"flex size-10 items-center justify-center rounded-full text-zinc-600 transition hover:bg-zinc-100 disabled:opacity-30 dark:text-zinc-300 dark:hover:bg-zinc-800"}`} aria-label="Copy" title="Copy">
+            <p className="min-w-0 flex-1 truncate pl-1 font-semibold tabular-nums">{selected.size} selected</p>
+            <button
+              onClick={copySelected}
+              disabled={!selectedList.some((m) => m.body && !m.locked)}
+              className={`${"flex size-10 items-center justify-center rounded-full text-zinc-600 transition hover:bg-zinc-100 disabled:opacity-30 dark:text-zinc-300 dark:hover:bg-zinc-800"}`}
+              aria-label="Copy"
+              title="Copy"
+            >
               <CopyIcon className="size-5" />
             </button>
-            <button onClick={() => setForwarding(selectedList)} disabled={!canForwardSelected} className="flex size-10 items-center justify-center rounded-full text-zinc-600 transition hover:bg-zinc-100 disabled:opacity-30 dark:text-zinc-300 dark:hover:bg-zinc-800" aria-label="Forward" title="Forward">
+            <button
+              onClick={() => setForwarding(selectedList)}
+              disabled={!canForwardSelected}
+              className="flex size-10 items-center justify-center rounded-full text-zinc-600 transition hover:bg-zinc-100 disabled:opacity-30 dark:text-zinc-300 dark:hover:bg-zinc-800"
+              aria-label="Forward"
+              title="Forward"
+            >
               <ForwardIcon className="size-5" />
             </button>
-            <button onClick={() => setConfirmBulkDelete(true)} disabled={!allMine} className="flex size-10 items-center justify-center rounded-full text-red-600 transition hover:bg-red-50 disabled:opacity-30 dark:text-red-400 dark:hover:bg-red-950/40" aria-label="Delete for everyone" title={allMine ? "Delete for everyone" : "You can only delete your own messages"}>
+            <button
+              onClick={() => setConfirmBulkDelete(true)}
+              disabled={!allMine}
+              className="flex size-10 items-center justify-center rounded-full text-red-600 transition hover:bg-red-50 disabled:opacity-30 dark:text-red-400 dark:hover:bg-red-950/40"
+              aria-label="Delete for everyone"
+              title={allMine ? "Delete for everyone" : "You can only delete your own messages"}
+            >
               <TrashIcon className="size-5" />
             </button>
           </div>
@@ -1024,16 +1094,25 @@ export function ChatPane({
           >
             <RoomAvatar room={room} online={room.type === "dm" && !room.saved ? peerPresence?.online : undefined} />
             <div className="min-w-0">
-              <h2 className={`flex items-center gap-1.5 truncate font-semibold ${room.secret ? "text-emerald-700 dark:text-emerald-400" : ""}`}>
+              <h2
+                className={`flex items-center gap-1.5 truncate font-semibold ${room.secret ? "text-emerald-700 dark:text-emerald-400" : ""}`}
+              >
                 {room.secret && <LockIcon className="size-4 shrink-0" />}
                 <span className="truncate">{title}</span>
               </h2>
               <p
                 className={`flex items-center gap-1 truncate text-xs ${
-                  typingNames.length || (peerPresence?.online && room.type === "dm" && !room.saved) ? "text-accent-fg" : "text-zinc-500 dark:text-zinc-400"
+                  typingNames.length || (peerPresence?.online && room.type === "dm" && !room.saved)
+                    ? "text-accent-fg"
+                    : "text-zinc-500 dark:text-zinc-400"
                 }`}
               >
-                {room.disappearMs && <TimerIcon className="size-3 shrink-0" aria-label={`Disappearing messages: ${disappearLabel(room.disappearMs)}`} />}
+                {room.disappearMs && (
+                  <TimerIcon
+                    className="size-3 shrink-0"
+                    aria-label={`Disappearing messages: ${disappearLabel(room.disappearMs)}`}
+                  />
+                )}
                 <span className="truncate">{statusText}</span>
               </p>
             </div>
@@ -1045,10 +1124,20 @@ export function ChatPane({
             <div className="flex shrink-0 items-center">
               {peer && canChat && (
                 <>
-                  <button onClick={() => onStartCall(true)} className={`${headerButton} max-[380px]:hidden`} aria-label="Video call" title="Video call">
+                  <button
+                    onClick={() => onStartCall(true)}
+                    className={`${headerButton} max-[380px]:hidden`}
+                    aria-label="Video call"
+                    title="Video call"
+                  >
                     <VideoIcon className="size-5" />
                   </button>
-                  <button onClick={() => onStartCall(false)} className={headerButton} aria-label="Voice call" title="Voice call">
+                  <button
+                    onClick={() => onStartCall(false)}
+                    className={headerButton}
+                    aria-label="Voice call"
+                    title="Voice call"
+                  >
                     <PhoneIcon className="size-5" />
                   </button>
                 </>
@@ -1091,7 +1180,10 @@ export function ChatPane({
             >
               <span className="flex h-8 w-0.5 shrink-0 flex-col gap-0.5" aria-hidden="true">
                 {pinView.map((p, i) => (
-                  <span key={p.id} className={`flex-1 rounded-full ${i === pinIndex % pinView.length ? "bg-accent" : "bg-accent/30"}`} />
+                  <span
+                    key={p.id}
+                    className={`flex-1 rounded-full ${i === pinIndex % pinView.length ? "bg-accent" : "bg-accent/30"}`}
+                  />
                 ))}
               </span>
               <span className="min-w-0">
@@ -1182,10 +1274,16 @@ export function ChatPane({
                   !!next.replyTo ||
                   Object.keys(m.reactions).length > 0;
                 return (
-                  <div key={m.clientId ?? m.id} className={m.createdAt >= animateFrom.current ? "message-in" : undefined}>
+                  <div
+                    key={m.clientId ?? m.id}
+                    className={m.createdAt >= animateFrom.current ? "message-in" : undefined}
+                  >
                     {newDay && <DayDivider ts={m.createdAt} />}
                     {m.id === firstUnreadId && (
-                      <div className="my-3 flex items-center gap-3 text-xs font-semibold text-accent-fg" role="separator">
+                      <div
+                        className="my-3 flex items-center gap-3 text-xs font-semibold text-accent-fg"
+                        role="separator"
+                      >
                         <span className="h-px flex-1 bg-accent/30" />
                         Unread messages
                         <span className="h-px flex-1 bg-accent/30" />
@@ -1301,37 +1399,43 @@ export function ChatPane({
             Only admins can send messages in this group.
           </div>
         ) : (
-        <Composer
-          ref={composerRef}
-          title={title}
-          draftKey={room.secret ? undefined : room.id}
-          mentionables={room.type === "group" ? members : undefined}
-          onCreatePoll={room.secret || room.saved ? undefined : () => setPollOpen(true)}
-          onSchedule={scheduleMessage}
-          meId={me.id}
-          replyTo={replyTo}
-          editing={editing}
-          onCancelContext={() => {
-            setReplyTo(null);
-            setEditing(null);
-          }}
-          onSendText={sendText}
-          onSaveEdit={saveEdit}
-          onSendImage={sendImage}
-          onSendVideo={sendVideo}
-          onSendFile={sendFile}
-          onSendVoice={sendVoice}
-          onTyping={(isTyping) => {
-            if (me.settings.sendTyping && !room.saved) send({ type: "typing", isTyping });
-          }}
-          onError={setNotice}
-          voice={me.settings}
-          textOnly={room.secret}
-          enterToSend={me.settings.enterToSend}
-          placeholder={
-            room.saved ? "Write a note to yourself" : room.secret ? "Encrypted message" : slowLabel ? `Slow mode · 1 message every ${slowLabel}` : undefined
-          }
-        />
+          <Composer
+            ref={composerRef}
+            title={title}
+            draftKey={room.secret ? undefined : room.id}
+            mentionables={room.type === "group" ? members : undefined}
+            onCreatePoll={room.secret || room.saved ? undefined : () => setPollOpen(true)}
+            onSchedule={scheduleMessage}
+            meId={me.id}
+            replyTo={replyTo}
+            editing={editing}
+            onCancelContext={() => {
+              setReplyTo(null);
+              setEditing(null);
+            }}
+            onSendText={sendText}
+            onSaveEdit={saveEdit}
+            onSendImage={sendImage}
+            onSendVideo={sendVideo}
+            onSendFile={sendFile}
+            onSendVoice={sendVoice}
+            onTyping={(isTyping) => {
+              if (me.settings.sendTyping && !room.saved) send({ type: "typing", isTyping });
+            }}
+            onError={setNotice}
+            voice={me.settings}
+            textOnly={room.secret}
+            enterToSend={me.settings.enterToSend}
+            placeholder={
+              room.saved
+                ? "Write a note to yourself"
+                : room.secret
+                  ? "Encrypted message"
+                  : slowLabel
+                    ? `Slow mode · 1 message every ${slowLabel}`
+                    : undefined
+            }
+          />
         )}
 
         {dragging && (
@@ -1354,14 +1458,20 @@ export function ChatPane({
                 : undefined
             }
             canForward={
-              !room.secret && !menu.message.locked && menu.message.kind !== "call" && !menu.message.meta?.viewOnce && !menu.message.deletedAt
+              !room.secret &&
+              !menu.message.locked &&
+              menu.message.kind !== "call" &&
+              !menu.message.meta?.viewOnce &&
+              !menu.message.deletedAt
             }
             onAction={onMenuAction}
             onClose={() => setMenu(null)}
           />
         )}
 
-        {forwarding && <ForwardDialog rooms={rooms} fromRoomId={room.id} onPick={forwardTo} onClose={() => setForwarding(null)} />}
+        {forwarding && (
+          <ForwardDialog rooms={rooms} fromRoomId={room.id} onPick={forwardTo} onClose={() => setForwarding(null)} />
+        )}
         {pollOpen && <PollDialog onCreate={sendPoll} onClose={() => setPollOpen(false)} />}
         {reporting && (
           <ReportDialog
@@ -1376,7 +1486,9 @@ export function ChatPane({
             onClose={() => setReporting(null)}
           />
         )}
-        {scheduleText !== null && <ScheduleDialog text={scheduleText} onSchedule={confirmSchedule} onClose={() => setScheduleText(null)} />}
+        {scheduleText !== null && (
+          <ScheduleDialog text={scheduleText} onSchedule={confirmSchedule} onClose={() => setScheduleText(null)} />
+        )}
         {scheduledOpen && (
           <ScheduledSheet
             items={scheduled}
@@ -1553,8 +1665,8 @@ function BlockPanel({ blockedByMe, name, onUnblock }: { blockedByMe: boolean; na
         {blockedByMe ? (
           <>
             <p className="text-sm text-zinc-500 dark:text-zinc-400">
-              You blocked <span className="font-medium text-zinc-700 dark:text-zinc-200">{name}</span>. They can't message
-              or call you.
+              You blocked <span className="font-medium text-zinc-700 dark:text-zinc-200">{name}</span>. They can't
+              message or call you.
             </p>
             {onUnblock && (
               <button
@@ -1601,7 +1713,10 @@ function SecretIntro({ state, name }: { state: SecretState; name: string }) {
         <li>Text only. Can't be forwarded. Supports disappearing messages.</li>
       </ul>
       {state.kind === "ready" && (
-        <p className="mx-auto mt-3 grid w-fit grid-cols-4 gap-x-3 text-center text-lg" title="Encryption key: compare it with theirs">
+        <p
+          className="mx-auto mt-3 grid w-fit grid-cols-4 gap-x-3 text-center text-lg"
+          title="Encryption key: compare it with theirs"
+        >
           {state.fingerprint.map((e, i) => (
             <span key={i}>{e}</span>
           ))}
@@ -1689,13 +1804,18 @@ function SecretPanel({
         </>,
       );
     case "unsupported":
-      return shell(<p className="text-sm text-zinc-500 dark:text-zinc-400">This browser can't do secret chats. Try an up-to-date Chrome, Edge, Firefox or Safari.</p>);
+      return shell(
+        <p className="text-sm text-zinc-500 dark:text-zinc-400">
+          This browser can't do secret chats. Try an up-to-date Chrome, Edge, Firefox or Safari.
+        </p>,
+      );
     default:
       return shell(
         <>
           <p className="font-semibold">This secret chat lives on another device</p>
           <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-            Secret chats can only be read on the device where they were set up (signing out also removes them). Open it there, or end it and start a new one here.
+            Secret chats can only be read on the device where they were set up (signing out also removes them). Open it
+            there, or end it and start a new one here.
           </p>
           <button
             onClick={onEnd}

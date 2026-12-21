@@ -1,5 +1,12 @@
 import { memo, useEffect, useRef, useState, type MouseEvent, type ReactNode, type TouchEvent } from "react";
-import { callLabel, fileExtension, formatBytes, type LinkPreview, type Message, type ReplyPreview } from "../../shared/types";
+import {
+  callLabel,
+  fileExtension,
+  formatBytes,
+  type LinkPreview,
+  type Message,
+  type ReplyPreview,
+} from "../../shared/types";
 import { api, mediaUrl } from "../lib/api";
 import { formatTime } from "../lib/format";
 import { formatDuration } from "../lib/media";
@@ -92,7 +99,12 @@ export const MessageBubble = memo(function MessageBubble({
   const pressTimer = useRef<number | undefined>(undefined);
   const deleted = m.deletedAt !== null;
   const isMedia = !deleted && m.kind !== "text" && m.kind !== "call" && m.kind !== "poll";
-  const mentionsMe = !mine && !deleted && !!meUsername && m.kind === "text" && new RegExp(`(^|[^\\w@])@${meUsername}(?!\\w)`, "i").test(m.body);
+  const mentionsMe =
+    !mine &&
+    !deleted &&
+    !!meUsername &&
+    m.kind === "text" &&
+    new RegExp(`(^|[^\\w@])@${meUsername}(?!\\w)`, "i").test(m.body);
   const viewOnce = (m.kind === "image" || m.kind === "video") && !!m.meta?.viewOnce;
 
   const openMenu = () => {
@@ -132,12 +144,12 @@ export const MessageBubble = memo(function MessageBubble({
     : emojiOnly
       ? "bg-transparent"
       : mine
-      ? m.status === "failed"
-        ? "bg-red-500 text-white"
-        : "bubble-fill"
-      : theirs
-        ? "shadow-sm"
-        : "bg-white text-zinc-900 shadow-sm ring-1 ring-zinc-900/5 dark:bg-zinc-800 dark:text-zinc-100 dark:ring-white/5";
+        ? m.status === "failed"
+          ? "bg-red-500 text-white"
+          : "bubble-fill"
+        : theirs
+          ? "shadow-sm"
+          : "bg-white text-zinc-900 shadow-sm ring-1 ring-zinc-900/5 dark:bg-zinc-800 dark:text-zinc-100 dark:ring-white/5";
 
   const visual = (m.kind === "image" || m.kind === "video") && !viewOnce;
   const imageOnly = visual && !m.body && !m.replyTo && !deleted;
@@ -163,7 +175,11 @@ export const MessageBubble = memo(function MessageBubble({
       {selecting && (
         <span
           className={`absolute top-1/2 left-1.5 flex size-5.5 -translate-y-1/2 items-center justify-center rounded-full ring-2 transition ${
-            selected ? "bg-accent text-accent-ink ring-accent" : canSelect ? "ring-zinc-300 dark:ring-zinc-600" : "opacity-0"
+            selected
+              ? "bg-accent text-accent-ink ring-accent"
+              : canSelect
+                ? "ring-zinc-300 dark:ring-zinc-600"
+                : "opacity-0"
           }`}
           aria-hidden="true"
         >
@@ -182,16 +198,29 @@ export const MessageBubble = memo(function MessageBubble({
           onDoubleClick={() => !deleted && !m.status && onAction({ type: "react", message: m, emoji: "❤️" })}
           style={theirs && !emojiOnly ? { background: tint!.background, color: tint!.ink } : undefined}
           className={`msg-text relative max-w-[min(85vw,28rem)] leading-relaxed break-words ${corners} ${surface} ${
-            emojiOnly ? "px-1" : imageOnly ? "overflow-hidden p-0" : visual && !deleted ? "overflow-hidden p-1" : "bubble-pad"
+            emojiOnly
+              ? "px-1"
+              : imageOnly
+                ? "overflow-hidden p-0"
+                : visual && !deleted
+                  ? "overflow-hidden p-1"
+                  : "bubble-pad"
           } ${m.status === "pending" ? "opacity-80" : ""} select-text`}
         >
           {m.meta?.forwarded && !deleted && (
-            <span className={`mb-0.5 flex items-center gap-1 text-xs italic ${tinted ? "opacity-80" : "text-zinc-500 dark:text-zinc-400"} ${visual ? "px-2 pt-1" : ""}`}>
+            <span
+              className={`mb-0.5 flex items-center gap-1 text-xs italic ${tinted ? "opacity-80" : "text-zinc-500 dark:text-zinc-400"} ${visual ? "px-2 pt-1" : ""}`}
+            >
               <ForwardIcon className="size-3" /> Forwarded
             </span>
           )}
           {m.replyTo && !deleted && (
-            <ReplyQuote reply={m.replyTo} mine={tinted} meId={meId} onClick={() => onAction({ type: "jump", messageId: m.replyTo!.id })} />
+            <ReplyQuote
+              reply={m.replyTo}
+              mine={tinted}
+              meId={meId}
+              onClick={() => onAction({ type: "jump", messageId: m.replyTo!.id })}
+            />
           )}
 
           {deleted ? (
@@ -203,7 +232,13 @@ export const MessageBubble = memo(function MessageBubble({
           ) : m.kind === "voice" ? (
             <VoicePlayer id={m.id} src={m.localUrl ?? mediaUrl(m.roomId, m.id)} meta={m.meta} mine={tinted} />
           ) : viewOnce ? (
-            <ViewOnceContent message={m} mine={mine} tinted={tinted} meId={meId} onOpen={() => onAction({ type: "open-view-once", message: m })} />
+            <ViewOnceContent
+              message={m}
+              mine={mine}
+              tinted={tinted}
+              meId={meId}
+              onOpen={() => onAction({ type: "open-view-once", message: m })}
+            />
           ) : m.kind === "image" ? (
             <ImageContent message={m} onOpen={(src) => onAction({ type: "open-image", message: m, src })} />
           ) : m.kind === "video" ? (
@@ -211,9 +246,19 @@ export const MessageBubble = memo(function MessageBubble({
           ) : m.kind === "file" ? (
             <FileContent message={m} mine={tinted} />
           ) : m.kind === "call" ? (
-            <CallContent message={m} mine={mine} tinted={tinted} onCallBack={(video) => onAction({ type: "call-back", video })} />
+            <CallContent
+              message={m}
+              mine={mine}
+              tinted={tinted}
+              onCallBack={(video) => onAction({ type: "call-back", video })}
+            />
           ) : m.kind === "poll" ? (
-            <PollContent message={m} meId={meId} tinted={tinted} onVote={(options) => onAction({ type: "vote", message: m, options })} />
+            <PollContent
+              message={m}
+              meId={meId}
+              tinted={tinted}
+              onVote={(options) => onAction({ type: "vote", message: m, options })}
+            />
           ) : null}
 
           {!deleted && m.body && !viewOnce && !m.locked && m.kind !== "poll" && (
@@ -239,7 +284,14 @@ export const MessageBubble = memo(function MessageBubble({
         )}
       </div>
 
-      {reactions.length > 0 && <Reactions reactions={reactions} meId={meId} mine={mine} onToggle={(emoji) => onAction({ type: "react", message: m, emoji })} />}
+      {reactions.length > 0 && (
+        <Reactions
+          reactions={reactions}
+          meId={meId}
+          mine={mine}
+          onToggle={(emoji) => onAction({ type: "react", message: m, emoji })}
+        />
+      )}
 
       {m.status === "failed" ? (
         <button
@@ -250,12 +302,16 @@ export const MessageBubble = memo(function MessageBubble({
         </button>
       ) : (
         endsGroup && (
-          <span className={`mt-1 flex items-center gap-1 text-[11px] text-zinc-400 tabular-nums ${mine ? "mr-1" : "ml-1"}`}>
+          <span
+            className={`mt-1 flex items-center gap-1 text-[11px] text-zinc-400 tabular-nums ${mine ? "mr-1" : "ml-1"}`}
+          >
             {m.pinnedAt && !deleted && <PinIcon className="size-3 rotate-45" aria-label="Pinned" />}
             {m.expiresAt && !deleted && <TimerIcon className="size-3" aria-label="Disappearing message" />}
             {m.editedAt && !deleted && <span>edited ·</span>}
             {m.status === "pending" ? "Sending…" : formatTime(m.createdAt)}
-            {mine && showTicks && !m.status && !deleted && <Ticks read={read} className={read ? "text-accent-fg" : ""} />}
+            {mine && showTicks && !m.status && !deleted && (
+              <Ticks read={read} className={read ? "text-accent-fg" : ""} />
+            )}
           </span>
         )
       )}
@@ -276,7 +332,17 @@ function HoverButton({ label, onClick, children }: { label: string; onClick: () 
   );
 }
 
-function ReplyQuote({ reply, mine, meId, onClick }: { reply: ReplyPreview; mine: boolean; meId: string; onClick: () => void }) {
+function ReplyQuote({
+  reply,
+  mine,
+  meId,
+  onClick,
+}: {
+  reply: ReplyPreview;
+  mine: boolean;
+  meId: string;
+  onClick: () => void;
+}) {
   const text = reply.deleted
     ? "Deleted message"
     : reply.kind === "voice"
@@ -303,7 +369,9 @@ function ReplyQuote({ reply, mine, meId, onClick }: { reply: ReplyPreview; mine:
         <span className={`block text-xs font-semibold ${mine ? "" : "text-accent-fg"}`}>
           {reply.userId === meId ? "You" : reply.displayName}
         </span>
-        <span className={`line-clamp-2 ${mine ? "opacity-85" : "text-zinc-600 dark:text-zinc-300"} ${reply.deleted ? "italic" : ""}`}>
+        <span
+          className={`line-clamp-2 ${mine ? "opacity-85" : "text-zinc-600 dark:text-zinc-300"} ${reply.deleted ? "italic" : ""}`}
+        >
           {text}
         </span>
       </span>
@@ -315,7 +383,11 @@ function ReplyQuote({ reply, mine, meId, onClick }: { reply: ReplyPreview; mine:
 function mediaBox(m: UiMessage) {
   const w = m.meta?.width ?? 300;
   const h = m.meta?.height ?? 300;
-  return { width: Math.round(Math.min(280, (360 * w) / h, Math.max(w, 160))), aspectRatio: `${w} / ${h}`, maxWidth: "100%" };
+  return {
+    width: Math.round(Math.min(280, (360 * w) / h, Math.max(w, 160))),
+    aspectRatio: `${w} / ${h}`,
+    maxWidth: "100%",
+  };
 }
 
 function UploadBadge({ progress }: { progress?: number }) {
@@ -376,11 +448,15 @@ function FileContent({ message: m, mine }: { message: UiMessage; mine: boolean }
       download={name}
       onClick={(e) => m.status && e.preventDefault()}
       className={`flex w-64 max-w-full items-center gap-3 rounded-xl p-2 transition ${
-        mine ? "bg-current/10 hover:bg-current/15" : "bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900/60 dark:hover:bg-zinc-900"
+        mine
+          ? "bg-current/10 hover:bg-current/15"
+          : "bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900/60 dark:hover:bg-zinc-900"
       }`}
       aria-label={`Download ${name}`}
     >
-      <span className={`relative flex size-11 shrink-0 items-center justify-center rounded-lg ${mine ? "bg-current/15" : "bg-accent/15 text-accent-fg"}`}>
+      <span
+        className={`relative flex size-11 shrink-0 items-center justify-center rounded-lg ${mine ? "bg-current/15" : "bg-accent/15 text-accent-fg"}`}
+      >
         <FileIcon className="size-5 -translate-y-1.5" />
         <span className="absolute bottom-1.5 text-[8px] leading-none font-bold tracking-wide">{ext}</span>
       </span>
@@ -419,14 +495,20 @@ function CallContent({
     >
       <span
         className={`flex size-9 shrink-0 items-center justify-center rounded-full ${
-          tinted ? "bg-current/15" : missed ? "bg-red-50 text-red-600 dark:bg-red-950/50 dark:text-red-400" : "bg-accent/15 text-accent-fg"
+          tinted
+            ? "bg-current/15"
+            : missed
+              ? "bg-red-50 text-red-600 dark:bg-red-950/50 dark:text-red-400"
+              : "bg-accent/15 text-accent-fg"
         }`}
       >
         <Icon className="size-4.5" />
       </span>
       <span>
         <span className="block text-sm font-medium">{mine ? label.replace("Missed", "Unanswered") : label}</span>
-        <span className={`text-xs ${tinted ? "opacity-75" : "text-zinc-500 dark:text-zinc-400"}`}>Tap to call back</span>
+        <span className={`text-xs ${tinted ? "opacity-75" : "text-zinc-500 dark:text-zinc-400"}`}>
+          Tap to call back
+        </span>
       </span>
     </button>
   );
@@ -488,14 +570,19 @@ function ViewOnceContent({
   }
   if (openedByMe) {
     return (
-      <span className={`flex items-center gap-2 py-0.5 text-sm ${tinted ? "opacity-75" : "text-zinc-500 dark:text-zinc-400"}`}>
+      <span
+        className={`flex items-center gap-2 py-0.5 text-sm ${tinted ? "opacity-75" : "text-zinc-500 dark:text-zinc-400"}`}
+      >
         <EyeIcon className="size-5" />
         Opened
       </span>
     );
   }
   return (
-    <button onClick={onOpen} className={`flex items-center gap-2 py-0.5 text-sm font-medium ${tinted ? "" : "text-accent-fg"}`}>
+    <button
+      onClick={onOpen}
+      className={`flex items-center gap-2 py-0.5 text-sm font-medium ${tinted ? "" : "text-accent-fg"}`}
+    >
       <OnceIcon className="size-5" />
       {what} · Tap to view once
     </button>
@@ -532,7 +619,9 @@ function Reactions({
           aria-label={`${emoji} ${count}${mineToo ? ", including you" : ""}`}
         >
           <span>{emoji}</span>
-          {count > 1 && <span className="text-xs font-medium tabular-nums text-zinc-600 dark:text-zinc-300">{count}</span>}
+          {count > 1 && (
+            <span className="text-xs font-medium tabular-nums text-zinc-600 dark:text-zinc-300">{count}</span>
+          )}
         </button>
       ))}
     </div>
@@ -567,7 +656,9 @@ function PollContent({
   return (
     <div className="w-[min(72vw,17rem)] py-0.5">
       <p className="font-semibold">{m.body}</p>
-      <p className={`mt-0.5 text-xs ${tinted ? "opacity-75" : "text-zinc-500 dark:text-zinc-400"}`}>{poll.multiple ? "Poll · pick one or more" : "Poll"}</p>
+      <p className={`mt-0.5 text-xs ${tinted ? "opacity-75" : "text-zinc-500 dark:text-zinc-400"}`}>
+        {poll.multiple ? "Poll · pick one or more" : "Poll"}
+      </p>
       <ul className="mt-2.5 space-y-1.5">
         {poll.options.map((option, i) => {
           const pct = voters ? Math.round((counts[i] / voters) * 100) : 0;
@@ -582,7 +673,11 @@ function PollContent({
                   else onVote([i]);
                 }}
                 className={`relative block w-full overflow-hidden rounded-lg px-2.5 py-1.5 text-left text-sm transition ${
-                  voted ? "cursor-default" : tinted ? "ring-1 ring-current/30 hover:bg-white/10" : "ring-1 ring-zinc-200 hover:bg-zinc-50 dark:ring-zinc-700 dark:hover:bg-zinc-700/50"
+                  voted
+                    ? "cursor-default"
+                    : tinted
+                      ? "ring-1 ring-current/30 hover:bg-white/10"
+                      : "ring-1 ring-zinc-200 hover:bg-zinc-50 dark:ring-zinc-700 dark:hover:bg-zinc-700/50"
                 } ${!voted && chosen ? "ring-2" : ""}`}
                 aria-pressed={chosen}
               >
@@ -595,7 +690,9 @@ function PollContent({
                 )}
                 <span className="relative flex items-center gap-2">
                   {(poll.multiple || chosen) && (
-                    <span className={`flex size-4 shrink-0 items-center justify-center rounded-full ring-1 ring-current/50 ${chosen ? (tinted ? "bg-white/90 text-zinc-900" : "bg-accent text-accent-ink ring-accent") : ""}`}>
+                    <span
+                      className={`flex size-4 shrink-0 items-center justify-center rounded-full ring-1 ring-current/50 ${chosen ? (tinted ? "bg-white/90 text-zinc-900" : "bg-accent text-accent-ink ring-accent") : ""}`}
+                    >
                       {chosen && <CheckIcon className="size-3" />}
                     </span>
                   )}
@@ -607,7 +704,9 @@ function PollContent({
           );
         })}
       </ul>
-      <div className={`mt-2 flex items-center justify-between gap-2 text-xs ${tinted ? "opacity-80" : "text-zinc-500 dark:text-zinc-400"}`}>
+      <div
+        className={`mt-2 flex items-center justify-between gap-2 text-xs ${tinted ? "opacity-80" : "text-zinc-500 dark:text-zinc-400"}`}
+      >
         <span>{voters === 0 ? "No votes yet" : `${voters} ${voters === 1 ? "vote" : "votes"}`}</span>
         {voted ? (
           <button
@@ -639,7 +738,8 @@ function PollContent({
   );
 }
 
-const EMOJI_ONLY_RE = /^(?:\p{Extended_Pictographic}(?:️|‍\p{Extended_Pictographic}|\p{Emoji_Modifier})*|\p{Regional_Indicator}{2}|\s){1,12}$/u;
+const EMOJI_ONLY_RE =
+  /^(?:\p{Extended_Pictographic}(?:️|‍\p{Extended_Pictographic}|\p{Emoji_Modifier})*|\p{Regional_Indicator}{2}|\s){1,12}$/u;
 
 function isEmojiOnly(text: string): boolean {
   const t = text.trim();
@@ -687,7 +787,11 @@ function LinkCard({ url, tinted }: { url: string; tinted: boolean }) {
       <span className={`block text-xs font-semibold ${tinted ? "" : "text-accent-fg"}`}>{preview.siteName}</span>
       <span className="line-clamp-2 block font-medium">{preview.title}</span>
       {preview.description && (
-        <span className={`mt-0.5 line-clamp-2 block text-xs ${tinted ? "opacity-80" : "text-zinc-500 dark:text-zinc-400"}`}>{preview.description}</span>
+        <span
+          className={`mt-0.5 line-clamp-2 block text-xs ${tinted ? "opacity-80" : "text-zinc-500 dark:text-zinc-400"}`}
+        >
+          {preview.description}
+        </span>
       )}
     </a>
   );

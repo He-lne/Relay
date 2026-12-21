@@ -19,8 +19,6 @@ export function validUsername(raw: unknown): string {
   return username;
 }
 
-
-
 export function validPassword(raw: unknown, username = ""): string {
   const password = str(raw);
   const problem = passwordProblem(password, username);

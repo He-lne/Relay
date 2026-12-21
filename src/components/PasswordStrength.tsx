@@ -12,7 +12,11 @@ const LEVELS = [
 /** Live meter under a new-password field, using the same rules as the server. */
 export function PasswordStrength({ password, username = "" }: { password: string; username?: string }) {
   if (!password) {
-    return <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">At least {LIMITS.passwordMin} characters. A short sentence is easy to remember and hard to guess.</p>;
+    return (
+      <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+        At least {LIMITS.passwordMin} characters. A short sentence is easy to remember and hard to guess.
+      </p>
+    );
   }
   const score = passwordStrength(password, username);
   const problem = passwordProblem(password, username);
@@ -21,7 +25,10 @@ export function PasswordStrength({ password, username = "" }: { password: string
     <div className="mt-2" aria-live="polite">
       <div className="flex gap-1" aria-hidden="true">
         {[1, 2, 3, 4].map((i) => (
-          <span key={i} className={`h-1 flex-1 rounded-full transition-colors ${score >= i ? level.bar : "bg-zinc-200 dark:bg-zinc-700"}`} />
+          <span
+            key={i}
+            className={`h-1 flex-1 rounded-full transition-colors ${score >= i ? level.bar : "bg-zinc-200 dark:bg-zinc-700"}`}
+          />
         ))}
       </div>
       <p className={`mt-1.5 text-xs ${problem ? "text-red-600 dark:text-red-400" : level.text}`}>

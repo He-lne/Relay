@@ -63,7 +63,8 @@ export function describeLocation(request: Request): string {
   const cf = (request as Request & { cf?: { city?: string; country?: string } }).cf;
   let country = cf?.country ?? "";
   try {
-    if (country && country !== "XX" && country !== "T1") country = new Intl.DisplayNames(["en"], { type: "region" }).of(country) ?? country;
+    if (country && country !== "XX" && country !== "T1")
+      country = new Intl.DisplayNames(["en"], { type: "region" }).of(country) ?? country;
   } catch {
     // keep the code
   }
@@ -155,7 +156,9 @@ async function checkSecondFactor(env: Env, userId: string, rawCode: string): Pro
   const step = await matchTotp(row.totp_secret, code, row.totp_last_step);
   if (step !== null) {
     // Conditional update: two requests racing with the same code can't both win.
-    const res = await env.DB.prepare("UPDATE users SET totp_last_step = ?1 WHERE id = ?2 AND totp_last_step < ?1").bind(step, userId).run();
+    const res = await env.DB.prepare("UPDATE users SET totp_last_step = ?1 WHERE id = ?2 AND totp_last_step < ?1")
+      .bind(step, userId)
+      .run();
     return res.meta.changes === 1;
   }
 
@@ -179,18 +182,16 @@ async function hashCodes(codes: string[]): Promise<string> {
 export async function startLogin(env: Env, request: Request, userId: string): Promise<Response> {
   const device = describeDevice(request);
   const location = describeLocation(request);
-  const row = await env.DB.prepare("SELECT totp_secret FROM users WHERE id = ?1").bind(userId).first<{ totp_secret: string | null }>();
+  const row = await env.DB.prepare("SELECT totp_secret FROM users WHERE id = ?1")
+    .bind(userId)
+    .first<{ totp_secret: string | null }>();
   if (row?.totp_secret) {
     const token = base32Encode(crypto.getRandomValues(new Uint8Array(20)));
     await env.DB.batch([
       env.DB.prepare("DELETE FROM login_challenges WHERE expires_at < ?1").bind(Date.now()),
-      env.DB.prepare("INSERT INTO login_challenges (token_hash, user_id, expires_at, device, location) VALUES (?1, ?2, ?3, ?4, ?5)").bind(
-        await sha256Hex(token),
-        userId,
-        Date.now() + CHALLENGE_TTL_MS,
-        device,
-        location,
-      ),
+      env.DB.prepare(
+        "INSERT INTO login_challenges (token_hash, user_id, expires_at, device, location) VALUES (?1, ?2, ?3, ?4, ?5)",
+      ).bind(await sha256Hex(token), userId, Date.now() + CHALLENGE_TTL_MS, device, location),
     ]);
     return json({ twoFactor: true, challenge: token });
   }
@@ -201,7 +202,11 @@ async function finishLogin(env: Env, userId: string, device: string, location: s
   await env.DB.prepare("UPDATE users SET last_login_at = ?1 WHERE id = ?2").bind(Date.now(), userId).run();
   const { token, maxAge } = await createSession(env, userId, { device, location });
   // Like Telegram's "New login" message: every other open device hears about it straight away.
-  await lobby(env).notify([userId], { type: "security", title: "New sign-in to your account", text: `${device} · ${location}` });
+  await lobby(env).notify([userId], {
+    type: "security",
+    title: "New sign-in to your account",
+    text: `${device} · ${location}`,
+  });
   return json({ user: await loadMe(env, userId) }, 200, { "Set-Cookie": sessionCookie(token, maxAge) });
 }
 
@@ -215,7 +220,8 @@ export async function verifyLogin(request: Request, env: Env): Promise<Response>
   )
     .bind(tokenHash)
     .first<{ user_id: string; expires_at: number; attempts: number; device: string; location: string }>();
-  if (!challenge || challenge.expires_at < Date.now()) throw new HttpError(401, "This sign-in expired. Enter your password again.");
+  if (!challenge || challenge.expires_at < Date.now())
+    throw new HttpError(401, "This sign-in expired. Enter your password again.");
   await rateLimit(env, `2fa-user:${challenge.user_id}`, 10, FIFTEEN_MIN);
 
   if (!(await checkSecondFactor(env, challenge.user_id, str(body.code)))) {
@@ -224,11 +230,15 @@ export async function verifyLogin(request: Request, env: Env): Promise<Response>
       await env.DB.prepare("DELETE FROM login_challenges WHERE token_hash = ?1").bind(tokenHash).run();
       throw new HttpError(401, "Too many wrong codes. Enter your password again.");
     }
-    await env.DB.prepare("UPDATE login_challenges SET attempts = attempts + 1 WHERE token_hash = ?1").bind(tokenHash).run();
+    await env.DB.prepare("UPDATE login_challenges SET attempts = attempts + 1 WHERE token_hash = ?1")
+      .bind(tokenHash)
+      .run();
     throw new HttpError(400, "That code isn't right. Check your authenticator app and try again.");
   }
   await env.DB.prepare("DELETE FROM login_challenges WHERE token_hash = ?1").bind(tokenHash).run();
-  const user = await env.DB.prepare("SELECT suspended_at FROM users WHERE id = ?1").bind(challenge.user_id).first<{ suspended_at: number | null }>();
+  const user = await env.DB.prepare("SELECT suspended_at FROM users WHERE id = ?1")
+    .bind(challenge.user_id)
+    .first<{ suspended_at: number | null }>();
   if (!user || user.suspended_at !== null) throw new HttpError(403, "This account has been suspended.");
   return finishLogin(env, challenge.user_id, challenge.device, challenge.location);
 }
@@ -261,7 +271,13 @@ async function overview(request: Request, env: Env): Promise<Response> {
         WHERE user_id = ?1 AND expires_at > ?2 ORDER BY COALESCE(last_active_at, created_at) DESC`,
     )
       .bind(me.id, Date.now())
-      .all<{ token_hash: string; device: string | null; location: string | null; created_at: number; last_active_at: number | null }>(),
+      .all<{
+        token_hash: string;
+        device: string | null;
+        location: string | null;
+        created_at: number;
+        last_active_at: number | null;
+      }>(),
   ]);
   const sessions: SessionInfo[] = results.map((s) => ({
     id: s.token_hash.slice(0, 16),
@@ -285,7 +301,8 @@ async function updateSecurity(request: Request, env: Env): Promise<Response> {
   const me = await requireUser(request, env);
   const body = await readJson<{ sessionIdleDays?: unknown }>(request);
   const days = Number(body.sessionIdleDays);
-  if (!(SESSION_IDLE_OPTIONS as readonly number[]).includes(days)) throw new HttpError(400, "Pick one of the listed periods.");
+  if (!(SESSION_IDLE_OPTIONS as readonly number[]).includes(days))
+    throw new HttpError(400, "Pick one of the listed periods.");
   await env.DB.prepare("UPDATE users SET session_idle_days = ?1 WHERE id = ?2").bind(days, me.id).run();
   return overview(request, env);
 }
@@ -293,7 +310,9 @@ async function updateSecurity(request: Request, env: Env): Promise<Response> {
 async function revokeOne(request: Request, env: Env, id: string): Promise<Response> {
   const me = await requireUser(request, env);
   if (me.sessionHash.startsWith(id)) throw new HttpError(400, "That's this device. Use Sign out instead.");
-  const row = await env.DB.prepare("DELETE FROM sessions WHERE user_id = ?1 AND substr(token_hash, 1, 16) = ?2 RETURNING token_hash")
+  const row = await env.DB.prepare(
+    "DELETE FROM sessions WHERE user_id = ?1 AND substr(token_hash, 1, 16) = ?2 RETURNING token_hash",
+  )
     .bind(me.id, id)
     .first<{ token_hash: string }>();
   if (!row) throw new HttpError(404, "That device is already signed out.");
@@ -303,7 +322,9 @@ async function revokeOne(request: Request, env: Env, id: string): Promise<Respon
 
 async function revokeOthers(request: Request, env: Env): Promise<Response> {
   const me = await requireUser(request, env);
-  const { results } = await env.DB.prepare("DELETE FROM sessions WHERE user_id = ?1 AND token_hash != ?2 RETURNING token_hash")
+  const { results } = await env.DB.prepare(
+    "DELETE FROM sessions WHERE user_id = ?1 AND token_hash != ?2 RETURNING token_hash",
+  )
     .bind(me.id, me.sessionHash)
     .all<{ token_hash: string }>();
   const hub = lobby(env);
@@ -313,8 +334,11 @@ async function revokeOthers(request: Request, env: Env): Promise<Response> {
 
 async function requirePassword(env: Env, user: SessionUser, password: unknown): Promise<void> {
   await rateLimit(env, `reauth:${user.id}`, 8, FIFTEEN_MIN);
-  const row = await env.DB.prepare("SELECT password_hash FROM users WHERE id = ?1").bind(user.id).first<{ password_hash: string }>();
-  if (!row || !(await verifyPassword(str(password), row.password_hash))) throw new HttpError(400, "Your password is incorrect.");
+  const row = await env.DB.prepare("SELECT password_hash FROM users WHERE id = ?1")
+    .bind(user.id)
+    .first<{ password_hash: string }>();
+  if (!row || !(await verifyPassword(str(password), row.password_hash)))
+    throw new HttpError(400, "Your password is incorrect.");
 }
 
 async function setupTwoFactor(request: Request, env: Env): Promise<Response> {
@@ -324,17 +348,23 @@ async function setupTwoFactor(request: Request, env: Env): Promise<Response> {
   const secret = base32Encode(crypto.getRandomValues(new Uint8Array(20)));
   await env.DB.prepare("UPDATE users SET totp_pending = ?1 WHERE id = ?2").bind(secret, me.id).run();
   const label = encodeURIComponent(`Relay:${me.username}`);
-  return json({ secret, uri: `otpauth://totp/${label}?secret=${secret}&issuer=Relay&algorithm=SHA1&digits=6&period=30` });
+  return json({
+    secret,
+    uri: `otpauth://totp/${label}?secret=${secret}&issuer=Relay&algorithm=SHA1&digits=6&period=30`,
+  });
 }
 
 async function enableTwoFactor(request: Request, env: Env): Promise<Response> {
   const me = await requireUser(request, env);
   await rateLimit(env, `2fa-enable:${me.id}`, 10, FIFTEEN_MIN);
   const body = await readJson<{ code?: unknown }>(request);
-  const row = await env.DB.prepare("SELECT totp_pending FROM users WHERE id = ?1").bind(me.id).first<{ totp_pending: string | null }>();
+  const row = await env.DB.prepare("SELECT totp_pending FROM users WHERE id = ?1")
+    .bind(me.id)
+    .first<{ totp_pending: string | null }>();
   if (!row?.totp_pending) throw new HttpError(400, "Start the setup again.");
   const step = await matchTotp(row.totp_pending, str(body.code).replace(/\s/g, ""), 0);
-  if (step === null) throw new HttpError(400, "That code isn't right. Make sure your phone's clock is set automatically.");
+  if (step === null)
+    throw new HttpError(400, "That code isn't right. Make sure your phone's clock is set automatically.");
   const codes = newRecoveryCodes();
   await env.DB.prepare(
     "UPDATE users SET totp_secret = totp_pending, totp_pending = NULL, totp_last_step = ?1, recovery_codes = ?2 WHERE id = ?3",
@@ -350,7 +380,9 @@ async function disableTwoFactor(request: Request, env: Env): Promise<Response> {
   const me = await requireUser(request, env);
   const body = await readJson<{ password?: unknown }>(request);
   await requirePassword(env, me, body.password);
-  await env.DB.prepare("UPDATE users SET totp_secret = NULL, totp_pending = NULL, recovery_codes = NULL WHERE id = ?1").bind(me.id).run();
+  await env.DB.prepare("UPDATE users SET totp_secret = NULL, totp_pending = NULL, recovery_codes = NULL WHERE id = ?1")
+    .bind(me.id)
+    .run();
   return json({ user: await loadMe(env, me.id) });
 }
 
@@ -367,7 +399,9 @@ async function regenerateRecovery(request: Request, env: Env): Promise<Response>
 }
 
 export async function signOutOtherDevices(env: Env, me: SessionUser): Promise<void> {
-  const { results } = await env.DB.prepare("DELETE FROM sessions WHERE user_id = ?1 AND token_hash != ?2 RETURNING token_hash")
+  const { results } = await env.DB.prepare(
+    "DELETE FROM sessions WHERE user_id = ?1 AND token_hash != ?2 RETURNING token_hash",
+  )
     .bind(me.id, me.sessionHash)
     .all<{ token_hash: string }>();
   const hub = lobby(env);

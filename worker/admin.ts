@@ -118,7 +118,9 @@ function toAdminUser(r: UserRow, online = false): AdminUser {
 async function getUser(env: Env, id: string): Promise<AdminUser> {
   const row = await env.DB.prepare(`${USER_SELECT} WHERE u.id = ?2`).bind(Date.now(), id).first<UserRow>();
   if (!row) throw new HttpError(404, "User not found.");
-  const online = await lobby(env).onlineAmong([id]).catch(() => [] as string[]);
+  const online = await lobby(env)
+    .onlineAmong([id])
+    .catch(() => [] as string[]);
   return toAdminUser(row, online.length > 0);
 }
 
@@ -160,8 +162,14 @@ async function revokeAccess(env: Env, userId: string): Promise<void> {
     .bind(userId)
     .all<{ room_id: string }>();
   await Promise.all([
-    ...results.map((r) => room(env, r.room_id).kick(userId).catch(() => 0)),
-    lobby(env).kick(userId).catch(() => undefined),
+    ...results.map((r) =>
+      room(env, r.room_id)
+        .kick(userId)
+        .catch(() => 0),
+    ),
+    lobby(env)
+      .kick(userId)
+      .catch(() => undefined),
   ]);
 }
 
@@ -190,8 +198,12 @@ async function getStats(env: Env): Promise<AdminStats> {
   const since = Math.floor(now / DAY) * DAY - 13 * DAY;
   const dayExpr = "strftime('%Y-%m-%d', created_at / 1000, 'unixepoch')";
   const [msgDays, userDays, top, everyone] = await env.DB.batch<Record<string, string | number | null>>([
-    env.DB.prepare(`SELECT ${dayExpr} AS day, COUNT(*) AS n FROM messages WHERE created_at >= ?1 GROUP BY day`).bind(since),
-    env.DB.prepare(`SELECT ${dayExpr} AS day, COUNT(*) AS n FROM users WHERE created_at >= ?1 GROUP BY day`).bind(since),
+    env.DB.prepare(`SELECT ${dayExpr} AS day, COUNT(*) AS n FROM messages WHERE created_at >= ?1 GROUP BY day`).bind(
+      since,
+    ),
+    env.DB.prepare(`SELECT ${dayExpr} AS day, COUNT(*) AS n FROM users WHERE created_at >= ?1 GROUP BY day`).bind(
+      since,
+    ),
     env.DB.prepare(
       `SELECT u.id, u.username, u.display_name, u.avatar_version, COUNT(*) AS n
          FROM messages m JOIN users u ON u.id = m.user_id
@@ -244,7 +256,11 @@ async function listUsers(env: Env, url: URL): Promise<Response> {
   )
     .bind(Date.now(), q, `%${escaped}%`)
     .all<UserRow>();
-  const online = new Set(await lobby(env).onlineAmong(results.map((r) => r.id)).catch(() => [] as string[]));
+  const online = new Set(
+    await lobby(env)
+      .onlineAmong(results.map((r) => r.id))
+      .catch(() => [] as string[]),
+  );
   return json({ users: results.map((r) => toAdminUser(r, online.has(r.id))) });
 }
 
@@ -256,7 +272,8 @@ async function createUser(request: Request, env: Env, admin: User): Promise<Resp
   const password = validPassword(body.password, username);
   const displayName = validDisplayName(body.displayName, username);
   const role: Role = body.role === "admin" ? "admin" : "user";
-  if (role === "admin" && !(await isOwner(env, admin.id))) throw new HttpError(403, "Only the owner can create admin accounts.");
+  if (role === "admin" && !(await isOwner(env, admin.id)))
+    throw new HttpError(403, "Only the owner can create admin accounts.");
 
   const id = crypto.randomUUID();
   try {
@@ -276,7 +293,9 @@ async function createUser(request: Request, env: Env, admin: User): Promise<Resp
 }
 
 async function isOwner(env: Env, userId: string): Promise<boolean> {
-  const me = await env.DB.prepare("SELECT super_admin FROM users WHERE id = ?1").bind(userId).first<{ super_admin: number }>();
+  const me = await env.DB.prepare("SELECT super_admin FROM users WHERE id = ?1")
+    .bind(userId)
+    .first<{ super_admin: number }>();
   return me?.super_admin === 1;
 }
 
@@ -285,7 +304,10 @@ async function assertCanManage(env: Env, admin: User, target: AdminUser): Promis
   if (target.id === admin.id) return;
   if (target.role !== "admin" && !target.superAdmin) return;
   if (!(await isOwner(env, admin.id))) {
-    throw new HttpError(403, target.superAdmin ? "Only the owner can change the owner account." : "Only the owner can manage other admins.");
+    throw new HttpError(
+      403,
+      target.superAdmin ? "Only the owner can change the owner account." : "Only the owner can manage other admins.",
+    );
   }
 }
 
@@ -355,7 +377,9 @@ async function updateUser(request: Request, env: Env, admin: User, id: string): 
 
   binds.push(id);
   try {
-    await env.DB.prepare(`UPDATE users SET ${sets.join(", ")} WHERE id = ?`).bind(...binds).run();
+    await env.DB.prepare(`UPDATE users SET ${sets.join(", ")} WHERE id = ?`)
+      .bind(...binds)
+      .run();
   } catch (err) {
     if (isUniqueViolation(err)) throw new HttpError(409, "That username is taken.");
     throw err;
@@ -436,7 +460,13 @@ export async function removeAccount(env: Env, id: string): Promise<void> {
   ).run();
 
   // Remove the deleted DMs' photos/voice notes and refresh everyone's sidebar.
-  await Promise.all(dms.map((d) => room(env, d.id).wipeMedia().catch(() => undefined)));
+  await Promise.all(
+    dms.map((d) =>
+      room(env, d.id)
+        .wipeMedia()
+        .catch(() => undefined),
+    ),
+  );
   const others = dms.map((d) => d.other_id).filter((x): x is string => !!x);
   const groupMembers = groups.length
     ? (
@@ -473,7 +503,6 @@ async function listAudit(env: Env): Promise<Response> {
   }));
   return json({ entries });
 }
-
 
 // ---------- Owner (Grimm): conversations ----------
 
@@ -523,7 +552,12 @@ async function listAllRooms(env: Env, url: URL): Promise<Response> {
     lastActivity: r.last_activity,
     members: JSON.parse(r.members),
     lastPreview: r.last_kind
-      ? messagePreview({ kind: r.last_kind, body: r.last_body ?? "", deletedAt: r.last_deleted_at, meta: safeMeta(r.last_meta) })
+      ? messagePreview({
+          kind: r.last_kind,
+          body: r.last_body ?? "",
+          deletedAt: r.last_deleted_at,
+          meta: safeMeta(r.last_meta),
+        })
       : null,
   }));
   return json({ rooms });
@@ -583,7 +617,10 @@ async function ownerMedia(env: Env, request: Request, roomId: string, messageId:
   const data = await stub.readMedia(msg.media_id, start, end);
   if (!data) throw new HttpError(404, "File not found.");
   return range
-    ? new Response(data, { status: 206, headers: { ...headers, "Content-Range": `bytes ${start}-${end}/${info.size}` } })
+    ? new Response(data, {
+        status: 206,
+        headers: { ...headers, "Content-Range": `bytes ${start}-${end}/${info.size}` },
+      })
     : new Response(data, { headers });
 }
 
@@ -606,7 +643,9 @@ async function roomNames(env: Env, roomId: string): Promise<string> {
     .bind(roomId)
     .first<{ type: string; name: string | null; names: string | null }>();
   if (!row) throw new HttpError(404, "Chat not found.");
-  return row.type === "group" ? `group "${row.name ?? "Group"}" (${row.names ?? ""})` : `conversation between ${row.names ?? "deleted users"}`;
+  return row.type === "group"
+    ? `group "${row.name ?? "Group"}" (${row.names ?? ""})`
+    : `conversation between ${row.names ?? "deleted users"}`;
 }
 
 /** Removes one message for everyone (like the sender deleting it). */
@@ -656,7 +695,16 @@ async function ownerExport(env: Env, owner: User, roomId: string): Promise<Respo
        FROM messages m JOIN users u ON u.id = m.user_id WHERE m.room_id = ?1 ORDER BY m.created_at ASC LIMIT 50000`,
   )
     .bind(roomId)
-    .all<{ id: string; sender: string; kind: string; body: string; meta: string | null; created_at: number; edited_at: number | null; deleted_at: number | null }>();
+    .all<{
+      id: string;
+      sender: string;
+      kind: string;
+      body: string;
+      meta: string | null;
+      created_at: number;
+      edited_at: number | null;
+      deleted_at: number | null;
+    }>();
   const data = {
     exportedAt: new Date().toISOString(),
     conversation: details,
@@ -691,21 +739,28 @@ async function updateSite(request: Request, env: Env, owner: User): Promise<Resp
   const changes: string[] = [];
   if (body.announcement !== undefined) {
     const text = typeof body.announcement === "string" ? body.announcement.trim() : "";
-    if (text.length > LIMITS.announcementMax) throw new HttpError(400, `Announcements can be at most ${LIMITS.announcementMax} characters.`);
+    if (text.length > LIMITS.announcementMax)
+      throw new HttpError(400, `Announcements can be at most ${LIMITS.announcementMax} characters.`);
     const value = text ? JSON.stringify({ text, createdAt: Date.now() }) : "null";
-    await env.DB.prepare("INSERT INTO site_settings (key, value) VALUES ('announcement', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+    await env.DB.prepare(
+      "INSERT INTO site_settings (key, value) VALUES ('announcement', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    )
       .bind(value)
       .run();
     changes.push(text ? `announcement: "${text.slice(0, 80)}"` : "announcement removed");
   }
   if (typeof body.registrationOpen === "boolean") {
-    await env.DB.prepare("INSERT INTO site_settings (key, value) VALUES ('registration', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+    await env.DB.prepare(
+      "INSERT INTO site_settings (key, value) VALUES ('registration', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    )
       .bind(body.registrationOpen ? "open" : "closed")
       .run();
     changes.push(body.registrationOpen ? "sign-ups opened" : "sign-ups closed");
   }
   if (typeof body.maintenance === "boolean") {
-    await env.DB.prepare("INSERT INTO site_settings (key, value) VALUES ('maintenance', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+    await env.DB.prepare(
+      "INSERT INTO site_settings (key, value) VALUES ('maintenance', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    )
       .bind(body.maintenance ? "on" : "off")
       .run();
     changes.push(body.maintenance ? "maintenance mode on" : "maintenance mode off");
@@ -714,7 +769,10 @@ async function updateSite(request: Request, env: Env, owner: User): Promise<Resp
     await audit(env, owner, "site.update", null, changes.join("; "));
     // Everyone online picks up the new banner right away.
     const { results } = await env.DB.prepare("SELECT id FROM users WHERE suspended_at IS NULL").all<{ id: string }>();
-    await lobby(env).notify(results.map((r) => r.id), { type: "site-changed" });
+    await lobby(env).notify(
+      results.map((r) => r.id),
+      { type: "site-changed" },
+    );
   }
   return json({ site: await readSiteSettings(env, true) });
 }

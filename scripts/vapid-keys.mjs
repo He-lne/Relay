@@ -6,7 +6,10 @@
 import { webcrypto } from "node:crypto";
 
 const b64url = (buf) => Buffer.from(buf).toString("base64url");
-const { publicKey, privateKey } = await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+const { publicKey, privateKey } = await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+  "sign",
+  "verify",
+]);
 const pub = await webcrypto.subtle.exportKey("raw", publicKey);
 const jwk = await webcrypto.subtle.exportKey("jwk", privateKey);
 

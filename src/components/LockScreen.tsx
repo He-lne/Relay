@@ -48,18 +48,31 @@ export function LockScreen({ onUnlock, onForgot }: { onUnlock: () => void; onFor
   const seconds = Math.ceil(wait / 1000);
 
   return (
-    <div className="fade-in fixed inset-0 z-[100] flex flex-col items-center justify-center bg-white px-6 pt-[env(safe-area-inset-top)] pb-[max(1.5rem,env(safe-area-inset-bottom))] dark:bg-zinc-950" role="dialog" aria-modal="true" aria-label="Relay is locked">
+    <div
+      className="fade-in fixed inset-0 z-[100] flex flex-col items-center justify-center bg-white px-6 pt-[env(safe-area-inset-top)] pb-[max(1.5rem,env(safe-area-inset-bottom))] dark:bg-zinc-950"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Relay is locked"
+    >
       <span className="flex size-14 items-center justify-center rounded-2xl bg-accent text-accent-ink shadow-sm">
         <LockIcon className="size-7" />
       </span>
       <h1 className="mt-4 text-xl font-semibold">Enter your passcode</h1>
       <p className="mt-1 h-5 text-sm text-zinc-500 dark:text-zinc-400">
-        {wait > 0 ? `Too many tries. Wait ${seconds >= 60 ? `${Math.ceil(seconds / 60)} min` : `${seconds} s`}.` : "Relay is locked on this device."}
+        {wait > 0
+          ? `Too many tries. Wait ${seconds >= 60 ? `${Math.ceil(seconds / 60)} min` : `${seconds} s`}.`
+          : "Relay is locked on this device."}
       </p>
 
-      <div className={`mt-6 flex h-4 items-center gap-3 ${shake ? "animate-[shake_0.35s]" : ""}`} aria-label={`${pin.length} digits entered`}>
+      <div
+        className={`mt-6 flex h-4 items-center gap-3 ${shake ? "animate-[shake_0.35s]" : ""}`}
+        aria-label={`${pin.length} digits entered`}
+      >
         {Array.from({ length: Math.max(4, pin.length) }, (_, i) => (
-          <span key={i} className={`size-3.5 rounded-full transition ${i < pin.length ? "scale-110 bg-accent" : "bg-zinc-200 dark:bg-zinc-700"}`} />
+          <span
+            key={i}
+            className={`size-3.5 rounded-full transition ${i < pin.length ? "scale-110 bg-accent" : "bg-zinc-200 dark:bg-zinc-700"}`}
+          />
         ))}
       </div>
 
@@ -88,16 +101,25 @@ export function LockScreen({ onUnlock, onForgot }: { onUnlock: () => void; onFor
         <div className="mt-8 max-w-xs rounded-2xl bg-zinc-100 p-4 text-center text-sm dark:bg-zinc-900">
           <p>The passcode only lives on this device. To reset it, sign out and sign back in with your password.</p>
           <div className="mt-3 flex justify-center gap-2">
-            <button onClick={() => setForgot(false)} className="rounded-lg px-3 py-1.5 font-medium text-zinc-600 hover:bg-zinc-200 dark:text-zinc-300 dark:hover:bg-zinc-800">
+            <button
+              onClick={() => setForgot(false)}
+              className="rounded-lg px-3 py-1.5 font-medium text-zinc-600 hover:bg-zinc-200 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            >
               Cancel
             </button>
-            <button onClick={onForgot} className="rounded-lg bg-red-600 px-3 py-1.5 font-semibold text-white hover:bg-red-500">
+            <button
+              onClick={onForgot}
+              className="rounded-lg bg-red-600 px-3 py-1.5 font-semibold text-white hover:bg-red-500"
+            >
               Sign out
             </button>
           </div>
         </div>
       ) : (
-        <button onClick={() => setForgot(true)} className="mt-8 rounded-lg px-3 py-1.5 text-sm font-medium text-accent-fg hover:underline">
+        <button
+          onClick={() => setForgot(true)}
+          className="mt-8 rounded-lg px-3 py-1.5 text-sm font-medium text-accent-fg hover:underline"
+        >
           Forgot passcode?
         </button>
       )}

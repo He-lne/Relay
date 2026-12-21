@@ -40,7 +40,10 @@ export function Sheet({
 }) {
   useEscape(onClose);
   return (
-    <div className="fade-in fixed inset-0 z-50 flex items-end justify-center bg-zinc-950/50 backdrop-blur-sm md:items-center md:p-6" onClick={onClose}>
+    <div
+      className="fade-in fixed inset-0 z-50 flex items-end justify-center bg-zinc-950/50 backdrop-blur-sm md:items-center md:p-6"
+      onClick={onClose}
+    >
       <div
         role="dialog"
         aria-modal="true"
@@ -50,15 +53,26 @@ export function Sheet({
           wide ? "md:max-w-2xl" : "md:max-w-md"
         }`}
       >
-        <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-zinc-300 md:hidden dark:bg-zinc-700" aria-hidden="true" />
+        <div
+          className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-zinc-300 md:hidden dark:bg-zinc-700"
+          aria-hidden="true"
+        />
         <div className="flex shrink-0 items-center justify-between gap-3 px-5 pt-3 pb-2 md:pt-5">
           <h2 className="text-lg font-semibold">{title}</h2>
-          <button onClick={onClose} className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200" aria-label="Close">
+          <button
+            onClick={onClose}
+            className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+            aria-label="Close"
+          >
             <XIcon className="size-5" />
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4">{children}</div>
-        {footer && <div className="shrink-0 border-t border-zinc-200 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-zinc-800">{footer}</div>}
+        {footer && (
+          <div className="shrink-0 border-t border-zinc-200 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-zinc-800">
+            {footer}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -127,10 +141,19 @@ export function PopMenu({
 
   if (compact) {
     return (
-      <div className="fade-in fixed inset-0 z-50 flex items-end bg-zinc-950/40" onClick={onClose} onContextMenu={(e) => e.preventDefault()}>
-        <div className="slide-up w-full rounded-t-3xl bg-white pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-2xl dark:bg-zinc-800" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="fade-in fixed inset-0 z-50 flex items-end bg-zinc-950/40"
+        onClick={onClose}
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        <div
+          className="slide-up w-full rounded-t-3xl bg-white pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-2xl dark:bg-zinc-800"
+          onClick={(e) => e.stopPropagation()}
+        >
           <div className="mx-auto h-1 w-10 rounded-full bg-zinc-300 dark:bg-zinc-600" aria-hidden="true" />
-          {title && <p className="truncate px-4 pt-3 pb-1 text-sm font-semibold text-zinc-500 dark:text-zinc-400">{title}</p>}
+          {title && (
+            <p className="truncate px-4 pt-3 pb-1 text-sm font-semibold text-zinc-500 dark:text-zinc-400">{title}</p>
+          )}
           {list}
         </div>
       </div>
@@ -154,12 +177,21 @@ export function PopMenu({
 export function friendsFrom(rooms: Room[]): User[] {
   const seen = new Map<string, User>();
   for (const r of rooms) {
-    if (r.type === "dm" && !r.saved && r.status === "accepted" && r.peer && !r.blocked && !r.blockedMe) seen.set(r.peer.id, r.peer);
+    if (r.type === "dm" && !r.saved && r.status === "accepted" && r.peer && !r.blocked && !r.blockedMe)
+      seen.set(r.peer.id, r.peer);
   }
   return [...seen.values()].sort((a, b) => a.displayName.localeCompare(b.displayName));
 }
 
-function SearchBox({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
+function SearchBox({
+  value,
+  onChange,
+  placeholder,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+}) {
   return (
     <div className="relative">
       <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-zinc-400" />
@@ -188,7 +220,9 @@ export function PeoplePicker({
   const [q, setQ] = useState("");
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase();
-    return s ? people.filter((p) => p.displayName.toLowerCase().includes(s) || p.username.toLowerCase().includes(s)) : people;
+    return s
+      ? people.filter((p) => p.displayName.toLowerCase().includes(s) || p.username.toLowerCase().includes(s))
+      : people;
   }, [people, q]);
   const chosen = people.filter((p) => selected.has(p.id));
 
@@ -212,7 +246,9 @@ export function PeoplePicker({
       )}
       {people.length > 6 && <SearchBox value={q} onChange={setQ} placeholder="Search friends" />}
       {people.length === 0 ? (
-        <p className="rounded-xl bg-zinc-50 px-4 py-8 text-center text-sm text-zinc-500 dark:bg-zinc-800/60 dark:text-zinc-400">{empty}</p>
+        <p className="rounded-xl bg-zinc-50 px-4 py-8 text-center text-sm text-zinc-500 dark:bg-zinc-800/60 dark:text-zinc-400">
+          {empty}
+        </p>
       ) : (
         <ul className="space-y-0.5">
           {shown.map((u) => {
@@ -249,7 +285,15 @@ export function PeoplePicker({
 const primary =
   "flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-accent-ink transition hover:opacity-90 disabled:opacity-50";
 
-export function NewGroupDialog({ rooms, onCreated, onClose }: { rooms: Room[]; onCreated: (room: Room) => void; onClose: () => void }) {
+export function NewGroupDialog({
+  rooms,
+  onCreated,
+  onClose,
+}: {
+  rooms: Room[];
+  onCreated: (room: Room) => void;
+  onClose: () => void;
+}) {
   const people = useMemo(() => friendsFrom(rooms), [rooms]);
   const [name, setName] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -461,7 +505,10 @@ export function ConfirmDialog({
       onClose={onClose}
       footer={
         <div className="flex gap-2">
-          <button onClick={onClose} className="flex-1 rounded-xl px-4 py-3 text-sm font-semibold ring-1 ring-zinc-200 transition hover:bg-zinc-50 dark:ring-zinc-700 dark:hover:bg-zinc-800">
+          <button
+            onClick={onClose}
+            className="flex-1 rounded-xl px-4 py-3 text-sm font-semibold ring-1 ring-zinc-200 transition hover:bg-zinc-50 dark:ring-zinc-700 dark:hover:bg-zinc-800"
+          >
             Cancel
           </button>
           <button
