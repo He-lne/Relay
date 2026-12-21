@@ -76,7 +76,7 @@ export async function createGroup(request: Request, env: Env): Promise<Response>
     add.bind(id, me.id, now, "admin"),
     ...members.map((m) => add.bind(id, m, now, "member")),
   ]);
-  await lobby(env).notify(members, { type: "rooms-changed" });
+  await lobby(env).notify([me.id, ...members], { type: "rooms-changed" });
   const [result] = await listRooms(env, me.id, id);
   return json({ room: result }, 201);
 }

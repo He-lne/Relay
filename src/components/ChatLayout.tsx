@@ -23,6 +23,7 @@ import { ChatPane } from "./chat/ChatPane";
 import { ConfirmDialog, NewGroupDialog } from "./Dialogs";
 import { InviteDialog, readInviteFromUrl, readProfileFromUrl } from "./InviteDialog";
 import { QuickSwitcher } from "./QuickSwitcher";
+import { shouldRefreshRooms } from "../lib/roomsSync";
 import { roomTitle } from "./RoomAvatar";
 import { Sidebar } from "./sidebar/Sidebar";
 import { ChatIcon, KeyIcon, LockIcon, Logo, WrenchIcon, XIcon } from "./ui";
@@ -126,11 +127,12 @@ export function ChatLayout({
   // Live app-wide events: presence, new messages in other chats, new chats.
   const onLobbyEvent = useCallback(
     (e: LobbyEvent | { type: "connected" }) => {
+      // Chat list: re-fetched on "rooms-changed" and on every (re)connect, never on a timer.
+      if (shouldRefreshRooms(e)) {
+        refreshRooms();
+        return;
+      }
       switch (e.type) {
-        case "connected":
-        case "rooms-changed":
-          refreshRooms();
-          break;
         case "site-changed":
           refreshSite();
           break;
@@ -235,12 +237,6 @@ export function ChatLayout({
     };
     return () => calls.setTransport(null);
   }, [lobbySend]);
-
-  // Safety net in case a live event is ever missed.
-  useEffect(() => {
-    const interval = window.setInterval(refreshRooms, 60_000);
-    return () => window.clearInterval(interval);
-  }, [refreshRooms]);
 
   // Unread count in the browser tab title and on the installed app's icon (muted chats don't count).
   const totalUnread = useMemo(

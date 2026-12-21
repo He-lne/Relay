@@ -977,7 +977,7 @@ export function ChatPane({
       : null;
 
   const headerButton =
-    "flex size-10 items-center justify-center rounded-full text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100";
+    "flex size-10 max-md:size-11 items-center justify-center rounded-full text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100";
 
   return (
     <div className="flex min-w-0 flex-1 md:gap-2">
@@ -1038,7 +1038,7 @@ export function ChatPane({
         <header className="divider-b flex items-center gap-2 bg-white/85 px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 backdrop-blur-md md:px-4 dark:bg-zinc-900/85">
           <button
             onClick={onBack}
-            className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-100 md:hidden dark:hover:bg-zinc-800"
+            className="flex size-11 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 md:hidden dark:hover:bg-zinc-800"
             aria-label="Back to conversations"
           >
             <BackIcon className="size-5" />

@@ -97,6 +97,28 @@ export async function connectRoom(client: Client, roomId: string, origin = ORIGI
   return { status: res.status, ws, events, waitFor };
 }
 
+/** Opens the app-wide Lobby socket and collects its events. */
+export async function connectLobby(client: Client) {
+  const res = await SELF.fetch(`${ORIGIN}/api/lobby`, {
+    headers: { Upgrade: "websocket", Origin: ORIGIN, Cookie: client.cookie, "CF-Connecting-IP": client.ip },
+  });
+  const ws = res.webSocket!;
+  ws.accept();
+  const events: any[] = [];
+  ws.addEventListener("message", (e) => events.push(JSON.parse(e.data as string)));
+  const count = () => events.filter((e) => e.type === "rooms-changed").length;
+  /** Resolves true when a rooms-changed event arrived after `since` events had been counted. */
+  const changedSince = async (since: number, ms = 2000) => {
+    const start = Date.now();
+    while (Date.now() - start < ms) {
+      if (count() > since) return true;
+      await new Promise((r) => setTimeout(r, 15));
+    }
+    return false;
+  };
+  return { ws, events, count, changedSince };
+}
+
 // ---- TOTP helper (RFC 6238) so tests can complete a real 2FA flow ----
 const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 function b32decode(s: string): Uint8Array {

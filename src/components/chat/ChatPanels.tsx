@@ -54,7 +54,7 @@ export function RequestPanel({
             <button
               onClick={onDecline}
               disabled={busy !== null}
-              className="mt-3 inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-800 disabled:opacity-50 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+              className="mt-3 inline-flex items-center gap-2 rounded-lg px-3 py-1.5 max-md:min-h-11 text-sm font-medium text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-800 disabled:opacity-50 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
             >
               {busy === "decline" && <Spinner />}
               Cancel request

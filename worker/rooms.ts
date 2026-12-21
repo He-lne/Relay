@@ -482,11 +482,10 @@ export async function markAccepted(
 ): Promise<void> {
   await env.DB.prepare("UPDATE rooms SET status = 'accepted' WHERE id = ?1").bind(roomId).run();
   await room(env, roomId).setAccepted();
-  if (requesterId) {
-    const hub = lobby(env);
-    await hub.notify([requesterId], { type: "rooms-changed" });
-    await hub.introduce(accepterId, requesterId);
-  }
+  const hub = lobby(env);
+  // Both people, so the accepter's other devices drop the "request" state too.
+  await hub.notify(requesterId ? [requesterId, accepterId] : [accepterId], { type: "rooms-changed" });
+  if (requesterId) await hub.introduce(accepterId, requesterId);
 }
 
 /** Declining (or cancelling your own request) removes the conversation for both people. */

@@ -360,7 +360,7 @@ export function Sidebar({
 
       <div className="px-3 pb-2 md:px-4">
         <div className="relative">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-zinc-400" />
+          <SearchIcon className="pointer-events-none absolute top-1/2 start-3.5 size-4 -translate-y-1/2 text-zinc-400" />
           <input
             ref={searchRef}
             value={query}
@@ -374,12 +374,12 @@ export function Sidebar({
             title={t("sidebar.search.title")}
             placeholder={t("sidebar.search.placeholder")}
             aria-label={t("sidebar.search.placeholder")}
-            className="w-full rounded-full bg-zinc-100 py-2.5 pr-10 pl-10 text-sm max-md:py-3 outline-none transition placeholder:text-zinc-400 focus:bg-white focus:ring-2 focus:ring-accent/40 dark:bg-zinc-800 dark:focus:bg-zinc-800"
+            className="w-full rounded-full bg-zinc-100 py-2.5 pe-10 ps-10 text-sm max-md:py-3 outline-none transition placeholder:text-zinc-400 focus:bg-white focus:ring-2 focus:ring-accent/40 dark:bg-zinc-800 dark:focus:bg-zinc-800"
           />
           {query && (
             <button
               onClick={clearSearch}
-              className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded-full p-2 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+              className="absolute top-1/2 end-1.5 -translate-y-1/2 rounded-full p-2 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
               aria-label={t("sidebar.search.clear")}
             >
               <XIcon className="size-4" />
@@ -408,7 +408,7 @@ export function Sidebar({
               }`}
             >
               {label}
-              {count ? <span className="ml-1 opacity-80">{count}</span> : null}
+              {count ? <span className="ms-1 opacity-80">{count}</span> : null}
             </button>
           ))}
         </div>
@@ -460,7 +460,7 @@ export function Sidebar({
                             clearSearch();
                             onJump(m.roomId, m.id);
                           }}
-                          className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition hover:bg-zinc-100 dark:hover:bg-zinc-800/70"
+                          className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-start transition hover:bg-zinc-100 dark:hover:bg-zinc-800/70"
                         >
                           <RoomAvatar room={room} size="sm" />
                           <span className="min-w-0 flex-1">
@@ -549,7 +549,7 @@ export function Sidebar({
             {folder === "all" && archived.length > 0 && (
               <button
                 onClick={() => setShowArchive(true)}
-                className="row-pad flex w-full items-center gap-3 rounded-xl px-3 text-left transition hover:bg-zinc-100 dark:hover:bg-zinc-800/70"
+                className="row-pad flex w-full items-center gap-3 rounded-xl px-3 text-start transition hover:bg-zinc-100 dark:hover:bg-zinc-800/70"
               >
                 <span className="avatar-shape flex size-10 items-center justify-center bg-zinc-200 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
                   <ArchiveIcon className="size-5" />
@@ -570,7 +570,7 @@ export function Sidebar({
                 <button
                   onClick={() => setShowRequests((v) => !v)}
                   aria-expanded={showRequests}
-                  className="row-pad flex w-full items-center gap-3 rounded-xl px-3 text-left transition hover:bg-zinc-100 dark:hover:bg-zinc-800/70"
+                  className="row-pad flex w-full items-center gap-3 rounded-xl px-3 text-start transition hover:bg-zinc-100 dark:hover:bg-zinc-800/70"
                 >
                   <span className="avatar-shape flex size-10 items-center justify-center bg-accent/15 text-accent-fg">
                     <ChatIcon className="size-5" />
@@ -586,7 +586,7 @@ export function Sidebar({
                   </span>
                 </button>
                 {showRequests && (
-                  <ul className="fade-in mt-0.5 space-y-0.5 border-l-2 border-accent/30 pl-2">
+                  <ul className="fade-in mt-0.5 space-y-0.5 border-s-2 border-accent/30 ps-2">
                     {requests.map((room) => (
                       <li key={room.id}>
                         <RoomItem
@@ -626,7 +626,7 @@ export function Sidebar({
       <footer className="divider-t px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         <button
           onClick={onOpenSettings}
-          className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition hover:bg-zinc-100 dark:hover:bg-zinc-800/70"
+          className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-start transition hover:bg-zinc-100 dark:hover:bg-zinc-800/70"
           title={t("sidebar.profileSettings")}
         >
           <Avatar name={me.displayName} seed={me.id} size="sm" user={me} />
