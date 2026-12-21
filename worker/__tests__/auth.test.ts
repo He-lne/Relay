@@ -25,16 +25,18 @@ describe("register / login / logout / session", () => {
 
   it("rejects duplicate usernames (case-insensitive), bad usernames and weak passwords", async () => {
     await register("alice");
-    expect((await api(newClient(), "POST", "/api/auth/register", { username: "ALICE", password: PASSWORD })).status).toBe(
-      409,
-    );
+    expect(
+      (await api(newClient(), "POST", "/api/auth/register", { username: "ALICE", password: PASSWORD })).status,
+    ).toBe(409);
     expect((await api(newClient(), "POST", "/api/auth/register", { username: "a b", password: PASSWORD })).status).toBe(
       400,
     );
-    expect((await api(newClient(), "POST", "/api/auth/register", { username: "bob", password: "password123" })).status).toBe(
+    expect(
+      (await api(newClient(), "POST", "/api/auth/register", { username: "bob", password: "password123" })).status,
+    ).toBe(400);
+    expect((await api(newClient(), "POST", "/api/auth/register", { username: "bob", password: "short" })).status).toBe(
       400,
     );
-    expect((await api(newClient(), "POST", "/api/auth/register", { username: "bob", password: "short" })).status).toBe(400);
   });
 
   it("answers /api/me with the user when signed in and 401 otherwise", async () => {
@@ -53,7 +55,10 @@ describe("register / login / logout / session", () => {
     expect((await api(ok, "GET", "/api/me")).status).toBe(200);
 
     const wrong = await api(newClient(), "POST", "/api/auth/login", { username: "alice", password: "nope-nope-nope" });
-    const unknown = await api(newClient(), "POST", "/api/auth/login", { username: "ghost", password: "nope-nope-nope" });
+    const unknown = await api(newClient(), "POST", "/api/auth/login", {
+      username: "ghost",
+      password: "nope-nope-nope",
+    });
     expect(wrong.status).toBe(401);
     expect(unknown.status).toBe(401);
     expect(wrong.body.error).toBe(unknown.body.error);
@@ -80,7 +85,10 @@ describe("register / login / logout / session", () => {
 
   it("an expired session is refused", async () => {
     const c = await register("alice");
-    await db.prepare("UPDATE sessions SET expires_at = ?1").bind(Date.now() - 1000).run();
+    await db
+      .prepare("UPDATE sessions SET expires_at = ?1")
+      .bind(Date.now() - 1000)
+      .run();
     expect((await api(c, "GET", "/api/me")).status).toBe(401);
   });
 
@@ -107,7 +115,9 @@ describe("lockout (rate limits)", () => {
       const res = await api(c, "POST", "/api/auth/login", { username: `user${i}`, password: "wrong-wrong-1" });
       expect(res.status).toBe(401);
     }
-    expect((await api(c, "POST", "/api/auth/login", { username: "user99", password: "wrong-wrong-1" })).status).toBe(429);
+    expect((await api(c, "POST", "/api/auth/login", { username: "user99", password: "wrong-wrong-1" })).status).toBe(
+      429,
+    );
   });
 
   it("limits sign-ups to 10 per IP per window", async () => {
@@ -116,7 +126,9 @@ describe("lockout (rate limits)", () => {
       const res = await api(c, "POST", "/api/auth/register", { username: `newuser${i}`, password: PASSWORD });
       expect(res.status).toBe(201);
     }
-    expect((await api(c, "POST", "/api/auth/register", { username: "newuser10", password: PASSWORD })).status).toBe(429);
+    expect((await api(c, "POST", "/api/auth/register", { username: "newuser10", password: PASSWORD })).status).toBe(
+      429,
+    );
   });
 });
 
@@ -147,7 +159,10 @@ describe("2FA challenge", () => {
     expect((await api(c, "GET", "/api/me")).status).toBe(401);
 
     // Enabling used the current time step; a login must present a newer one (anti-replay).
-    const step2 = await api(c, "POST", "/api/auth/2fa", { challenge: step1.body.challenge, code: await totp(secret, 1) });
+    const step2 = await api(c, "POST", "/api/auth/2fa", {
+      challenge: step1.body.challenge,
+      code: await totp(secret, 1),
+    });
     expect(step2.status).toBe(200);
     expect(step2.body.user.username).toBe("alice");
     expect((await api(c, "GET", "/api/me")).status).toBe(200);
@@ -171,7 +186,10 @@ describe("2FA challenge", () => {
     expect((await api(newClient(), "POST", "/api/auth/2fa", { challenge: "NOPE", code: "123456" })).status).toBe(401);
     const c = newClient();
     const { body } = await api(c, "POST", "/api/auth/login", { username: "alice", password: PASSWORD });
-    await db.prepare("UPDATE login_challenges SET expires_at = ?1").bind(Date.now() - 1).run();
+    await db
+      .prepare("UPDATE login_challenges SET expires_at = ?1")
+      .bind(Date.now() - 1)
+      .run();
     expect((await api(c, "POST", "/api/auth/2fa", { challenge: body.challenge, code: "123456" })).status).toBe(401);
   });
 
