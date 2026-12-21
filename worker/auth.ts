@@ -17,8 +17,6 @@ import { HttpError } from "./http";
 
 const enc = new TextEncoder();
 
-// PBKDF2-SHA256. 100k iterations is the maximum Workers' WebCrypto allows.
-const PBKDF2_ITERATIONS = 100_000;
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 export const SESSION_COOKIE = "sid";
 
@@ -28,10 +26,6 @@ function toB64(bytes: Uint8Array): string {
   return btoa(s);
 }
 
-function fromB64(s: string): Uint8Array {
-  return Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
-}
-
 function toB64Url(bytes: Uint8Array): string {
   return toB64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
@@ -39,35 +33,6 @@ function toB64Url(bytes: Uint8Array): string {
 export async function sha256Hex(input: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", enc.encode(input));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-async function pbkdf2(password: string, salt: Uint8Array, iterations: number): Promise<Uint8Array> {
-  const key = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations }, key, 256);
-  return new Uint8Array(bits);
-}
-
-/** Returns a self-describing hash string: pbkdf2$<iterations>$<salt>$<hash>. */
-export async function hashPassword(password: string): Promise<string> {
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  const hash = await pbkdf2(password, salt, PBKDF2_ITERATIONS);
-  return `pbkdf2$${PBKDF2_ITERATIONS}$${toB64(salt)}$${toB64(hash)}`;
-}
-
-export async function verifyPassword(password: string, stored: string): Promise<boolean> {
-  const [scheme, iter, saltB64, hashB64] = stored.split("$");
-  if (scheme !== "pbkdf2" || !iter || !saltB64 || !hashB64) return false;
-  const expected = fromB64(hashB64);
-  const actual = await pbkdf2(password, fromB64(saltB64), Number(iter));
-  if (actual.byteLength !== expected.byteLength) return false;
-  return crypto.subtle.timingSafeEqual(actual, expected);
-}
-
-/** Used when the username doesn't exist, so failed logins take the same time either way. */
-let dummyHash: Promise<string> | null = null;
-export function getDummyHash(): Promise<string> {
-  dummyHash ??= hashPassword("relay-dummy-password");
-  return dummyHash;
 }
 
 /** A signed-in user plus the hash of the session they used (to tell "this device" apart). */

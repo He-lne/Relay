@@ -1,4 +1,5 @@
 import { type Role } from "./account";
+import { type KeyBundle } from "./authV2";
 import { type MessageKind } from "./messages";
 
 export interface AdminUser {
@@ -67,7 +68,10 @@ export interface AdminUserUpdate {
   displayName?: string;
   role?: Role;
   suspended?: boolean;
-  password?: string;
+  /** New credentials derived in the admin's browser (see authV2.ts); replaces the user's password and sealed keys. */
+  authKey?: string;
+  salt?: string;
+  keys?: KeyBundle;
   /** Turns off the user's two-step verification (they lost their phone and recovery codes). */
   resetTwoFactor?: boolean;
 }

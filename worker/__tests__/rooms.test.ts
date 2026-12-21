@@ -1,6 +1,6 @@
 import { SELF } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
-import { acceptedDm, api, connectRoom, db, newClient, openDm, PASSWORD, register } from "./helpers";
+import { acceptedDm, api, connectRoom, db, loginBody, newClient, openDm, register, registerBody } from "./helpers";
 
 beforeEach(async () => {
   await db.batch([
@@ -257,12 +257,8 @@ describe("same-origin enforcement", () => {
 
   it("rejects foreign-origin login and register", async () => {
     const evil = { Origin: "https://evil.example" };
-    expect((await api(newClient(), "POST", "/api/auth/login", { username: "a", password: "b" }, evil)).status).toBe(
-      403,
-    );
-    expect(
-      (await api(newClient(), "POST", "/api/auth/register", { username: "zed", password: PASSWORD }, evil)).status,
-    ).toBe(403);
+    expect((await api(newClient(), "POST", "/api/auth/login", await loginBody("a", "b"), evil)).status).toBe(403);
+    expect((await api(newClient(), "POST", "/api/auth/register", await registerBody("zed"), evil)).status).toBe(403);
   });
 
   it("allows requests with no Origin (non-browser clients) and same-origin GETs", async () => {

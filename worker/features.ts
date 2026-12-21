@@ -10,7 +10,8 @@ import {
   SLOW_MODE_OPTIONS,
   type InvitePreview,
 } from "../shared/types";
-import { rateLimit, requireUser, verifyPassword } from "./auth";
+import { rateLimit, requireUser } from "./auth";
+import { requireAuthKey } from "./authv2";
 import { invalidateRooms, lobby, room, type Env } from "./env";
 import { HttpError, json, readJson } from "./http";
 import { hydrateMessages, MESSAGE_SELECT, NOT_EXPIRED, roomMemberIds, type MessageRow } from "./messages";
@@ -624,13 +625,12 @@ export async function exportMyData(request: Request, env: Env): Promise<Response
 export async function deleteMyAccount(request: Request, env: Env): Promise<Response> {
   const me = await requireUser(request, env);
   await rateLimit(env, `delete-account:${me.id}`, 5, 15 * 60 * 1000);
-  const body = await readJson<{ password?: unknown }>(request);
-  const row = await env.DB.prepare("SELECT password_hash, role, super_admin FROM users WHERE id = ?1")
+  const body = await readJson<{ authKey?: unknown }>(request);
+  await requireAuthKey(env, me.id, body.authKey);
+  const row = await env.DB.prepare("SELECT role, super_admin FROM users WHERE id = ?1")
     .bind(me.id)
-    .first<{ password_hash: string; role: string; super_admin: number }>();
-  if (!row || !(await verifyPassword(typeof body.password === "string" ? body.password : "", row.password_hash))) {
-    throw new HttpError(400, "Your password is incorrect.");
-  }
+    .first<{ role: string; super_admin: number }>();
+  if (!row) throw new HttpError(400, "Your password is incorrect.");
   if (row.super_admin === 1) throw new HttpError(400, "The owner account can't be deleted.");
   if (row.role === "admin") {
     const admins = await env.DB.prepare(

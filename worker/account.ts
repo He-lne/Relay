@@ -8,12 +8,13 @@ import {
   type Settings,
   type User,
 } from "../shared/types";
-import { hashPassword, loadMe, parseSettings, rateLimit, requireUser, type SessionUser, verifyPassword } from "./auth";
+import { loadMe, parseSettings, rateLimit, requireUser, type SessionUser } from "./auth";
+import { authHashFor, fromB64Url, onlyKeys, parseWrapped, requireAuthKey } from "./authv2";
 import { invalidateUserRooms, lobby, type Env } from "./env";
 import { HttpError, json, readJson } from "./http";
 import { readUpload } from "./media";
 import { routeSecurity, signOutOtherDevices } from "./security";
-import { str, validDisplayName, validPassword } from "./validate";
+import { str, validDisplayName } from "./validate";
 
 const FIFTEEN_MIN = 15 * 60 * 1000;
 
@@ -144,23 +145,35 @@ async function changePassword(request: Request, env: Env, me: SessionUser): Prom
   // Stops someone with a stolen session from brute-forcing the current password.
   await rateLimit(env, `password-change:${me.id}`, 5, FIFTEEN_MIN);
 
-  const body = await readJson<{ currentPassword?: unknown; newPassword?: unknown }>(request);
-  const currentPassword = str(body.currentPassword);
-  const newPassword = validPassword(body.newPassword, me.username);
-
-  const row = await env.DB.prepare("SELECT password_hash FROM users WHERE id = ?1")
-    .bind(me.id)
-    .first<{ password_hash: string }>();
-  if (!row || !(await verifyPassword(currentPassword, row.password_hash))) {
-    throw new HttpError(400, "Your current password is incorrect.");
-  }
-  if (currentPassword === newPassword) {
+  const body = onlyKeys(await readJson<unknown>(request, 4_000), [
+    "currentAuthKey",
+    "newAuthKey",
+    "newSalt",
+    "wrapped",
+  ]);
+  await requireAuthKey(env, me.id, body.currentAuthKey);
+  const newAuthKey = fromB64Url(body.newAuthKey, 32);
+  const newSalt = fromB64Url(body.newSalt, 16);
+  if (newAuthKey?.byteLength !== 32 || newSalt?.byteLength !== 16) throw new HttpError(400, "Invalid request.");
+  if (body.newAuthKey === body.currentAuthKey) {
     throw new HttpError(400, "Your new password must be different from the current one.");
   }
+  // Only `wrapped` changes; the identity keys and the recovery-wrapped copy stay as they are.
+  const wrapped = parseWrapped(body.wrapped);
 
-  await env.DB.prepare("UPDATE users SET password_hash = ?1 WHERE id = ?2")
-    .bind(await hashPassword(newPassword), me.id)
-    .run();
+  const res = await env.DB.batch([
+    env.DB.prepare("UPDATE users SET auth_hash = ?1, kdf_salt = ?2 WHERE id = ?3").bind(
+      await authHashFor(env, newAuthKey),
+      body.newSalt as string,
+      me.id,
+    ),
+    env.DB.prepare("UPDATE user_keys SET wrapped = ?1, updated_at = ?2 WHERE user_id = ?3").bind(
+      wrapped,
+      Date.now(),
+      me.id,
+    ),
+  ]);
+  if (res[1].meta.changes !== 1) throw new HttpError(400, "Invalid request.");
   await signOutOtherDevices(env, me);
   return json({ ok: true });
 }

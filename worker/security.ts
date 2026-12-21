@@ -8,9 +8,9 @@ import {
   SESSION_COOKIE,
   sessionCookie,
   sha256Hex,
-  verifyPassword,
   type SessionUser,
 } from "./auth";
+import { loadKeyBundle, requireAuthKey } from "./authv2";
 import { lobby, type Env } from "./env";
 import { clientIp, HttpError, json, readJson } from "./http";
 import { str } from "./validate";
@@ -179,7 +179,12 @@ async function hashCodes(codes: string[]): Promise<string> {
 // ---------- Sign-in with two-step verification ----------
 
 /** After a correct password: if 2-step is on, returns a short-lived challenge instead of a session. */
-export async function startLogin(env: Env, request: Request, userId: string): Promise<Response> {
+export async function startLogin(
+  env: Env,
+  request: Request,
+  userId: string,
+  extra: Record<string, unknown> = {},
+): Promise<Response> {
   const device = describeDevice(request);
   const location = describeLocation(request);
   const row = await env.DB.prepare("SELECT totp_secret FROM users WHERE id = ?1")
@@ -193,12 +198,18 @@ export async function startLogin(env: Env, request: Request, userId: string): Pr
         "INSERT INTO login_challenges (token_hash, user_id, expires_at, device, location) VALUES (?1, ?2, ?3, ?4, ?5)",
       ).bind(await sha256Hex(token), userId, Date.now() + CHALLENGE_TTL_MS, device, location),
     ]);
-    return json({ twoFactor: true, challenge: token });
+    return json({ twoFactor: true, challenge: token, ...extra });
   }
-  return finishLogin(env, userId, device, location);
+  return finishLogin(env, userId, device, location, extra);
 }
 
-async function finishLogin(env: Env, userId: string, device: string, location: string): Promise<Response> {
+export async function finishLogin(
+  env: Env,
+  userId: string,
+  device: string,
+  location: string,
+  extra: Record<string, unknown> = {},
+): Promise<Response> {
   await env.DB.prepare("UPDATE users SET last_login_at = ?1 WHERE id = ?2").bind(Date.now(), userId).run();
   const { token, maxAge } = await createSession(env, userId, { device, location });
   // Like Telegram's "New login" message: every other open device hears about it straight away.
@@ -207,7 +218,30 @@ async function finishLogin(env: Env, userId: string, device: string, location: s
     title: "New sign-in to your account",
     text: `${device} · ${location}`,
   });
-  return json({ user: await loadMe(env, userId) }, 200, { "Set-Cookie": sessionCookie(token, maxAge) });
+  // The sealed key bundle rides along so the browser can unwrap it with the wrapKey it derived.
+  return json({ user: await loadMe(env, userId), keys: await loadKeyBundle(env, userId), ...extra }, 200, {
+    "Set-Cookie": sessionCookie(token, maxAge),
+  });
+}
+
+/**
+ * Inline second step: login may carry the code directly. Null when the account has no two-step verification
+ * (the caller then signs in normally); a wrong code is a 400 after the password already proved correct.
+ */
+export async function finishSecondFactor(
+  env: Env,
+  request: Request,
+  userId: string,
+  code: string,
+): Promise<Response | null> {
+  const row = await env.DB.prepare("SELECT totp_secret IS NOT NULL AS on_ FROM users WHERE id = ?1")
+    .bind(userId)
+    .first<{ on_: number }>();
+  if (row?.on_ !== 1) return null;
+  await rateLimit(env, `2fa-user:${userId}`, 10, FIFTEEN_MIN);
+  if (!(await checkSecondFactor(env, userId, code)))
+    throw new HttpError(400, "That code isn't right. Check your authenticator app and try again.");
+  return finishLogin(env, userId, describeDevice(request), describeLocation(request));
 }
 
 /** Second step: the 6-digit code (or a recovery code). */
@@ -332,19 +366,15 @@ async function revokeOthers(request: Request, env: Env): Promise<Response> {
   return overview(request, env);
 }
 
-async function requirePassword(env: Env, user: SessionUser, password: unknown): Promise<void> {
+async function requirePassword(env: Env, user: SessionUser, authKey: unknown): Promise<void> {
   await rateLimit(env, `reauth:${user.id}`, 8, FIFTEEN_MIN);
-  const row = await env.DB.prepare("SELECT password_hash FROM users WHERE id = ?1")
-    .bind(user.id)
-    .first<{ password_hash: string }>();
-  if (!row || !(await verifyPassword(str(password), row.password_hash)))
-    throw new HttpError(400, "Your password is incorrect.");
+  await requireAuthKey(env, user.id, authKey);
 }
 
 async function setupTwoFactor(request: Request, env: Env): Promise<Response> {
   const me = await requireUser(request, env);
-  const body = await readJson<{ password?: unknown }>(request);
-  await requirePassword(env, me, body.password);
+  const body = await readJson<{ authKey?: unknown }>(request);
+  await requirePassword(env, me, body.authKey);
   const secret = base32Encode(crypto.getRandomValues(new Uint8Array(20)));
   await env.DB.prepare("UPDATE users SET totp_pending = ?1 WHERE id = ?2").bind(secret, me.id).run();
   const label = encodeURIComponent(`Relay:${me.username}`);
@@ -378,8 +408,8 @@ async function enableTwoFactor(request: Request, env: Env): Promise<Response> {
 
 async function disableTwoFactor(request: Request, env: Env): Promise<Response> {
   const me = await requireUser(request, env);
-  const body = await readJson<{ password?: unknown }>(request);
-  await requirePassword(env, me, body.password);
+  const body = await readJson<{ authKey?: unknown }>(request);
+  await requirePassword(env, me, body.authKey);
   await env.DB.prepare("UPDATE users SET totp_secret = NULL, totp_pending = NULL, recovery_codes = NULL WHERE id = ?1")
     .bind(me.id)
     .run();
@@ -388,8 +418,8 @@ async function disableTwoFactor(request: Request, env: Env): Promise<Response> {
 
 async function regenerateRecovery(request: Request, env: Env): Promise<Response> {
   const me = await requireUser(request, env);
-  const body = await readJson<{ password?: unknown }>(request);
-  await requirePassword(env, me, body.password);
+  const body = await readJson<{ authKey?: unknown }>(request);
+  await requirePassword(env, me, body.authKey);
   const codes = newRecoveryCodes();
   const res = await env.DB.prepare("UPDATE users SET recovery_codes = ?1 WHERE id = ?2 AND totp_secret IS NOT NULL")
     .bind(await hashCodes(codes), me.id)

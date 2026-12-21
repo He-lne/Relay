@@ -52,9 +52,41 @@ export async function api(
   return { status: res.status, body: parsed, headers: res.headers };
 }
 
+const b64url = (bytes: Uint8Array) =>
+  btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+
+/** Stand-in for the browser's Argon2id: deterministic, 32 bytes, different per password (the server cannot tell). */
+export async function authKeyFor(password: string): Promise<string> {
+  return b64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`authKey:${password}`))));
+}
+
+export const SALT = b64url(new Uint8Array(16).fill(7));
+
+/** A well-formed (but meaningless) sealed key bundle. */
+export function fakeKeys() {
+  return {
+    x25519: b64url(new Uint8Array(32).fill(1)),
+    ed25519: b64url(new Uint8Array(32).fill(2)),
+    wrapped: b64url(new Uint8Array(60).fill(3)),
+    recoveryWrapped: b64url(new Uint8Array(60).fill(4)),
+  };
+}
+
+export async function registerBody(username: string, password = PASSWORD) {
+  return { username, displayName: username, authKey: await authKeyFor(password), salt: SALT, keys: fakeKeys() };
+}
+
+export const loginBody = async (username: string, password = PASSWORD) => ({
+  username,
+  authKey: await authKeyFor(password),
+});
+
 export async function register(username: string, password = PASSWORD): Promise<Client> {
   const client = newClient();
-  const res = await api(client, "POST", "/api/auth/register", { username, password, displayName: username });
+  const res = await api(client, "POST", "/api/auth/register", await registerBody(username, password));
   if (res.status !== 201) throw new Error(`register ${username} failed: ${res.status} ${JSON.stringify(res.body)}`);
   client.userId = res.body.user.id;
   client.username = username;

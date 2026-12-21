@@ -12,14 +12,16 @@ import {
   type Role,
   type User,
 } from "../shared/types";
-import { hashPassword, requireAdmin, requireSuperAdmin } from "./auth";
+import { requireAdmin, requireSuperAdmin } from "./auth";
+import { authHashFor, onlyKeys, parseCredentials, saveKeysStatement } from "./authv2";
+import type { KeyBundle } from "../shared/types/authV2";
 import { invalidateRooms, invalidateUserRooms, lobby, room, type Env } from "./env";
 import { HttpError, json, readJson } from "./http";
 import { mediaHeaders, parseRange } from "./media";
 import { hydrateMessages, MESSAGE_SELECT, type MessageRow } from "./messages";
 import { listReports, resolveReport } from "./moderation";
 import { readSiteSettings } from "./features";
-import { isUniqueViolation, validDisplayName, validPassword, validUsername } from "./validate";
+import { isUniqueViolation, validDisplayName, validUsername } from "./validate";
 
 /**
  * Admin API, with two levels:
@@ -265,11 +267,17 @@ async function listUsers(env: Env, url: URL): Promise<Response> {
 }
 
 async function createUser(request: Request, env: Env, admin: User): Promise<Response> {
-  const body = await readJson<{ username?: unknown; password?: unknown; displayName?: unknown; role?: unknown }>(
-    request,
-  );
+  // The admin's browser derives the new account's authKey/keys (Argon2id) and hands the password over out of band.
+  const body = onlyKeys(await readJson<unknown>(request, 8_000), [
+    "username",
+    "displayName",
+    "role",
+    "authKey",
+    "salt",
+    "keys",
+  ]);
   const username = validUsername(body.username);
-  const password = validPassword(body.password, username);
+  const creds = parseCredentials(body);
   const displayName = validDisplayName(body.displayName, username);
   const role: Role = body.role === "admin" ? "admin" : "user";
   if (role === "admin" && !(await isOwner(env, admin.id)))
@@ -277,12 +285,13 @@ async function createUser(request: Request, env: Env, admin: User): Promise<Resp
 
   const id = crypto.randomUUID();
   try {
-    await env.DB.prepare(
-      `INSERT INTO users (id, username, display_name, password_hash, role, created_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6)`,
-    )
-      .bind(id, username, displayName, await hashPassword(password), role, Date.now())
-      .run();
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO users (id, username, display_name, auth_hash, kdf_salt, role, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`,
+      ).bind(id, username, displayName, await authHashFor(env, creds.authKey), creds.salt, role, Date.now()),
+      saveKeysStatement(env, id, creds.keys),
+    ]);
   } catch (err) {
     if (isUniqueViolation(err)) throw new HttpError(409, "That username is taken.");
     throw err;
@@ -321,6 +330,7 @@ async function updateUser(request: Request, env: Env, admin: User, id: string): 
   const binds: unknown[] = [];
   const changes: string[] = [];
   let revoke = false;
+  let resetKeys: KeyBundle | null = null;
 
   if (body.username !== undefined) {
     const username = validUsername(body.username);
@@ -359,9 +369,13 @@ async function updateUser(request: Request, env: Env, admin: User, id: string): 
     changes.push(body.suspended ? "suspended" : "unsuspended");
     if (body.suspended) revoke = true;
   }
-  if (body.password !== undefined && body.password !== "") {
-    sets.push("password_hash = ?");
-    binds.push(await hashPassword(validPassword(body.password)));
+  if (body.authKey !== undefined) {
+    // The admin's browser derives the new credentials. The sealed keys are replaced too, so the user's old
+    // encrypted history is only readable with their recovery key.
+    const creds = parseCredentials(body as unknown as Record<string, unknown>);
+    sets.push("auth_hash = ?", "kdf_salt = ?");
+    binds.push(await authHashFor(env, creds.authKey), creds.salt);
+    resetKeys = creds.keys;
     changes.push("password reset");
     // Sign the user out everywhere, except the admin's own current session.
     if (!isSelf) revoke = true;
@@ -377,9 +391,8 @@ async function updateUser(request: Request, env: Env, admin: User, id: string): 
 
   binds.push(id);
   try {
-    await env.DB.prepare(`UPDATE users SET ${sets.join(", ")} WHERE id = ?`)
-      .bind(...binds)
-      .run();
+    const update = env.DB.prepare(`UPDATE users SET ${sets.join(", ")} WHERE id = ?`).bind(...binds);
+    await env.DB.batch(resetKeys ? [update, saveKeysStatement(env, id, resetKeys)] : [update]);
   } catch (err) {
     if (isUniqueViolation(err)) throw new HttpError(409, "That username is taken.");
     throw err;

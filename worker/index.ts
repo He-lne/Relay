@@ -1,19 +1,10 @@
 import { routeAccount } from "./account";
+import { routeAuthV2 } from "./authv2";
+import { routePasskeys } from "./passkeys";
 import { routeAdmin } from "./admin";
-import {
-  createSession,
-  deleteSession,
-  getDummyHash,
-  getSessionUser,
-  hashPassword,
-  loadMe,
-  rateLimit,
-  requireUser,
-  sessionCookie,
-  verifyPassword,
-} from "./auth";
+import { deleteSession, getSessionUser, loadMe, requireUser, sessionCookie } from "./auth";
 import { lobby, type Env } from "./env";
-import { assertSameOrigin, clientIp, HttpError, json, readJson } from "./http";
+import { assertSameOrigin, HttpError, json } from "./http";
 import {
   acceptRequest,
   blockUser,
@@ -55,14 +46,12 @@ import { routePush } from "./push";
 import { routeSettings } from "./settings";
 import { acceptSecret, deleteChat, getSecretInfo, openSaved, startSecret, updatePrefs } from "./secret";
 import { createReport, getGroupPhoto, listBans, searchEverywhere, setGroupPhoto, unban } from "./moderation";
-import { describeDevice, describeLocation, startLogin, verifyLogin } from "./security";
-import { isUniqueViolation, validDisplayName, validPassword, validUsername } from "./validate";
+import { verifyLogin } from "./security";
 
 export { ChatRoom } from "./room";
 export { Lobby } from "./lobby";
 
 const ID = "([0-9a-f-]{36})";
-const FIFTEEN_MIN = 15 * 60 * 1000;
 
 export default {
   /** Every 15 minutes: remove disappearing messages whose timer ran out, plus housekeeping. */
@@ -106,8 +95,8 @@ async function route(request: Request, env: Env, url: URL): Promise<Response> {
   let match: RegExpMatchArray | null;
 
   // Auth
-  if (p === "/api/auth/register" && m === "POST") return register(request, env);
-  if (p === "/api/auth/login" && m === "POST") return login(request, env);
+  const v2 = (await routeAuthV2(request, env, url)) ?? (await routePasskeys(request, env, url));
+  if (v2) return v2;
   if (p === "/api/auth/2fa" && m === "POST") return verifyLogin(request, env);
   if (p === "/api/auth/logout" && m === "POST") return logout(request, env);
   if (p === "/api/me" && m === "GET") {
@@ -228,63 +217,6 @@ async function route(request: Request, env: Env, url: URL): Promise<Response> {
 }
 
 // ---------- Auth ----------
-
-async function register(request: Request, env: Env): Promise<Response> {
-  await rateLimit(env, `register:${clientIp(request)}`, 10, FIFTEEN_MIN);
-  if (!(await readSiteSettings(env)).registrationOpen) {
-    throw new HttpError(403, "Sign-ups are closed right now. Ask an admin to create an account for you.");
-  }
-  const body = await readJson<{ username?: unknown; password?: unknown; displayName?: unknown }>(request);
-
-  const username = validUsername(body.username);
-  const password = validPassword(body.password, username);
-  const displayName = validDisplayName(body.displayName, username);
-
-  const existing = await env.DB.prepare("SELECT 1 FROM users WHERE username = ?1").bind(username).first();
-  if (existing) throw new HttpError(409, "That username is taken.");
-
-  const id = crypto.randomUUID();
-  const now = Date.now();
-  try {
-    await env.DB.prepare(
-      `INSERT INTO users (id, username, display_name, password_hash, created_at, last_login_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?5)`,
-    )
-      .bind(id, username, displayName, await hashPassword(password), now)
-      .run();
-  } catch (err) {
-    if (isUniqueViolation(err)) throw new HttpError(409, "That username is taken.");
-    throw err;
-  }
-
-  const { token, maxAge } = await createSession(env, id, {
-    device: describeDevice(request),
-    location: describeLocation(request),
-  });
-  return json({ user: await loadMe(env, id) }, 201, { "Set-Cookie": sessionCookie(token, maxAge) });
-}
-
-async function login(request: Request, env: Env): Promise<Response> {
-  const body = await readJson<{ username?: unknown; password?: unknown }>(request);
-  const username = typeof body.username === "string" ? body.username.trim() : "";
-  const password = typeof body.password === "string" ? body.password : "";
-
-  await rateLimit(env, `login-ip:${clientIp(request)}`, 20, FIFTEEN_MIN);
-  await rateLimit(env, `login-user:${username.toLowerCase()}`, 10, FIFTEEN_MIN);
-
-  const row = await env.DB.prepare("SELECT id, password_hash, suspended_at FROM users WHERE username = ?1")
-    .bind(username)
-    .first<{ id: string; password_hash: string; suspended_at: number | null }>();
-
-  // Always run a hash check so response time doesn't reveal whether the username exists.
-  const ok = await verifyPassword(password, row?.password_hash ?? (await getDummyHash()));
-  if (!row || !ok) throw new HttpError(401, "Wrong username or password.");
-  // Only revealed after a correct password, so it can't be used to probe accounts.
-  if (row.suspended_at !== null) throw new HttpError(403, "This account has been suspended.");
-
-  // With two-step verification on, this returns a challenge and the session is only created after the code.
-  return startLogin(env, request, row.id);
-}
 
 async function logout(request: Request, env: Env): Promise<Response> {
   await deleteSession(env, request);
