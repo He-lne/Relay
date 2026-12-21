@@ -32,7 +32,6 @@ import {
   FileIcon,
   ImageIcon,
   MicIcon,
-  OnceIcon,
   PaperclipIcon,
   ReplyIcon,
   SendIcon,
@@ -40,6 +39,7 @@ import {
   TrashIcon,
   XIcon,
 } from "../ui";
+import { AttachItem, MediaPreview, type Pending } from "./ComposerParts";
 
 export interface ComposerHandle {
   addFile: (file: File) => void;
@@ -77,11 +77,10 @@ interface Props {
   placeholder?: string;
 }
 
-type Pending =
-  { kind: "image"; image: PreparedImage; url: string } | { kind: "video"; video: PreparedVideo; url: string };
-
 const TYPING_SEND_INTERVAL = 2500;
+
 const TYPING_IDLE_MS = 3000;
+
 const MAX_INPUT_HEIGHT = 160;
 
 export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
@@ -769,122 +768,3 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
     </div>
   );
 });
-
-function AttachItem({
-  icon,
-  color,
-  label,
-  onClick,
-}: {
-  icon: React.ReactNode;
-  color: string;
-  label: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="menuitem"
-      onClick={onClick}
-      className="flex w-full items-center gap-3 px-3 py-2 text-left text-sm font-medium transition hover:bg-zinc-100 dark:hover:bg-zinc-700/60"
-    >
-      <span className={`flex size-9 items-center justify-center rounded-full text-white ${color}`}>{icon}</span>
-      {label}
-    </button>
-  );
-}
-
-function MediaPreview({
-  pending,
-  title,
-  onCancel,
-  onSend,
-}: {
-  pending: Pending;
-  title: string;
-  onCancel: () => void;
-  onSend: (caption: string, viewOnce: boolean) => void;
-}) {
-  const [caption, setCaption] = useState("");
-  const [viewOnce, setViewOnce] = useState(false);
-  const isImage = pending.kind === "image";
-
-  useEffect(() => {
-    const onKey = (e: globalThis.KeyboardEvent) => e.key === "Escape" && onCancel();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onCancel]);
-
-  return (
-    <div
-      className="fade-in fixed inset-0 z-50 flex flex-col bg-zinc-950"
-      role="dialog"
-      aria-modal="true"
-      aria-label={isImage ? "Send photo" : "Send video"}
-    >
-      <div className="flex items-center justify-between p-3 text-white">
-        <button onClick={onCancel} className="rounded-full bg-white/10 p-2 hover:bg-white/20" aria-label="Cancel">
-          <XIcon className="size-5" />
-        </button>
-        <span className="text-sm text-white/80">
-          Send to {title}
-          {pending.kind === "video" && ` · ${formatBytes(pending.video.blob.size)}`}
-        </span>
-        <span className="size-9" />
-      </div>
-      <div className="flex min-h-0 flex-1 items-center justify-center p-4">
-        {isImage ? (
-          <img
-            src={pending.url}
-            alt="Preview"
-            className={`pop-in max-h-full max-w-full rounded-lg object-contain transition ${viewOnce ? "blur-sm" : ""}`}
-          />
-        ) : (
-          <video
-            src={pending.url}
-            controls
-            playsInline
-            className={`pop-in max-h-full max-w-full rounded-lg transition ${viewOnce ? "blur-sm" : ""}`}
-          />
-        )}
-      </div>
-      <form
-        className="mx-auto flex w-full max-w-2xl items-end gap-2 p-3"
-        style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
-        onSubmit={(e) => {
-          e.preventDefault();
-          onSend(caption.trim(), viewOnce);
-        }}
-      >
-        <button
-          type="button"
-          onClick={() => setViewOnce((v) => !v)}
-          aria-pressed={viewOnce}
-          className={`flex h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium transition ${
-            viewOnce ? "bg-accent text-accent-ink" : "bg-white/10 text-white hover:bg-white/20"
-          }`}
-          title="View once: they can open it one time, then it's gone"
-        >
-          <OnceIcon className="size-5" />
-          {viewOnce ? "View once" : "Keep"}
-        </button>
-        <input
-          value={caption}
-          onChange={(e) => setCaption(e.target.value)}
-          placeholder={viewOnce ? `View-once ${isImage ? "photos" : "videos"} can't have captions` : "Add a caption…"}
-          disabled={viewOnce}
-          maxLength={LIMITS.messageMax}
-          autoFocus
-          className="h-11 min-w-0 flex-1 rounded-full bg-white/10 px-4 text-sm text-white outline-none placeholder:text-white/50 focus:bg-white/15 disabled:opacity-50"
-        />
-        <button
-          type="submit"
-          className="flex size-11 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink shadow-sm transition hover:opacity-90 active:scale-95"
-          aria-label={isImage ? "Send photo" : "Send video"}
-        >
-          <SendIcon className="size-5 -translate-x-px translate-y-px" />
-        </button>
-      </form>
-    </div>
-  );
-}
