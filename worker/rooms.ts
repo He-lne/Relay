@@ -497,6 +497,8 @@ export async function declineRequest(request: Request, env: Env, roomId: string)
   if (row.status !== "pending") throw new HttpError(400, "This conversation was already accepted.");
   const members = await roomMemberIds(env.DB, roomId);
   await env.DB.prepare("DELETE FROM rooms WHERE id = ?1").bind(roomId).run();
+  const stub = room(env, roomId);
+  await Promise.all(members.map((id) => stub.removeMember(id).catch(() => undefined)));
   await invalidateRooms(env, [roomId]);
   await lobby(env).notify(members, { type: "rooms-changed" });
   return json({ ok: true });

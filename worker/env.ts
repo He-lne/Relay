@@ -32,14 +32,18 @@ const MAX_INVALIDATIONS = 40;
  * deduplicated, run in parallel and capped; any room past the cap fixes itself within the 60 s TTL.
  */
 export async function invalidateRooms(env: Env, roomIds: Iterable<string>): Promise<void> {
-  const ids = [...new Set(roomIds)].slice(0, MAX_INVALIDATIONS);
-  await Promise.all(
-    ids.map((id) =>
-      room(env, id)
-        .membersChanged()
-        .catch(() => undefined),
-    ),
-  );
+  const ids = [...new Set(roomIds)];
+  for (let i = 0; i < ids.length; i += MAX_INVALIDATIONS) {
+    await Promise.all(
+      ids.slice(i, i + MAX_INVALIDATIONS).map((id) =>
+        room(env, id)
+          .membersChanged()
+          .catch((err: unknown) => {
+            console.warn("invalidateRooms failed", err instanceof Error ? err.name : "error");
+          }),
+      ),
+    );
+  }
 }
 
 /** Every chat this person is in (one D1 read, only on rare settings or account changes). */

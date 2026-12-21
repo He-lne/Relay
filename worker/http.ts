@@ -21,6 +21,9 @@ export async function readJson<T>(request: Request, maxChars = 16_000): Promise<
   if (!request.headers.get("Content-Type")?.includes("application/json")) {
     throw new HttpError(415, "Expected a JSON body.");
   }
+  // UTF-8 uses at most 3 bytes per UTF-16 unit, so more bytes than that means too many characters.
+  const declared = Number(request.headers.get("Content-Length"));
+  if (Number.isFinite(declared) && declared > maxChars * 3) throw new HttpError(413, "Request is too large.");
   const text = await request.text();
   if (text.length > maxChars) throw new HttpError(413, "Request is too large.");
   try {

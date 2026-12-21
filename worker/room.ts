@@ -388,9 +388,12 @@ export class ChatRoom extends DurableObject<Env> {
       const gen = this.stateGen;
       const fresh = await this.loadState(roomId);
       // An invalidation arrived while loading: the data may predate it, so load once more.
-      if (gen !== this.stateGen && attempt < 2) continue;
-      if (gen === this.stateGen) this.state = fresh;
-      return fresh;
+      if (gen === this.stateGen) {
+        this.state = fresh;
+        return fresh;
+      }
+      // Never use possibly stale membership: after the retries, fail the send closed.
+      if (attempt >= 3) throw new UserError("Couldn't verify this chat right now. Please try again.");
     }
   }
 
