@@ -46,8 +46,11 @@ function mimeFor(kind: MediaKind, container: Container | null): string | null {
 /** Strips paths, control characters and anything odd from an uploaded file's name. */
 export function cleanFileName(raw: string | null): string {
   const base = (raw ?? "").split(/[\\/]/).pop() ?? "";
-  const cleaned = base
-    .replace(/[\u0000-\u001f\u007f<>:"|?*]/g, "")
+  const noControl = Array.from(base)
+    .filter((c) => c.charCodeAt(0) > 0x1f && c.charCodeAt(0) !== 0x7f)
+    .join("");
+  const cleaned = noControl
+    .replace(/[<>:"|?*]/g, "")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, LIMITS.fileNameMax);

@@ -809,7 +809,7 @@ export function ChatPane({
           }
           // Show it right away; the server's totals replace this a moment later.
           patch(a.message.id, (m) => {
-            const votes = { ...(m.votes ?? {}) };
+            const votes = { ...m.votes };
             if (a.options.length) votes[me.id] = a.options;
             else delete votes[me.id];
             return { ...m, votes };
