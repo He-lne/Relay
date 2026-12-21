@@ -11,3 +11,4 @@ Phase 0 steps 2+3 (tests) and 4+5 (split, lazy) in parallel; then 6,7,9,10,11,12
 
 - 2026-12-21: baseline docs committed.
 - Phase 0 step 1 done (npm run check, e2e work; see docs/BASELINE.md).
+- Phase 0 step 2 done (42 worker tests, 0022b5a). Step 3-5 agent running; then 6 (needs client split done), 7 (worker, running), 9, 10, 11, 12.

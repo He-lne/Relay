@@ -18,3 +18,6 @@
 - Prettier: printWidth 120, trailingComma all (matches existing style, smallest diff). `migrations`, `public`, `package-lock.json` are not formatted.
 - Playwright: `@playwright/test` pinned to 1.64.1 to match nixpkgs `playwright-driver.browsers`; `scripts/e2e.mjs` resolves browsers through nix automatically. Four projects: 1440/390 px x light/dark.
 - Test files are excluded from the app/worker tsconfigs and checked by `tsconfig.test.json`, so app builds never see test types.
+- Named subagents (test-automator etc.) are not registered in this session; use general-purpose agents told to read .claude/agents/<name>.md and act as that role.
+- Finding: owner endpoint GET /api/admin/rooms/:id/messages returns plaintext (audited). Kept as-is for now (pinned by test); removed in Phase 2 when all content becomes ciphertext, so no endpoint can return content.
+- WS origin failures to return a 403 Response instead of throwing (fixes skipped test).
