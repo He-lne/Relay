@@ -18,6 +18,6 @@ Phase 0 steps 2+3 (tests) and 4+5 (split, lazy) in parallel; then 6,7,9,10,11,12
 
 ## i18n scaffold (Phase 0 step 10)
 
-Done: src/i18n (en/ar/fr, useT, plurals, Intl helpers, picker, tests), logical Tailwind classes in src/components (except ChatLayout/ChatPane/ChatPanels, still physical: convert after the other agents commit), dir=auto on message text.
+Done: src/i18n (en/ar/fr, useT, plurals, Intl helpers, picker, tests), logical Tailwind classes in src/components (all components), dir=auto on message text.
 Translated: AuthScreen, PasswordStrength, Sidebar + sidebar/_, Composer(+Parts), Dialogs, SettingsDialog shell, RoomAvatar names, relative time.
 Still English (translate in later phases): ChatLayout, ChatPane/ChatInfo/ChatExtras/GroupSettings/Members/MessageBubble/MessageMenu/PollDialog/SearchPanel/SecretPanels/SharedContent/VoicePlayer, all settings tabs, admin/_, CallScreen/CallPill, LockScreen, QuickSwitcher, DeviceHelp, InviteDialog, ImageViewer, ui.tsx labels, shared/password.ts messages, server error messages.
