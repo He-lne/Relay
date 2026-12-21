@@ -4,22 +4,19 @@ import {
   disappearLabel,
   SLOW_MODE_OPTIONS,
   type MediaKind,
-  type MediaMeta,
   type Me,
   type Message,
-  type MessageKind,
   type PollInfo,
   type Room,
   type ScheduledMessage,
   type User,
 } from "../../../shared/types";
 import { api, ApiError, fetchMedia, mediaUrl } from "../../lib/api";
-import { formatDayDivider, formatRelative, sameDay } from "../../lib/format";
+import { formatRelative, sameDay } from "../../lib/format";
 import type { PreparedImage, PreparedVideo, Recording } from "../../lib/media";
 import { sendToRoom } from "../../lib/sendToRoom";
 import { useRoomSocket, type SocketEvent } from "../../lib/useRoomSocket";
 import { useSecret } from "../../lib/useSecret";
-import type { SecretState } from "../../lib/e2e";
 import { type Presence } from "../ChatLayout";
 import { CallPill, useCallMinimized } from "../CallScreen";
 import { ChatInfo } from "./ChatInfo";
@@ -50,58 +47,17 @@ import {
   VideoIcon,
   XIcon,
 } from "../ui";
-
-const GROUP_WINDOW_MS = 5 * 60 * 1000;
-const TYPING_EXPIRE_MS = 5000;
-
-function byTime(a: Message, b: Message) {
-  return a.createdAt - b.createdAt || a.id.localeCompare(b.id);
-}
-
-/** Merge server messages into the list by id, replacing optimistic copies and keeping their local previews. */
-function merge(prev: UiMessage[], incoming: Message[]): UiMessage[] {
-  const map = new Map(prev.map((m) => [m.id, m]));
-  for (const m of incoming) {
-    const optimistic = m.clientId ? map.get(m.clientId) : undefined;
-    if (m.clientId) map.delete(m.clientId);
-    const existing = map.get(m.id);
-    map.set(m.id, {
-      ...m,
-      // Keep the original client id so the React key (and the rendered bubble) stays the same.
-      clientId: m.clientId ?? existing?.clientId,
-      localUrl: optimistic?.localUrl ?? existing?.localUrl,
-    });
-  }
-  return [...map.values()].sort(byTime);
-}
-
-/** Replaces the visible window (after a jump), keeping messages still being sent. */
-function replaceWindow(prev: UiMessage[], incoming: Message[]): UiMessage[] {
-  return merge(
-    prev.filter((m) => m.status),
-    incoming,
-  );
-}
-
-interface Outgoing {
-  kind: MessageKind;
-  body: string;
-  replyToId?: string;
-  blob?: Blob;
-  name?: string;
-  meta?: Pick<MediaMeta, "width" | "height" | "duration" | "waveform" | "viewOnce" | "poll">;
-  mediaId?: string;
-  /** No alerts or sounds for the people receiving it. */
-  silent?: boolean;
-  /** Upload in flight (don't start a second one on reconnect). */
-  uploading?: boolean;
-  /** Actually handed to an open socket (never re-sent automatically, to avoid duplicates). */
-  sent?: boolean;
-  /** Gives up and shows "Not sent" if the connection doesn't come back in time. */
-  giveUp?: number;
-}
-
-const OFFLINE_GRACE_MS = 20_000;
+import {
+  GROUP_WINDOW_MS,
+  TYPING_EXPIRE_MS,
+  merge,
+  replaceWindow,
+  type Outgoing,
+  OFFLINE_GRACE_MS,
+} from "./messageList";
+import { highlight, DayDivider, TypingBubble, pinLabel } from "./ChatBits";
+import { RequestPanel, BlockPanel } from "./ChatPanels";
+import { SecretIntro, SecretPanel } from "./SecretPanels";
 
 interface Props {
   room: Room;
@@ -1557,273 +1513,4 @@ export function ChatPane({
       )}
     </div>
   );
-}
-
-function highlight(el: HTMLElement) {
-  el.animate([{ backgroundColor: "rgb(250 204 21 / 0.3)" }, { backgroundColor: "transparent" }], {
-    duration: 1600,
-    easing: "ease-out",
-  });
-}
-
-function DayDivider({ ts }: { ts: number }) {
-  return (
-    <div className="my-4 flex justify-center" role="separator">
-      <span className="rounded-full bg-white px-3 py-1 text-xs font-medium text-zinc-500 shadow-sm ring-1 ring-zinc-900/5 dark:bg-zinc-900 dark:text-zinc-400 dark:ring-white/5">
-        {formatDayDivider(ts)}
-      </span>
-    </div>
-  );
-}
-
-function TypingBubble() {
-  return (
-    <div className="fade-in mt-3 flex items-start" aria-label="Someone is typing">
-      <div className="flex gap-1 rounded-2xl bg-white px-4 py-3.5 shadow-sm ring-1 ring-zinc-900/5 dark:bg-zinc-800 dark:ring-white/5">
-        <span className="typing-dot size-1.5 rounded-full bg-zinc-400" />
-        <span className="typing-dot size-1.5 rounded-full bg-zinc-400" />
-        <span className="typing-dot size-1.5 rounded-full bg-zinc-400" />
-      </div>
-    </div>
-  );
-}
-
-/** Shown instead of the message box until a message request is accepted. */
-function RequestPanel({
-  incoming,
-  name,
-  busy,
-  onAccept,
-  onDecline,
-}: {
-  incoming: boolean;
-  name: string;
-  busy: "accept" | "decline" | null;
-  onAccept: () => void;
-  onDecline: () => void;
-}) {
-  return (
-    <div
-      className="border-t border-zinc-200 bg-white px-4 py-4 dark:border-zinc-800 dark:bg-zinc-900"
-      style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}
-    >
-      <div className="mx-auto max-w-md text-center">
-        {incoming ? (
-          <>
-            <p className="font-semibold">{name} wants to connect</p>
-            <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-              They can't message, call or see when you're online until you accept.
-            </p>
-            <div className="mt-4 flex gap-2">
-              <button
-                onClick={onDecline}
-                disabled={busy !== null}
-                className="flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-red-600 ring-1 ring-zinc-200 transition hover:bg-red-50 disabled:opacity-50 dark:text-red-400 dark:ring-zinc-700 dark:hover:bg-red-950/40"
-              >
-                {busy === "decline" && <Spinner />}
-                Decline
-              </button>
-              <button
-                onClick={onAccept}
-                disabled={busy !== null}
-                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-accent-ink transition hover:opacity-90 disabled:opacity-50"
-              >
-                {busy === "accept" && <Spinner />}
-                Accept
-              </button>
-            </div>
-          </>
-        ) : (
-          <>
-            <p className="font-semibold">Request sent</p>
-            <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-              You can chat with {name} once they accept your request.
-            </p>
-            <button
-              onClick={onDecline}
-              disabled={busy !== null}
-              className="mt-3 inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-800 disabled:opacity-50 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
-            >
-              {busy === "decline" && <Spinner />}
-              Cancel request
-            </button>
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/** Shown instead of the message box when either person has blocked the other. */
-function BlockPanel({ blockedByMe, name, onUnblock }: { blockedByMe: boolean; name: string; onUnblock?: () => void }) {
-  return (
-    <div
-      className="border-t border-zinc-200 bg-white px-4 py-4 dark:border-zinc-800 dark:bg-zinc-900"
-      style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}
-    >
-      <div className="mx-auto max-w-md text-center">
-        {blockedByMe ? (
-          <>
-            <p className="text-sm text-zinc-500 dark:text-zinc-400">
-              You blocked <span className="font-medium text-zinc-700 dark:text-zinc-200">{name}</span>. They can't
-              message or call you.
-            </p>
-            {onUnblock && (
-              <button
-                onClick={onUnblock}
-                className="mt-3 inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-accent-ink transition hover:opacity-90"
-              >
-                Unblock
-              </button>
-            )}
-          </>
-        ) : (
-          <p className="text-sm text-zinc-500 dark:text-zinc-400">You can no longer message {name}.</p>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function pinLabel(m: Message): string {
-  switch (m.kind) {
-    case "image":
-      return "📷 Photo";
-    case "video":
-      return "🎥 Video";
-    case "voice":
-      return "🎤 Voice message";
-    case "file":
-      return `📄 ${m.meta?.name ?? "Document"}`;
-    default:
-      return "Message";
-  }
-}
-
-/** Empty secret chat: explains what's special about it. */
-function SecretIntro({ state, name }: { state: SecretState; name: string }) {
-  return (
-    <div className="mt-4 max-w-xs rounded-2xl bg-emerald-50 p-4 text-left text-sm text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200">
-      <p className="flex items-center gap-2 font-semibold">
-        <LockIcon className="size-4" /> Secret chat
-      </p>
-      <ul className="mt-2 list-disc space-y-1 pl-5 text-xs leading-relaxed">
-        <li>End-to-end encrypted: only you and {name} can read it. Not the server, not the admins.</li>
-        <li>Lives only on the two devices that set it up.</li>
-        <li>Text only. Can't be forwarded. Supports disappearing messages.</li>
-      </ul>
-      {state.kind === "ready" && (
-        <p
-          className="mx-auto mt-3 grid w-fit grid-cols-4 gap-x-3 text-center text-lg"
-          title="Encryption key: compare it with theirs"
-        >
-          {state.fingerprint.map((e, i) => (
-            <span key={i}>{e}</span>
-          ))}
-        </p>
-      )}
-    </div>
-  );
-}
-
-/** Shown instead of the message box while a secret chat isn't usable on this device. */
-function SecretPanel({
-  state,
-  name,
-  busy,
-  onAccept,
-  onDecline,
-  onEnd,
-}: {
-  state: SecretState;
-  name: string;
-  busy: "accept" | "decline" | null;
-  onAccept: () => void;
-  onDecline: () => void;
-  onEnd: () => void;
-}) {
-  const shell = (children: React.ReactNode) => (
-    <div
-      className="border-t border-zinc-200 bg-white px-4 py-4 dark:border-zinc-800 dark:bg-zinc-900"
-      style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}
-    >
-      <div className="mx-auto max-w-md text-center">{children}</div>
-    </div>
-  );
-  switch (state.kind) {
-    case "loading":
-      return shell(
-        <div className="flex justify-center text-zinc-400">
-          <Spinner />
-        </div>,
-      );
-    case "invite":
-      return shell(
-        <>
-          <p className="flex items-center justify-center gap-2 font-semibold text-emerald-700 dark:text-emerald-400">
-            <LockIcon className="size-4" /> {name} invited you to a secret chat
-          </p>
-          <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-            Accepting creates encryption keys on <strong>this device</strong>. The chat will only be readable here.
-          </p>
-          <div className="mt-4 flex gap-2">
-            <button
-              onClick={onDecline}
-              disabled={busy !== null}
-              className="flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-red-600 ring-1 ring-zinc-200 transition hover:bg-red-50 disabled:opacity-50 dark:text-red-400 dark:ring-zinc-700 dark:hover:bg-red-950/40"
-            >
-              {busy === "decline" && <Spinner />}
-              Decline
-            </button>
-            <button
-              onClick={onAccept}
-              disabled={busy !== null}
-              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-50"
-            >
-              {busy === "accept" && <Spinner />}
-              Accept here
-            </button>
-          </div>
-        </>,
-      );
-    case "waiting":
-      return shell(
-        <>
-          <p className="font-semibold">Waiting for {name}</p>
-          <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-            They need to open Relay and accept. You'll be able to write as soon as they do.
-          </p>
-          <button
-            onClick={onDecline}
-            disabled={busy !== null}
-            className="mt-3 inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-800 disabled:opacity-50 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
-          >
-            {busy === "decline" && <Spinner />}
-            Cancel invitation
-          </button>
-        </>,
-      );
-    case "unsupported":
-      return shell(
-        <p className="text-sm text-zinc-500 dark:text-zinc-400">
-          This browser can't do secret chats. Try an up-to-date Chrome, Edge, Firefox or Safari.
-        </p>,
-      );
-    default:
-      return shell(
-        <>
-          <p className="font-semibold">This secret chat lives on another device</p>
-          <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-            Secret chats can only be read on the device where they were set up (signing out also removes them). Open it
-            there, or end it and start a new one here.
-          </p>
-          <button
-            onClick={onEnd}
-            className="mt-3 inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-semibold text-red-600 ring-1 ring-red-600/25 transition hover:bg-red-50 dark:text-red-400 dark:ring-red-400/25 dark:hover:bg-red-950/40"
-          >
-            End secret chat
-          </button>
-        </>,
-      );
-  }
 }
