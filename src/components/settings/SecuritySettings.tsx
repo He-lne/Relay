@@ -1,10 +1,17 @@
 import qrcode from "qrcode-generator";
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { SESSION_IDLE_OPTIONS, type Me, type SecurityOverview, type SessionInfo } from "../../shared/types";
-import { api, ApiError } from "../lib/api";
-import { formatRelative } from "../lib/format";
-import { AUTO_LOCK_OPTIONS, clearPasscode, LOCK_EVENT, passcodeFor, setAutoLock, setPasscode } from "../lib/passcode";
-import { ConfirmDialog, Sheet } from "./Dialogs";
+import { SESSION_IDLE_OPTIONS, type Me, type SecurityOverview, type SessionInfo } from "../../../shared/types";
+import { api, ApiError } from "../../lib/api";
+import { formatRelative } from "../../lib/format";
+import {
+  AUTO_LOCK_OPTIONS,
+  clearPasscode,
+  LOCK_EVENT,
+  passcodeFor,
+  setAutoLock,
+  setPasscode,
+} from "../../lib/passcode";
+import { ConfirmDialog, Sheet } from "../Dialogs";
 import {
   CheckIcon,
   CopyIcon,
@@ -15,7 +22,7 @@ import {
   ShieldIcon,
   SmartphoneIcon,
   Spinner,
-} from "./ui";
+} from "../ui";
 
 const errText = (e: unknown) =>
   e instanceof ApiError ? e.message : e instanceof Error ? e.message : "Something went wrong.";

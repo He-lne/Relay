@@ -7,9 +7,9 @@ import {
   type AuditEntry,
   type Me,
   type Role,
-} from "../../shared/types";
-import { api, ApiError } from "../lib/api";
-import { formatDateTime, formatRelative } from "../lib/format";
+} from "../../../shared/types";
+import { api, ApiError } from "../../lib/api";
+import { formatDateTime, formatRelative } from "../../lib/format";
 import { AdminReports } from "./AdminReports";
 import { OwnerConversations } from "./OwnerConversations";
 import {
@@ -24,7 +24,7 @@ import {
   ShieldIcon,
   Spinner,
   XIcon,
-} from "./ui";
+} from "../ui";
 
 type Tab = "overview" | "users" | "reports" | "conversations" | "site" | "audit";
 

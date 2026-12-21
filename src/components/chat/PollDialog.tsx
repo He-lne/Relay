@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { LIMITS, type PollInfo } from "../../shared/types";
-import { Sheet } from "./Dialogs";
-import { PlusIcon, XIcon } from "./ui";
+import { LIMITS, type PollInfo } from "../../../shared/types";
+import { Sheet } from "../Dialogs";
+import { PlusIcon, XIcon } from "../ui";
 
 const input =
   "w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-sm outline-none transition placeholder:text-zinc-400 focus:border-accent focus:ring-4 focus:ring-accent/15 dark:border-zinc-700 dark:bg-zinc-800";

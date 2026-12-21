@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
-import type { MediaMeta } from "../../shared/types";
-import { formatDuration } from "../lib/media";
-import { PauseIcon, PlayIcon, Spinner } from "./ui";
+import type { MediaMeta } from "../../../shared/types";
+import { formatDuration } from "../../lib/media";
+import { PauseIcon, PlayIcon, Spinner } from "../ui";
 
 const PLAY_EVENT = "relay:voice-play";
 const RATES = [1, 1.5, 2] as const;

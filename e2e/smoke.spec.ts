@@ -3,9 +3,9 @@ import { expect, test, type Page } from "@playwright/test";
 const PASSWORD = "correct-Horse-9-battery";
 const uid = () => Math.random().toString(36).slice(2, 8);
 
-// Baseline screenshots (sign-in, chat, settings) per viewport and colour scheme.
+// Screenshots go to test-results/shots; run with BASELINE=1 to refresh the committed e2e/baseline set.
 const shot = (page: Page, name: string, project: string) =>
-  page.screenshot({ path: `e2e/baseline/${project}-${name}.png` });
+  page.screenshot({ path: `${process.env.BASELINE ? "e2e/baseline" : "test-results/shots"}/${project}-${name}.png` });
 
 test("the sign-in screen loads", async ({ page }, info) => {
   await page.goto("/");

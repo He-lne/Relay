@@ -22,11 +22,11 @@ import {
   type Settings,
   type Theme,
   type Wallpaper,
-} from "../../shared/types";
-import { api, ApiError } from "../lib/api";
-import { createAudioContext, micConstraints, processMic, type VoiceSettings } from "../lib/audio";
-import { hasAnySecretKeys } from "../lib/e2e";
-import { deviceProblem, prepareAvatar, type DeviceProblem } from "../lib/media";
+} from "../../../shared/types";
+import { api, ApiError } from "../../lib/api";
+import { createAudioContext, micConstraints, processMic, type VoiceSettings } from "../../lib/audio";
+import { hasAnySecretKeys } from "../../lib/e2e";
+import { deviceProblem, prepareAvatar, type DeviceProblem } from "../../lib/media";
 import {
   canInstall,
   disablePush,
@@ -36,14 +36,14 @@ import {
   onInstallChange,
   pushStatus,
   type PushStatus,
-} from "../lib/pwa";
-import { playMessageSound } from "../lib/sound";
-import { ConfirmDialog } from "./Dialogs";
-import { PasswordStrength } from "./PasswordStrength";
+} from "../../lib/pwa";
+import { playMessageSound } from "../../lib/sound";
+import { ConfirmDialog } from "../Dialogs";
+import { PasswordStrength } from "../PasswordStrength";
 import { SecuritySettings } from "./SecuritySettings";
-import { profileLink } from "./InviteDialog";
-import { passwordProblem } from "../../shared/password";
-import { DeviceHelp } from "./DeviceHelp";
+import { profileLink } from "../InviteDialog";
+import { passwordProblem } from "../../../shared/password";
+import { DeviceHelp } from "../DeviceHelp";
 import {
   AlertIcon,
   Avatar,
@@ -67,7 +67,7 @@ import {
   TrashIcon,
   UserIcon,
   XIcon,
-} from "./ui";
+} from "../ui";
 
 type Section = "profile" | "appearance" | "chats" | "notifications" | "privacy" | "voice" | "data";
 

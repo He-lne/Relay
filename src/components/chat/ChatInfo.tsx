@@ -14,18 +14,18 @@ import {
   type Profile,
   type Room,
   type User,
-} from "../../shared/types";
-import { api, ApiError, avatarUrl, mediaUrl } from "../lib/api";
-import type { SecretState } from "../lib/e2e";
-import { formatDateTime, formatRelative } from "../lib/format";
-import { formatDuration } from "../lib/media";
-import type { Presence } from "./ChatLayout";
-import { AddMembersDialog, PopMenu, type MenuItem } from "./Dialogs";
-import { inviteLink } from "./InviteDialog";
+} from "../../../shared/types";
+import { api, ApiError, avatarUrl, mediaUrl } from "../../lib/api";
+import type { SecretState } from "../../lib/e2e";
+import { formatDateTime, formatRelative } from "../../lib/format";
+import { formatDuration } from "../../lib/media";
+import type { Presence } from "../ChatLayout";
+import { AddMembersDialog, PopMenu, type MenuItem } from "../Dialogs";
+import { inviteLink } from "../InviteDialog";
 import { ReportDialog } from "./ChatExtras";
-import { prepareAvatar } from "../lib/media";
-import { ImageViewer } from "./ImageViewer";
-import { RoomAvatar, roomTitle } from "./RoomAvatar";
+import { prepareAvatar } from "../../lib/media";
+import { ImageViewer } from "../ImageViewer";
+import { RoomAvatar, roomTitle } from "../RoomAvatar";
 import {
   AlertIcon,
   ArchiveIcon,
@@ -52,7 +52,7 @@ import {
   UserPlusIcon,
   VideoIcon,
   XIcon,
-} from "./ui";
+} from "../ui";
 import { VoicePlayer } from "./VoicePlayer";
 
 type Tab = GalleryTab | "starred";

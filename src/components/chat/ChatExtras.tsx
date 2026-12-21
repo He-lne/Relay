@@ -5,12 +5,12 @@ import {
   type ReportReason,
   type ScheduledMessage,
   type User,
-} from "../../shared/types";
-import { api, ApiError } from "../lib/api";
-import { formatDateTime } from "../lib/format";
-import { plainText } from "../lib/richText";
-import { Sheet } from "./Dialogs";
-import { Avatar, CheckIcon, SendIcon, Spinner, TrashIcon } from "./ui";
+} from "../../../shared/types";
+import { api, ApiError } from "../../lib/api";
+import { formatDateTime } from "../../lib/format";
+import { plainText } from "../../lib/richText";
+import { Sheet } from "../Dialogs";
+import { Avatar, CheckIcon, SendIcon, Spinner, TrashIcon } from "../ui";
 
 const input =
   "w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-sm outline-none transition placeholder:text-zinc-400 focus:border-accent focus:ring-4 focus:ring-accent/15 dark:border-zinc-700 dark:bg-zinc-800";

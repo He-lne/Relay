@@ -11,7 +11,7 @@ import {
   SelectIcon,
   StarIcon,
   TrashIcon,
-} from "./ui";
+} from "../ui";
 
 export const QUICK_REACTIONS = ["❤️", "😂", "😮", "😢", "🙏", "👍"];
 

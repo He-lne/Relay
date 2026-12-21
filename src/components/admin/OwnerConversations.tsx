@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { callLabel, formatBytes, isEncrypted, type AdminRoom, type Message } from "../../shared/types";
-import { api, ApiError } from "../lib/api";
-import { formatDayDivider, formatListTime, formatRelative, formatTime, sameDay } from "../lib/format";
+import { callLabel, formatBytes, isEncrypted, type AdminRoom, type Message } from "../../../shared/types";
+import { api, ApiError } from "../../lib/api";
+import { formatDayDivider, formatListTime, formatRelative, formatTime, sameDay } from "../../lib/format";
 import {
   AlertIcon,
   Avatar,
@@ -15,7 +15,7 @@ import {
   SearchIcon,
   Spinner,
   VideoIcon,
-} from "./ui";
+} from "../ui";
 
 type Member = AdminRoom["members"][number];
 

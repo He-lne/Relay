@@ -12,25 +12,25 @@ import {
   type Room,
   type ScheduledMessage,
   type User,
-} from "../../shared/types";
-import { api, ApiError, fetchMedia, mediaUrl } from "../lib/api";
-import { formatDayDivider, formatRelative, sameDay } from "../lib/format";
-import type { PreparedImage, PreparedVideo, Recording } from "../lib/media";
-import { sendToRoom } from "../lib/sendToRoom";
-import { useRoomSocket, type SocketEvent } from "../lib/useRoomSocket";
-import { useSecret } from "../lib/useSecret";
-import type { SecretState } from "../lib/e2e";
-import { type Presence } from "./ChatLayout";
-import { CallPill, useCallMinimized } from "./CallScreen";
+} from "../../../shared/types";
+import { api, ApiError, fetchMedia, mediaUrl } from "../../lib/api";
+import { formatDayDivider, formatRelative, sameDay } from "../../lib/format";
+import type { PreparedImage, PreparedVideo, Recording } from "../../lib/media";
+import { sendToRoom } from "../../lib/sendToRoom";
+import { useRoomSocket, type SocketEvent } from "../../lib/useRoomSocket";
+import { useSecret } from "../../lib/useSecret";
+import type { SecretState } from "../../lib/e2e";
+import { type Presence } from "../ChatLayout";
+import { CallPill, useCallMinimized } from "../CallScreen";
 import { ChatInfo } from "./ChatInfo";
 import { Composer, type ComposerHandle } from "./Composer";
-import { ConfirmDialog, ForwardDialog } from "./Dialogs";
+import { ConfirmDialog, ForwardDialog } from "../Dialogs";
 import { PollDialog } from "./PollDialog";
 import { ReportDialog, ScheduleDialog, ScheduledSheet, SeenBySheet } from "./ChatExtras";
-import { ImageViewer } from "./ImageViewer";
+import { ImageViewer } from "../ImageViewer";
 import { MessageBubble, type BubbleAction, type UiMessage } from "./MessageBubble";
 import { MessageMenu, type MenuAction } from "./MessageMenu";
-import { RoomAvatar, roomTitle } from "./RoomAvatar";
+import { RoomAvatar, roomTitle } from "../RoomAvatar";
 import { SearchPanel } from "./SearchPanel";
 import {
   AlertIcon,
@@ -49,7 +49,7 @@ import {
   TimerIcon,
   VideoIcon,
   XIcon,
-} from "./ui";
+} from "../ui";
 
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
 const TYPING_EXPIRE_MS = 5000;

@@ -19,7 +19,7 @@ import { plainText } from "../lib/richText";
 import { playMessageSound } from "../lib/sound";
 import { useLobbySocket } from "../lib/useRoomSocket";
 import { CallPill, CallScreen, useCallMinimized } from "./CallScreen";
-import { ChatPane } from "./ChatPane";
+import { ChatPane } from "./chat/ChatPane";
 import { ConfirmDialog, NewGroupDialog } from "./Dialogs";
 import { InviteDialog, readInviteFromUrl, readProfileFromUrl } from "./InviteDialog";
 import { QuickSwitcher } from "./QuickSwitcher";
@@ -30,8 +30,8 @@ import { ChatIcon, KeyIcon, LockIcon, Logo, WrenchIcon, XIcon } from "./ui";
 export { roomTitle };
 
 // Loaded only when opened, so the chat starts faster on phones.
-const AdminPanel = lazy(() => import("./AdminPanel").then((m) => ({ default: m.AdminPanel })));
-const SettingsDialog = lazy(() => import("./SettingsDialog").then((m) => ({ default: m.SettingsDialog })));
+const AdminPanel = lazy(() => import("./admin/AdminPanel").then((m) => ({ default: m.AdminPanel })));
+const SettingsDialog = lazy(() => import("./settings/SettingsDialog").then((m) => ({ default: m.SettingsDialog })));
 
 export interface Presence {
   online: boolean;

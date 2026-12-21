@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { Message } from "../../shared/types";
-import { api } from "../lib/api";
-import { formatDateTime } from "../lib/format";
-import { BackIcon, FileIcon, ImageIcon, SearchIcon, Spinner, VideoIcon, XIcon } from "./ui";
+import type { Message } from "../../../shared/types";
+import { api } from "../../lib/api";
+import { formatDateTime } from "../../lib/format";
+import { BackIcon, FileIcon, ImageIcon, SearchIcon, Spinner, VideoIcon, XIcon } from "../ui";
 
 /** Search inside a conversation; tapping a result jumps to it, loading old history if needed. */
 export function SearchPanel({

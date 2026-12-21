@@ -8,8 +8,8 @@ import {
   type ClipboardEvent,
   type KeyboardEvent,
 } from "react";
-import { BLOCKED_EXTENSIONS, fileExtension, formatBytes, LIMITS, type User } from "../../shared/types";
-import { getDraft, setDraft as saveDraft } from "../lib/drafts";
+import { BLOCKED_EXTENSIONS, fileExtension, formatBytes, LIMITS, type User } from "../../../shared/types";
+import { getDraft, setDraft as saveDraft } from "../../lib/drafts";
 import {
   canUseDevices,
   deviceProblem,
@@ -21,11 +21,11 @@ import {
   type PreparedImage,
   type PreparedVideo,
   type Recording,
-} from "../lib/media";
-import type { VoiceSettings } from "../lib/audio";
-import { DeviceHelp } from "./DeviceHelp";
+} from "../../lib/media";
+import type { VoiceSettings } from "../../lib/audio";
+import { DeviceHelp } from "../DeviceHelp";
 import type { UiMessage } from "./MessageBubble";
-import { Avatar, BellOffIcon, ChartIcon, ClockIcon } from "./ui";
+import { Avatar, BellOffIcon, ChartIcon, ClockIcon } from "../ui";
 import {
   CameraIcon,
   EditIcon,
@@ -39,7 +39,7 @@ import {
   Spinner,
   TrashIcon,
   XIcon,
-} from "./ui";
+} from "../ui";
 
 export interface ComposerHandle {
   addFile: (file: File) => void;

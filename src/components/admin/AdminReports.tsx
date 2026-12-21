@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { REPORT_REASONS, type AdminReport } from "../../shared/types";
-import { api, ApiError } from "../lib/api";
-import { formatRelative } from "../lib/format";
-import { Avatar, CheckIcon, LockIcon, Spinner } from "./ui";
+import { REPORT_REASONS, type AdminReport } from "../../../shared/types";
+import { api, ApiError } from "../../lib/api";
+import { formatRelative } from "../../lib/format";
+import { Avatar, CheckIcon, LockIcon, Spinner } from "../ui";
 
 const card = "rounded-2xl bg-white shadow-sm ring-1 ring-zinc-900/5 dark:bg-zinc-900 dark:ring-white/5";
 

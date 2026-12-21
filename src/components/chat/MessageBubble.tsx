@@ -6,11 +6,11 @@ import {
   type LinkPreview,
   type Message,
   type ReplyPreview,
-} from "../../shared/types";
-import { api, mediaUrl } from "../lib/api";
-import { formatTime } from "../lib/format";
-import { formatDuration } from "../lib/media";
-import { RichText } from "../lib/richText";
+} from "../../../shared/types";
+import { api, mediaUrl } from "../../lib/api";
+import { formatTime } from "../../lib/format";
+import { formatDuration } from "../../lib/media";
+import { RichText } from "../../lib/richText";
 import {
   CheckIcon,
   DownloadIcon,
@@ -29,7 +29,7 @@ import {
   Spinner,
   Ticks,
   VideoIcon,
-} from "./ui";
+} from "../ui";
 import { VoicePlayer } from "./VoicePlayer";
 
 export type UiMessage = Message & {
