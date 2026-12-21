@@ -13,5 +13,6 @@
     "noUnusedParameters": true,
     "types": ["@cloudflare/workers-types"]
   },
-  "include": ["worker", "shared"]
+  "include": ["worker", "shared"],
+  "exclude": ["**/__tests__/**", "**/*.test.ts"]
 }

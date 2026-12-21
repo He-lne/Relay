@@ -14,3 +14,7 @@
 ## Autonomous-run decisions (agent, 2026-12-21)
 
 - Phase 0 step 8 (rate limits): dropped, as the plan itself proposes (near-zero saving, would loosen per-user limits).
+- Tooling (Phase 0 step 1): use `@cloudflare/vitest-plugin` (the renamed `@cloudflare/vitest-pool-workers`) with vitest 4.1 (vitest 5 prints node:inspector errors in workerd). Works with Vite 8 and wrangler 4. Vitest projects: `client` (happy-dom) and `worker` (workerd, real D1 with migrations applied in a setup file). No Miniflare fallback needed.
+- Prettier: printWidth 120, trailingComma all (matches existing style, smallest diff). `migrations`, `public`, `package-lock.json` are not formatted.
+- Playwright: `@playwright/test` pinned to 1.64.1 to match nixpkgs `playwright-driver.browsers`; `scripts/e2e.mjs` resolves browsers through nix automatically. Four projects: 1440/390 px x light/dark.
+- Test files are excluded from the app/worker tsconfigs and checked by `tsconfig.test.json`, so app builds never see test types.

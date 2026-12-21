@@ -10,7 +10,16 @@
     "typecheck": "tsc -b",
     "db:migrate:local": "wrangler d1 migrations apply relay-chat-db --local",
     "db:migrate:remote": "wrangler d1 migrations apply relay-chat-db --remote",
-    "deploy": "npm run build && wrangler deploy"
+    "deploy": "npm run build && wrangler deploy",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "oxlint .",
+    "test": "vitest run",
+    "test:worker": "vitest run --project worker",
+    "test:client": "vitest run --project client",
+    "e2e": "node scripts/e2e.mjs",
+    "size": "node scripts/size.mjs",
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm run test && npm run build && npm run size"
   },
   "dependencies": {
     "@sapphi-red/web-noise-suppressor": "^0.4.1",
@@ -20,16 +29,21 @@
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.69.0",
+    "@cloudflare/vitest-plugin": "^1.13.1",
     "@cloudflare/workers-types": "^5.20261110.1",
+    "@playwright/test": "1.64.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "happy-dom": "^21.0.4",
+    "oxlint": "^1.98.0",
     "prettier": "^3.10.3",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
+    "vitest": "^4.1.12",
     "wrangler": "^4.160.1"
   }
 }
