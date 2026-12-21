@@ -1,10 +1,11 @@
-import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 import { type Me } from "../../../shared/types";
 import { hasAnySecretKeys } from "../../lib/e2e";
 import { LanguagePicker } from "../../i18n/LanguagePicker";
 import { useT, type BaseKey } from "../../i18n";
 import { loadSettingsStrings } from "../../i18n/settingsStrings";
 import { ConfirmDialog } from "../Dialogs";
+import { useDialog } from "../useDialog";
 import {
   Avatar,
   BackIcon,
@@ -122,17 +123,11 @@ export function SettingsDialog({
   );
   const [confirmLogout, setConfirmLogout] = useState<string | null>(null);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      // A sheet opened from Settings (2-step setup, passcode…) closes first, on its own.
-      if (document.querySelectorAll('[role="dialog"]').length > 1) return;
-      if (section && !window.matchMedia("(min-width: 768px)").matches) setSection(null);
-      else onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, section]);
+  // Escape: a sheet opened from Settings handles its own first. On phones it steps back to the list.
+  const dialog = useDialog(() => {
+    if (section && !window.matchMedia("(min-width: 768px)").matches) setSection(null);
+    else onClose();
+  });
 
   async function signOut() {
     setConfirmLogout((await hasAnySecretKeys()) ? t("settings.signOutKeys") : t("settings.signOutSimple"));
@@ -146,11 +141,12 @@ export function SettingsDialog({
       onClick={onClose}
     >
       <div
+        {...dialog}
         role="dialog"
         aria-modal="true"
         aria-label={t("settings.title")}
         onClick={(e) => e.stopPropagation()}
-        className="safe-top flex w-full flex-col overflow-hidden bg-white shadow-2xl md:h-[min(760px,92dvh)] md:max-w-4xl md:flex-row md:rounded-3xl dark:bg-zinc-900"
+        className="safe-top flex outline-none w-full flex-col overflow-hidden bg-white shadow-2xl md:h-[min(760px,92dvh)] md:max-w-4xl md:flex-row md:rounded-3xl dark:bg-zinc-900"
       >
         {/* Section list */}
         <nav
@@ -161,7 +157,7 @@ export function SettingsDialog({
             <h2 className="text-lg font-semibold">{t("settings.title")}</h2>
             <button
               onClick={onClose}
-              className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 md:hidden dark:hover:bg-zinc-800"
+              className="flex size-11 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 md:hidden dark:text-zinc-400 dark:hover:bg-zinc-800"
               aria-label={t("common.close")}
             >
               <XIcon className="size-5" />
@@ -170,7 +166,7 @@ export function SettingsDialog({
           <div className="flex-1 overflow-y-auto px-2 pb-2">
             <button
               onClick={() => setSection("profile")}
-              className="mb-2 flex w-full items-center gap-3 rounded-xl p-2 text-start hover:bg-zinc-100 md:hidden dark:hover:bg-zinc-800"
+              className="mb-2 flex min-h-11 w-full items-center gap-3 rounded-xl p-2 text-start hover:bg-zinc-100 md:hidden dark:hover:bg-zinc-800"
             >
               <Avatar name={me.displayName} seed={me.id} user={me} size="lg" />
               <span className="min-w-0">
@@ -186,7 +182,7 @@ export function SettingsDialog({
                   <button
                     onClick={() => setSection(s.id)}
                     aria-current={section === s.id ? "page" : undefined}
-                    className={`flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-start transition ${
+                    className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-start transition focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent ${
                       section === s.id ? "bg-accent/10 dark:bg-accent/20" : "hover:bg-zinc-100 dark:hover:bg-zinc-800"
                     }`}
                   >
@@ -201,7 +197,7 @@ export function SettingsDialog({
                         {t(s.hint)}
                       </span>
                     </span>
-                    <ChevronRightIcon className="size-4 text-zinc-400 md:hidden" />
+                    <ChevronRightIcon className="size-4 text-zinc-500 md:hidden rtl:-scale-x-100 dark:text-zinc-400" />
                   </button>
                 </li>
               ))}
@@ -210,7 +206,7 @@ export function SettingsDialog({
           <div className="border-t border-zinc-200 px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] dark:border-zinc-800">
             <button
               onClick={signOut}
-              className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-start text-sm font-medium text-red-600 transition hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"
+              className="flex min-h-11 w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-start text-sm font-medium text-red-600 transition focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"
             >
               <span className="flex size-8 items-center justify-center rounded-lg bg-red-500 text-white">
                 <LogoutIcon className="size-4" />
@@ -225,15 +221,15 @@ export function SettingsDialog({
           <div className="flex shrink-0 items-center gap-2 border-b border-zinc-200 px-3 py-3 md:px-6 md:py-4 dark:border-zinc-800">
             <button
               onClick={() => setSection(null)}
-              className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-100 md:hidden dark:hover:bg-zinc-800"
+              className="flex size-11 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 md:hidden dark:hover:bg-zinc-800"
               aria-label={t("settings.backTo")}
             >
-              <BackIcon className="size-5" />
+              <BackIcon className="size-5 rtl:-scale-x-100" />
             </button>
             <h3 className="flex-1 truncate text-base font-semibold md:text-lg">{current && t(current.label)}</h3>
             <button
               onClick={onClose}
-              className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+              className="flex size-11 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
               aria-label={t("settings.close")}
             >
               <XIcon className="size-5" />

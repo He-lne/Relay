@@ -47,7 +47,8 @@ export function RoomAvatar({ room, size = "md", online }: { room: Room; size?: k
       {avatar}
       <span
         className="absolute -bottom-0.5 -start-0.5 flex size-[45%] max-h-6 max-w-6 min-h-4 min-w-4 items-center justify-center rounded-full bg-emerald-600 text-white ring-2 ring-white dark:ring-zinc-900"
-        aria-label="Secret chat"
+        role="img"
+        aria-label={translate("room.secretChat")}
       >
         <LockIcon className="size-[65%]" />
       </span>

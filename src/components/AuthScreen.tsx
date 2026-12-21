@@ -192,18 +192,23 @@ function TwoFactorStep({
         <button
           type="button"
           onClick={onBack}
-          className="-ms-2 flex items-center gap-1 rounded-lg px-2 py-1 text-sm text-zinc-500 hover:bg-zinc-200/60 dark:hover:bg-zinc-900"
+          className="-ms-2 flex min-h-11 items-center gap-1 rounded-lg px-2 py-1 text-sm text-zinc-500 hover:bg-zinc-200/60 dark:hover:bg-zinc-900"
         >
-          <BackIcon className="size-4" /> {t("common.back")}
+          <BackIcon className="size-4 rtl:-scale-x-100" /> {t("common.back")}
         </button>
         <div className="flex flex-col items-center text-center">
           <span className="flex size-14 items-center justify-center rounded-2xl bg-accent/10 text-accent-fg">
             <KeyIcon className="size-7" />
           </span>
           <h1 className="mt-4 text-2xl font-semibold tracking-tight">{t("auth.2fa.title")}</h1>
-          <p className="mt-1.5 text-sm text-zinc-500 dark:text-zinc-400">
+          <p id="2fa-help" className="mt-1.5 text-sm text-zinc-500 dark:text-zinc-400">
             {recovery ? t("auth.2fa.recoveryHelp") : t("auth.2fa.codeHelp")}
           </p>
+          {!recovery && (
+            <p id="2fa-auto" className="sr-only">
+              {t("auth.2fa.autoSubmit")}
+            </p>
+          )}
         </div>
         {recovery ? (
           <input
@@ -216,6 +221,7 @@ function TwoFactorStep({
             spellCheck={false}
             autoFocus
             aria-label={t("auth.2fa.recoveryLabel")}
+            aria-describedby="2fa-help"
           />
         ) : (
           <input
@@ -232,8 +238,12 @@ function TwoFactorStep({
             placeholder="000000"
             autoFocus
             aria-label={t("auth.2fa.codeLabel")}
+            aria-describedby="2fa-help 2fa-auto"
           />
         )}
+        <p role="status" aria-live="polite" className="sr-only">
+          {busy ? t("auth.2fa.verifying") : ""}
+        </p>
         {error && <ErrorBox text={error} />}
         <button
           id="verify-2fa"
@@ -251,7 +261,7 @@ function TwoFactorStep({
             setCode("");
             setError(null);
           }}
-          className="w-full rounded-lg py-1.5 text-sm font-medium text-accent-fg hover:underline"
+          className="min-h-11 w-full rounded-lg py-1.5 text-sm font-medium text-accent-fg hover:underline"
         >
           {recovery ? t("auth.2fa.useApp") : t("auth.2fa.useRecovery")}
         </button>

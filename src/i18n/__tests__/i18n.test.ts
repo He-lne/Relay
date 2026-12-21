@@ -7,13 +7,16 @@ import { loadSettingsStrings } from "../settingsStrings";
 import settingsAr from "../settings/ar";
 import settingsEn from "../settings/en";
 import settingsFr from "../settings/fr";
+import tabsAr from "../tabs/ar";
+import tabsEn from "../tabs/en";
+import tabsFr from "../tabs/fr";
 
 const FORMS = /_(zero|one|two|few|many|other)$/;
 const base = (key: string) => key.replace(FORMS, "");
 const placeholders = (text: string) => new Set([...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]));
 // The on-demand packs (generated Settings page) are held to the same rules as the main files.
-const langs = { ar: { ...ar, ...settingsAr }, fr: { ...fr, ...settingsFr } } as const;
-const english = { ...(en as Record<string, string>), ...settingsEn };
+const langs = { ar: { ...ar, ...settingsAr, ...tabsAr }, fr: { ...fr, ...settingsFr, ...tabsFr } } as const;
+const english = { ...(en as Record<string, string>), ...settingsEn, ...tabsEn };
 
 /** Groups keys by their base: plural forms share one. */
 function groups(dict: Record<string, string>) {

@@ -2,10 +2,12 @@ import { useRef, useState } from "react";
 import { type Me, type Settings } from "../../../shared/types";
 import { api, ApiError } from "../../lib/api";
 import { AlertIcon, CheckIcon } from "../ui";
+import { Switch } from "../Switch";
+import { translate } from "../../i18n";
 
 export const inputClass =
   "w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-sm outline-none transition " +
-  "placeholder:text-zinc-400 focus:border-accent focus:ring-4 focus:ring-accent/15 " +
+  "placeholder:text-zinc-500 focus:border-accent dark:placeholder:text-zinc-400 focus:ring-4 focus:ring-accent/15 " +
   "dark:border-zinc-700 dark:bg-zinc-800";
 
 export const primaryButton =
@@ -15,7 +17,7 @@ export const primaryButton =
 export type Status = { kind: "error" | "success"; text: string } | null;
 
 export const errText = (e: unknown) =>
-  e instanceof ApiError ? e.message : e instanceof Error ? e.message : "Something went wrong.";
+  e instanceof ApiError ? e.message : e instanceof Error ? e.message : translate("common.error");
 
 export function useSettingSaver(me: Me, onMeUpdated: (me: Me) => void) {
   const [error, setError] = useState<string | null>(null);
@@ -168,18 +170,7 @@ export function ToggleRow({
         <p className="text-sm font-medium">{title}</p>
         <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{description}</p>
       </div>
-      <button
-        role="switch"
-        aria-checked={checked}
-        aria-label={title}
-        onClick={onChange}
-        disabled={disabled}
-        className={`relative h-6 w-11 shrink-0 rounded-full transition-colors before:absolute before:-inset-y-3 before:inset-x-0 before:content-[""] disabled:opacity-40 ${checked ? "bg-accent" : "bg-zinc-300 dark:bg-zinc-700"}`}
-      >
-        <span
-          className={`absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow transition-transform ${checked ? "translate-x-5" : ""}`}
-        />
-      </button>
+      <Switch checked={checked} onChange={() => onChange()} disabled={disabled} label={title} />
     </label>
   );
 }

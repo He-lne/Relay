@@ -3,6 +3,7 @@ import { type Me, type Message, type Room, type User } from "../../../shared/typ
 import type { SecretState } from "../../lib/e2e";
 import type { Presence } from "../ChatLayout";
 import { KeyIcon, LockIcon } from "../ui";
+import { SwitchTrack } from "../Switch";
 
 export interface Props {
   room: Room;
@@ -84,13 +85,7 @@ export function ToggleItem({
     >
       <span className="text-zinc-500 dark:text-zinc-400">{icon}</span>
       <span className="flex-1">{label}</span>
-      <span
-        className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${checked ? "bg-accent" : "bg-zinc-300 dark:bg-zinc-700"}`}
-      >
-        <span
-          className={`absolute top-0.5 left-0.5 size-4 rounded-full bg-white shadow transition-transform ${checked ? "translate-x-4" : ""}`}
-        />
-      </span>
+      <SwitchTrack checked={checked} size="sm" />
     </button>
   );
 }

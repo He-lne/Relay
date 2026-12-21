@@ -3,6 +3,7 @@ import type { NoiseSuppression, Settings, User } from "../../shared/types";
 import { avatarUrl } from "../lib/api";
 import { calls, type CallState } from "../lib/calls";
 import { DeviceHelp } from "./DeviceHelp";
+import { SwitchTrack } from "./Switch";
 import {
   AudioLinesIcon,
   Avatar,
@@ -419,13 +420,7 @@ function PanelToggle({ label, checked, onChange }: { label: string; checked: boo
       className="flex w-full items-center justify-between gap-3 rounded-xl px-1 py-1.5 text-start text-sm"
     >
       <span className="text-white/85">{label}</span>
-      <span
-        className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${checked ? "bg-emerald-500" : "bg-white/20"}`}
-      >
-        <span
-          className={`absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow transition-transform ${checked ? "translate-x-5" : ""}`}
-        />
-      </span>
+      <SwitchTrack checked={checked} onClass="bg-emerald-500" offClass="bg-white/20" />
     </button>
   );
 }

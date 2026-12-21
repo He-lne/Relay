@@ -2,10 +2,12 @@ import { useRef, useState, type FormEvent } from "react";
 import { LIMITS, type Me } from "../../../shared/types";
 import { api } from "../../lib/api";
 import { prepareAvatar } from "../../lib/media";
+import { useDynamicT } from "../../i18n";
 import { Avatar, CameraIcon, Spinner } from "../ui";
 import { inputClass, primaryButton, type Status, errText, StatusLine } from "./settingsShared";
 
 export function ProfileTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) => void }) {
+  const t = useDynamicT();
   const [displayName, setDisplayName] = useState(me.displayName);
   const [bio, setBio] = useState(me.bio);
   const [busy, setBusy] = useState<"save" | "avatar" | null>(null);
@@ -23,7 +25,7 @@ export function ProfileTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) 
       onMeUpdated(user);
       setDisplayName(user.displayName);
       setBio(user.bio);
-      setStatus({ kind: "success", text: "Profile saved." });
+      setStatus({ kind: "success", text: t("tab.profile.saved") });
     } catch (err) {
       setStatus({ kind: "error", text: errText(err) });
     } finally {
@@ -37,7 +39,7 @@ export function ProfileTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) 
     try {
       const { user } = await api.account.uploadAvatar(await prepareAvatar(file));
       onMeUpdated(user);
-      setStatus({ kind: "success", text: "Profile picture updated." });
+      setStatus({ kind: "success", text: t("tab.profile.pictureUpdated") });
     } catch (err) {
       setStatus({ kind: "error", text: errText(err) });
     } finally {
@@ -64,7 +66,7 @@ export function ProfileTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) 
           type="button"
           onClick={() => fileRef.current?.click()}
           className="group avatar-shape relative"
-          aria-label="Change profile picture"
+          aria-label={t("tab.profile.changePicture")}
           disabled={busy !== null}
         >
           <Avatar name={me.displayName} seed={me.id} user={me} size="xl" />
@@ -76,7 +78,7 @@ export function ProfileTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) 
           <p className="font-medium">{me.displayName}</p>
           <p className="text-sm text-zinc-500 dark:text-zinc-400">
             <bdi>@{me.username}</bdi>
-            {me.superAdmin ? " · Owner" : me.role === "admin" ? " · Admin" : ""}
+            {me.superAdmin ? ` · ${t("common.owner")}` : me.role === "admin" ? ` · ${t("common.admin")}` : ""}
           </p>
           <div className="flex justify-center gap-2 sm:justify-start">
             <button
@@ -85,7 +87,7 @@ export function ProfileTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) 
               disabled={busy !== null}
               className="rounded-lg px-2.5 py-1 text-sm font-medium text-accent-fg ring-1 ring-accent/30 transition hover:bg-accent/10 disabled:opacity-50"
             >
-              {me.avatarVersion ? "Change photo" : "Add photo"}
+              {me.avatarVersion ? t("tab.profile.changePhoto") : t("tab.profile.addPhoto")}
             </button>
             {me.avatarVersion && (
               <button
@@ -94,7 +96,7 @@ export function ProfileTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) 
                 disabled={busy !== null}
                 className="rounded-lg px-2.5 py-1 text-sm font-medium text-zinc-500 transition hover:bg-zinc-100 disabled:opacity-50 dark:hover:bg-zinc-800"
               >
-                Remove
+                {t("tab.profile.remove")}
               </button>
             )}
           </div>
@@ -113,7 +115,7 @@ export function ProfileTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) 
       </div>
 
       <label className="block">
-        <span className="mb-1.5 block text-sm font-medium">Display name</span>
+        <span className="mb-1.5 block text-sm font-medium">{t("auth.displayName")}</span>
         <input
           className={inputClass}
           value={displayName}
@@ -124,8 +126,8 @@ export function ProfileTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) 
       </label>
       <label className="block">
         <span className="mb-1.5 flex justify-between text-sm font-medium">
-          Bio
-          <span className="font-normal text-zinc-400 tabular-nums">
+          {t("tab.profile.bio")}
+          <span className="font-normal text-zinc-500 tabular-nums dark:text-zinc-400">
             {bio.length}/{LIMITS.bioMax}
           </span>
         </span>
@@ -135,14 +137,14 @@ export function ProfileTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) 
           value={bio}
           onChange={(e) => setBio(e.target.value)}
           maxLength={LIMITS.bioMax}
-          placeholder="A few words about you"
+          placeholder={t("tab.profile.bioPlaceholder")}
         />
       </label>
       <StatusLine status={status} />
       <div className="flex justify-end">
         <button type="submit" disabled={!changed || busy !== null} className={primaryButton}>
           {busy === "save" && <Spinner />}
-          Save profile
+          {t("tab.profile.save")}
         </button>
       </div>
     </form>

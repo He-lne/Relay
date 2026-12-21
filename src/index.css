@@ -675,3 +675,9 @@ body {
     padding-right: env(safe-area-inset-right);
   }
 }
+
+/* One visible keyboard focus ring for every control. Zero specificity: a component's own focus classes win. */
+:where(button, [role="button"], [role="radio"], [role="switch"], a[href], summary, select):focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}

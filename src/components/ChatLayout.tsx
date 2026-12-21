@@ -24,6 +24,8 @@ import { ConfirmDialog, NewGroupDialog } from "./Dialogs";
 import { InviteDialog, readInviteFromUrl, readProfileFromUrl } from "./InviteDialog";
 import { QuickSwitcher } from "./QuickSwitcher";
 import { shouldRefreshRooms } from "../lib/roomsSync";
+import { useT } from "../i18n";
+import { loadSettingsStrings } from "../i18n/settingsStrings";
 import { roomTitle } from "./RoomAvatar";
 import { Sidebar } from "./sidebar/Sidebar";
 import { ChatIcon, KeyIcon, LockIcon, Logo, WrenchIcon, XIcon } from "./ui";
@@ -32,7 +34,11 @@ export { roomTitle };
 
 // Loaded only when opened, so the chat starts faster on phones.
 const AdminPanel = lazy(() => import("./admin/AdminPanel").then((m) => ({ default: m.AdminPanel })));
-const SettingsDialog = lazy(() => import("./settings/SettingsDialog").then((m) => ({ default: m.SettingsDialog })));
+/** The dialog and the strings of its tabs are separate chunks, fetched together when Settings first opens. */
+const SettingsDialog = lazy(async () => {
+  const [m] = await Promise.all([import("./settings/SettingsDialog"), loadSettingsStrings()]);
+  return { default: m.SettingsDialog };
+});
 const CallScreen = lazy(() => import("./CallScreen").then((m) => ({ default: m.CallScreen })));
 
 export interface Presence {
@@ -50,6 +56,7 @@ export function ChatLayout({
   onLogout: () => void;
   onMeUpdated: (me: Me) => void;
 }) {
+  const t = useT();
   const [rooms, setRooms] = useState<Room[]>([]);
   const [roomsLoaded, setRoomsLoaded] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -566,7 +573,7 @@ export function ChatLayout({
             <p className="text-sm font-semibold">{alert.title}</p>
             <p className="mt-0.5 truncate text-xs text-zinc-500 dark:text-zinc-400">{alert.text}</p>
             <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-              Not you?{" "}
+              {t("alert.notYou")}{" "}
               <button
                 onClick={() => {
                   setAlert(null);
@@ -574,14 +581,14 @@ export function ChatLayout({
                 }}
                 className="font-semibold text-accent-fg hover:underline"
               >
-                Review your devices
+                {t("alert.review")}
               </button>
             </p>
           </div>
           <button
             onClick={() => setAlert(null)}
-            className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-700"
-            aria-label="Dismiss"
+            className="flex size-11 shrink-0 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-700"
+            aria-label={t("common.dismiss")}
           >
             <XIcon className="size-4" />
           </button>

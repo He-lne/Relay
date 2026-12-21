@@ -3,6 +3,7 @@ import { LIMITS, type Room, type User } from "../../shared/types";
 import { api, ApiError } from "../lib/api";
 import { useT } from "../i18n";
 import { RoomAvatar, roomTitle } from "./RoomAvatar";
+import { useDialog } from "./useDialog";
 import { Avatar, CheckIcon, SearchIcon, Spinner, XIcon } from "./ui";
 
 /** Phones (or narrow windows) get bottom sheets; bigger screens get centered dialogs and popovers. */
@@ -40,18 +41,19 @@ export function Sheet({
   wide?: boolean;
 }) {
   const t = useT();
-  useEscape(onClose);
+  const dialog = useDialog(onClose);
   return (
     <div
       className="fade-in fixed inset-0 z-50 flex items-end justify-center bg-zinc-950/50 backdrop-blur-sm md:items-center md:p-6"
       onClick={onClose}
     >
       <div
+        {...dialog}
         role="dialog"
         aria-modal="true"
         aria-label={title}
         onClick={(e) => e.stopPropagation()}
-        className={`slide-up flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl md:rounded-3xl dark:bg-zinc-900 ${
+        className={`slide-up flex outline-none max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl md:rounded-3xl dark:bg-zinc-900 ${
           wide ? "md:max-w-2xl" : "md:max-w-md"
         }`}
       >
@@ -63,7 +65,7 @@ export function Sheet({
           <h2 className="text-lg font-semibold">{title}</h2>
           <button
             onClick={onClose}
-            className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+            className="-me-2 flex size-11 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
             aria-label={t("common.close")}
           >
             <XIcon className="size-5" />

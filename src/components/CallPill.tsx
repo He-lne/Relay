@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react
 import type { User } from "../../shared/types";
 import { calls, type CallState } from "../lib/calls";
 import { formatDuration } from "../lib/media";
+import { translate, useT } from "../i18n";
 import { Avatar, MicIcon, MicOffIcon, PhoneOffIcon, Spinner } from "./ui";
 
 export function useCall() {
@@ -21,15 +22,15 @@ export function useTimer(call: CallState) {
 export function statusText(call: CallState, elapsed: string | null) {
   switch (call.phase) {
     case "incoming":
-      return `Incoming ${call.video ? "video" : "voice"} call…`;
+      return translate(call.video ? "call.incomingVideo" : "call.incomingVoice");
     case "outgoing":
-      return "Calling…";
+      return translate("call.calling");
     case "connecting":
-      return "Connecting…";
+      return translate("call.connecting");
     case "ended":
-      return call.endReason ?? "Call ended";
+      return call.endReason ?? translate("call.ended");
     default:
-      return call.reconnecting ? "Reconnecting…" : (elapsed ?? "");
+      return call.reconnecting ? translate("call.reconnecting") : (elapsed ?? "");
   }
 }
 
@@ -76,10 +77,11 @@ export function useCallMinimized() {
  * mute and hang up. Tap anywhere else on it to go back to the call.
  */
 export function CallPill({ peer }: { peer: User | null }) {
+  const t = useT();
   const call = useCall();
   const elapsed = useTimer(call);
   if (!call.minimized || call.phase === "idle" || call.phase === "ended") return null;
-  const name = call.peerName || peer?.displayName || "Call";
+  const name = call.peerName || peer?.displayName || t("call.fallbackName");
   const status = statusText(call, elapsed);
   return (
     <div
@@ -87,8 +89,8 @@ export function CallPill({ peer }: { peer: User | null }) {
       tabIndex={0}
       onClick={() => calls.setMinimized(false)}
       onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && calls.setMinimized(false)}
-      aria-label={`Return to call with ${name}`}
-      title="Return to the call"
+      aria-label={t("call.return", { name })}
+      title={t("call.returnTitle")}
       className="pop-in flex h-11 min-w-0 shrink-0 cursor-pointer items-center gap-2 rounded-full bg-emerald-600 py-1 pe-1 ps-1 text-white shadow-md ring-1 ring-emerald-400/40 transition hover:bg-emerald-500"
     >
       <span className="relative shrink-0">

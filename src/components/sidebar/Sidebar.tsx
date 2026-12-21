@@ -273,7 +273,7 @@ export function Sidebar({
           <Logo size={28} />
           <span className="text-lg font-semibold tracking-tight">Relay</span>
           {!connected && loaded && (
-            <span className="flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400" role="status">
+            <span className="flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400" role="status">
               <Spinner className="size-3" /> {t("sidebar.connecting")}
             </span>
           )}
@@ -350,7 +350,7 @@ export function Sidebar({
                 // fine
               }
             }}
-            className="-m-1.5 shrink-0 rounded-full p-1.5 text-zinc-500 hover:bg-black/5 hover:text-zinc-900 dark:hover:bg-white/10 dark:hover:text-zinc-100"
+            className="-m-3 flex size-11 shrink-0 items-center justify-center rounded-full text-zinc-500 hover:bg-black/5 hover:text-zinc-900 dark:hover:bg-white/10 dark:hover:text-zinc-100"
             aria-label={t("sidebar.dismissAnnouncement")}
           >
             <XIcon className="size-4" />
@@ -360,7 +360,7 @@ export function Sidebar({
 
       <div className="px-3 pb-2 md:px-4">
         <div className="relative">
-          <SearchIcon className="pointer-events-none absolute top-1/2 start-3.5 size-4 -translate-y-1/2 text-zinc-400" />
+          <SearchIcon className="pointer-events-none absolute top-1/2 start-3.5 size-4 -translate-y-1/2 text-zinc-500 dark:text-zinc-400" />
           <input
             ref={searchRef}
             value={query}
@@ -374,12 +374,12 @@ export function Sidebar({
             title={t("sidebar.search.title")}
             placeholder={t("sidebar.search.placeholder")}
             aria-label={t("sidebar.search.placeholder")}
-            className="w-full rounded-full bg-zinc-100 py-2.5 pe-10 ps-10 text-sm max-md:py-3 outline-none transition placeholder:text-zinc-400 focus:bg-white focus:ring-2 focus:ring-accent/40 dark:bg-zinc-800 dark:focus:bg-zinc-800"
+            className="w-full rounded-full bg-zinc-100 py-2.5 pe-10 ps-10 text-sm max-md:py-3 outline-none transition placeholder:text-zinc-500 focus:bg-white focus:ring-2 focus:ring-accent/40 dark:bg-zinc-800 dark:placeholder:text-zinc-400 dark:focus:bg-zinc-800"
           />
           {query && (
             <button
               onClick={clearSearch}
-              className="absolute top-1/2 end-1.5 -translate-y-1/2 rounded-full p-2 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+              className="absolute top-1/2 end-0 flex size-11 -translate-y-1/2 items-center justify-center rounded-full text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200"
               aria-label={t("sidebar.search.clear")}
             >
               <XIcon className="size-4" />
@@ -392,16 +392,15 @@ export function Sidebar({
       {!q && !showArchive && loaded && main.length > 0 && (
         <div
           className="no-scrollbar fade-x flex shrink-0 gap-1.5 overflow-x-auto px-3 pb-2 md:px-4"
-          role="tablist"
+          role="group"
           aria-label={t("sidebar.folders")}
         >
           {folders.map(([f, label, count]) => (
             <button
               key={f}
-              role="tab"
-              aria-selected={folder === f}
+              aria-pressed={folder === f}
               onClick={() => setFolder(f)}
-              className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-medium transition ${
+              className={`inline-flex min-h-11 shrink-0 items-center rounded-full px-3 py-1.5 text-xs font-medium transition ${
                 folder === f
                   ? "bg-accent text-accent-ink"
                   : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
@@ -419,7 +418,7 @@ export function Sidebar({
           <>
             {chatMatches.length > 0 && (
               <>
-                <p className="px-3 pt-1 pb-2 text-xs font-medium tracking-wide text-zinc-400 uppercase">
+                <p className="px-3 pt-1 pb-2 text-xs font-medium tracking-wide text-zinc-500 uppercase dark:text-zinc-400">
                   {t("sidebar.section.chats")}
                 </p>
                 <ul className="mb-2 space-y-0.5">
@@ -446,7 +445,7 @@ export function Sidebar({
             <SearchResults results={results} searching={searching} opening={opening} onPick={startChat} />
             {messageHits.length > 0 && (
               <>
-                <p className="px-3 pt-3 pb-2 text-xs font-medium tracking-wide text-zinc-400 uppercase">
+                <p className="px-3 pt-3 pb-2 text-xs font-medium tracking-wide text-zinc-500 uppercase dark:text-zinc-400">
                   {t("sidebar.section.messages")}
                 </p>
                 <ul className="space-y-0.5">
@@ -466,7 +465,7 @@ export function Sidebar({
                           <span className="min-w-0 flex-1">
                             <span className="flex items-baseline justify-between gap-2">
                               <span className="truncate text-sm font-medium">{roomTitle(room)}</span>
-                              <span className="shrink-0 text-xs text-zinc-400 tabular-nums">
+                              <span className="shrink-0 text-xs text-zinc-500 tabular-nums dark:text-zinc-400">
                                 {formatListTime(m.createdAt)}
                               </span>
                             </span>
@@ -561,7 +560,11 @@ export function Sidebar({
                   </span>
                 </span>
                 {archived.some((r) => r.unreadCount > 0) && (
-                  <span className="size-2.5 rounded-full bg-zinc-400" aria-label={t("sidebar.unreadLabel")} />
+                  <span
+                    role="img"
+                    className="size-2.5 rounded-full bg-zinc-500"
+                    aria-label={t("sidebar.unreadLabel")}
+                  />
                 )}
               </button>
             )}

@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { useT } from "../i18n";
 import { OnceIcon, XIcon } from "./ui";
 
 /**
@@ -18,6 +19,7 @@ export function ImageViewer({
   video?: boolean;
   onClose: () => void;
 }) {
+  const t = useT();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
@@ -29,14 +31,14 @@ export function ImageViewer({
     };
   }, [onClose]);
 
-  const what = video ? "video" : "photo";
+  const what = video ? t("viewer.video") : t("viewer.photo");
 
   return (
     <div
       className={`fade-in fixed inset-0 z-50 flex flex-col ${viewOnce ? "bg-black" : "bg-black/95 backdrop-blur"}`}
       role="dialog"
       aria-modal="true"
-      aria-label={viewOnce ? `View-once ${what}` : what === "video" ? "Video" : "Photo"}
+      aria-label={viewOnce ? (video ? t("viewer.viewOnceVideo") : t("viewer.viewOncePhoto")) : what}
       onClick={onClose}
     >
       <div
@@ -47,17 +49,17 @@ export function ImageViewer({
         {viewOnce ? (
           <span className="flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-sm">
             <OnceIcon className="size-4" />
-            View once · disappears when you close it
+            {t("viewer.viewOnceNote")}
           </span>
         ) : (
           <a href={src} download className="rounded-full bg-white/10 px-3 py-1.5 text-sm transition hover:bg-white/20">
-            Save
+            {t("viewer.save")}
           </a>
         )}
         <button
           onClick={onClose}
           className="rounded-full bg-white/10 p-2 transition hover:bg-white/20"
-          aria-label="Close"
+          aria-label={t("common.close")}
           autoFocus
         >
           <XIcon className="size-5" />
@@ -81,7 +83,7 @@ export function ImageViewer({
         ) : (
           <img
             src={src}
-            alt={caption || "Photo"}
+            alt={caption || what}
             draggable={false}
             onClick={(e) => e.stopPropagation()}
             className={`pop-in max-h-full max-w-full rounded-lg object-contain ${viewOnce ? "no-callout" : ""}`}

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { LIMITS, type SiteSettings } from "../../../shared/types";
 import { api } from "../../lib/api";
 import { ShieldIcon, Spinner } from "../ui";
+import { Switch } from "../Switch";
 import { errorMessage, card, inputClass, CenteredSpinner, ErrorBox } from "./adminShared";
 import { SecondaryButton } from "./UserDialog";
 
@@ -163,18 +164,13 @@ function SiteToggle({
         <p className="font-medium">{title}</p>
         <p className="mt-0.5 text-sm text-zinc-500 dark:text-zinc-400">{description}</p>
       </div>
-      <button
-        role="switch"
-        aria-checked={checked}
-        aria-label={title}
-        onClick={onChange}
+      <Switch
+        checked={checked}
+        onChange={() => onChange()}
         disabled={busy}
-        className={`relative h-6 w-11 shrink-0 rounded-full transition-colors before:absolute before:-inset-y-3 before:inset-x-0 before:content-[""] disabled:opacity-50 ${checked ? (danger ? "bg-red-600" : "bg-accent") : "bg-zinc-300 dark:bg-zinc-700"}`}
-      >
-        <span
-          className={`absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow transition-transform ${checked ? "translate-x-5" : ""}`}
-        />
-      </button>
+        label={title}
+        onClass={danger ? "bg-red-600" : "bg-accent"}
+      />
     </div>
   );
 }

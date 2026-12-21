@@ -1,7 +1,9 @@
 import qrcode from "qrcode-generator";
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { SESSION_IDLE_OPTIONS, type Me, type SecurityOverview, type SessionInfo } from "../../../shared/types";
-import { api, ApiError } from "../../lib/api";
+import { api } from "../../lib/api";
+import { useDynamicT } from "../../i18n";
+import { errText } from "./settingsShared";
 import { formatRelative } from "../../lib/format";
 import {
   AUTO_LOCK_OPTIONS,
@@ -24,10 +26,8 @@ import {
   Spinner,
 } from "../ui";
 
-const errText = (e: unknown) =>
-  e instanceof ApiError ? e.message : e instanceof Error ? e.message : "Something went wrong.";
 const input =
-  "w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-sm outline-none transition placeholder:text-zinc-400 focus:border-accent focus:ring-4 focus:ring-accent/15 dark:border-zinc-700 dark:bg-zinc-800";
+  "w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-sm outline-none transition placeholder:text-zinc-500 focus:border-accent dark:placeholder:text-zinc-400 focus:ring-4 focus:ring-accent/15 dark:border-zinc-700 dark:bg-zinc-800";
 const primary =
   "flex items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-accent-ink shadow-sm transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50";
 const secondary =
@@ -94,6 +94,7 @@ function TwoFactorSection({
   security: SecurityOverview | null;
   onChanged: (me: Me) => void;
 }) {
+  const t = useDynamicT();
   const [step, setStep] = useState<"password" | "scan" | "codes" | null>(null);
   const [password, setPassword] = useState("");
   const [setup, setSetup] = useState<{ secret: string; uri: string } | null>(null);
@@ -172,67 +173,67 @@ function TwoFactorSection({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <Title
           icon={<ShieldIcon />}
-          title={on ? "Two-step verification is on" : "Two-step verification"}
+          title={on ? t("tab.sec.2faOn") : t("auth.2fa.title")}
           hint={
             on
-              ? `Signing in needs your password and a code from your authenticator app. ${security ? `${security.recoveryCodesLeft} recovery code${security.recoveryCodesLeft === 1 ? "" : "s"} left.` : ""}`
-              : "Even if someone learns your password, they can't sign in without a 6-digit code from your phone. Works with Google Authenticator, Authy, 1Password, Bitwarden and others."
+              ? `${t("tab.sec.2faOnHint")} ${security ? t("tab.sec.codesLeft", { count: security.recoveryCodesLeft }) : ""}`
+              : t("tab.sec.2faOffHint")
           }
         />
         {on ? (
           <div className="flex shrink-0 flex-wrap gap-2">
             <button className={secondary} onClick={() => setAction("regenerate")}>
-              New recovery codes
+              {t("tab.sec.newCodes")}
             </button>
             <button className={`${secondary} text-red-600 dark:text-red-400`} onClick={() => setAction("disable")}>
-              Turn off
+              {t("tab.sec.turnOff")}
             </button>
           </div>
         ) : (
           <button className={`${primary} shrink-0`} onClick={() => setStep("password")}>
-            Turn on
+            {t("tab.sec.turnOn")}
           </button>
         )}
       </div>
 
       {step === "password" && (
-        <Sheet title="Turn on two-step verification" onClose={reset}>
+        <Sheet title={t("tab.sec.turnOn2fa")} onClose={reset}>
           <form onSubmit={begin} className="space-y-4 pt-1">
-            <p className="text-sm text-zinc-600 dark:text-zinc-300">First, confirm it's you.</p>
+            <p className="text-sm text-zinc-600 dark:text-zinc-300">{t("tab.sec.confirmYou")}</p>
             <input type="text" autoComplete="username" className="hidden" readOnly tabIndex={-1} aria-hidden="true" />
             <input
               type="password"
               className={input}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Your password"
+              placeholder={t("tab.sec.yourPassword")}
               autoComplete="current-password"
               autoFocus
             />
             <ErrorLine text={error} />
             <button className={`${primary} w-full`} disabled={!password || busy}>
-              {busy && <Spinner />} Continue
+              {busy && <Spinner />} {t("tab.sec.continue")}
             </button>
           </form>
         </Sheet>
       )}
 
       {step === "scan" && setup && (
-        <Sheet title="Scan with your authenticator app" onClose={reset}>
+        <Sheet title={t("tab.sec.scanTitle")} onClose={reset}>
           <form onSubmit={confirm} className="space-y-4 pt-1">
             <ol className="list-decimal space-y-1 ps-5 text-sm text-zinc-600 dark:text-zinc-300">
-              <li>Open your authenticator app and add an account.</li>
-              <li>Scan this code (or tap the button on your phone).</li>
-              <li>Type the 6-digit code it shows.</li>
+              <li>{t("tab.sec.step1")}</li>
+              <li>{t("tab.sec.step2")}</li>
+              <li>{t("tab.sec.step3")}</li>
             </ol>
             <div className="flex flex-col items-center gap-3">
               <QrCode text={setup.uri} />
               <a href={setup.uri} className="text-sm font-medium text-accent-fg hover:underline sm:hidden">
-                Open in authenticator app
+                {t("tab.sec.openApp")}
               </a>
               <details className="w-full text-center">
                 <summary className="cursor-pointer text-xs text-zinc-500 dark:text-zinc-400">
-                  Can't scan? Enter this key instead
+                  {t("tab.sec.cantScan")}
                 </summary>
                 <p className="mt-2 rounded-lg bg-zinc-100 px-3 py-2 font-mono text-sm tracking-wider break-all select-all dark:bg-zinc-800">
                   {setup.secret.match(/.{1,4}/g)?.join(" ")}
@@ -246,11 +247,11 @@ function TwoFactorSection({
               inputMode="numeric"
               autoComplete="one-time-code"
               placeholder="000000"
-              aria-label="6-digit code"
+              aria-label={t("auth.2fa.codeLabel")}
             />
             <ErrorLine text={error} />
             <button className={`${primary} w-full`} disabled={code.length !== 6 || busy}>
-              {busy && <Spinner />} Turn on
+              {busy && <Spinner />} {t("tab.sec.turnOn")}
             </button>
           </form>
         </Sheet>
@@ -269,15 +270,12 @@ function TwoFactorSection({
 
       {action && (
         <Sheet
-          title={action === "disable" ? "Turn off two-step verification?" : "Make new recovery codes"}
+          title={action === "disable" ? t("tab.sec.turnOffQ") : t("tab.sec.makeNewTitle")}
           onClose={() => (setAction(null), setPassword(""), setError(null))}
         >
           <form onSubmit={passwordAction} className="space-y-4 pt-1">
             <p className="text-sm text-zinc-600 dark:text-zinc-300">
-              {action === "disable"
-                ? "Your account will only be protected by your password."
-                : "Your old recovery codes will stop working."}{" "}
-              Enter your password to continue.
+              {action === "disable" ? t("tab.sec.disableWarn") : t("tab.sec.regenWarn")} {t("tab.sec.enterPassword")}
             </p>
             <input type="text" autoComplete="username" className="hidden" readOnly tabIndex={-1} aria-hidden="true" />
             <input
@@ -285,7 +283,7 @@ function TwoFactorSection({
               className={input}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Your password"
+              placeholder={t("tab.sec.yourPassword")}
               autoComplete="current-password"
               autoFocus
             />
@@ -294,7 +292,7 @@ function TwoFactorSection({
               className={`${action === "disable" ? "flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-50" : primary} w-full`}
               disabled={!password || busy}
             >
-              {busy && <Spinner />} {action === "disable" ? "Turn off" : "Make new codes"}
+              {busy && <Spinner />} {action === "disable" ? t("tab.sec.turnOff") : t("tab.sec.makeNew")}
             </button>
           </form>
         </Sheet>
@@ -304,25 +302,25 @@ function TwoFactorSection({
 }
 
 function RecoveryCodes({ codes, username, onDone }: { codes: string[]; username: string; onDone: () => void }) {
+  const t = useDynamicT();
   const [saved, setSaved] = useState(false);
   const [copied, setCopied] = useState(false);
-  const text = `Relay recovery codes for @${username}\nEach code works once. Keep them somewhere safe.\n\n${codes.join("\n")}\n`;
+  const text = `${t("tab.sec.codesFile", { username })}\n\n${codes.join("\n")}\n`;
   const download = useMemo(() => URL.createObjectURL(new Blob([text], { type: "text/plain" })), [text]);
   useEffect(() => () => URL.revokeObjectURL(download), [download]);
   return (
     <Sheet
-      title="Save your recovery codes"
+      title={t("tab.sec.saveCodes")}
       onClose={() => saved && onDone()}
       footer={
         <button className={`${primary} w-full`} disabled={!saved} onClick={onDone}>
-          Done
+          {t("tab.sec.done")}
         </button>
       }
     >
       <div className="space-y-4 pt-1">
         <p className="text-sm text-zinc-600 dark:text-zinc-300">
-          If you lose your phone, these let you sign in. <strong>Each works once and they won't be shown again.</strong>{" "}
-          Store them in a password manager or print them.
+          {t("tab.sec.codesIntro")} <strong>{t("tab.sec.codesOnce")}</strong> {t("tab.sec.codesStore")}
         </p>
         <ul className="grid grid-cols-2 gap-2 rounded-2xl bg-zinc-100 p-4 font-mono text-sm select-all dark:bg-zinc-800">
           {codes.map((c) => (
@@ -341,7 +339,8 @@ function RecoveryCodes({ codes, username, onDone }: { codes: string[]; username:
               })
             }
           >
-            {copied ? <CheckIcon className="size-4" /> : <CopyIcon className="size-4" />} {copied ? "Copied" : "Copy"}
+            {copied ? <CheckIcon className="size-4" /> : <CopyIcon className="size-4" />}{" "}
+            {copied ? t("tab.sec.copied") : t("tab.sec.copy")}
           </button>
           <a
             href={download}
@@ -349,7 +348,7 @@ function RecoveryCodes({ codes, username, onDone }: { codes: string[]; username:
             onClick={() => setSaved(true)}
             className={`${secondary} flex flex-1 items-center justify-center gap-2`}
           >
-            <DownloadIcon className="size-4" /> Download
+            <DownloadIcon className="size-4" /> {t("tab.sec.download")}
           </a>
         </div>
         <label className="flex items-center gap-2 text-sm">
@@ -359,7 +358,7 @@ function RecoveryCodes({ codes, username, onDone }: { codes: string[]; username:
             onChange={(e) => setSaved(e.target.checked)}
             className="size-4 accent-[var(--accent)]"
           />
-          I've saved my recovery codes
+          {t("tab.sec.saved")}
         </label>
       </div>
     </Sheet>
@@ -368,6 +367,7 @@ function RecoveryCodes({ codes, username, onDone }: { codes: string[]; username:
 
 /** A QR code drawn as SVG squares (no HTML injection, works offline). */
 function QrCode({ text }: { text: string }) {
+  const t = useDynamicT();
   const cells = useMemo(() => {
     const qr = qrcode(0, "M");
     qr.addData(text);
@@ -382,7 +382,7 @@ function QrCode({ text }: { text: string }) {
       viewBox={`-3 -3 ${cells.n + 6} ${cells.n + 6}`}
       className="size-48 rounded-2xl bg-white shadow-sm ring-1 ring-zinc-200"
       role="img"
-      aria-label="QR code for your authenticator app"
+      aria-label={t("tab.sec.qrLabel")}
       shapeRendering="crispEdges"
     >
       <path d={cells.d} fill="#000" />
@@ -401,6 +401,7 @@ function DevicesSection({
   setSecurity: (s: SecurityOverview) => void;
   error: string | null;
 }) {
+  const t = useDynamicT();
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [confirmAll, setConfirmAll] = useState(false);
@@ -420,14 +421,11 @@ function DevicesSection({
   const others = security?.sessions.filter((s) => !s.current) ?? [];
   return (
     <section className="space-y-3">
-      <Title
-        title="Devices"
-        hint="Everywhere you're signed in. Sign out any device you don't recognise, then change your password."
-      />
+      <Title title={t("tab.sec.devices")} hint={t("tab.sec.devicesHint")} />
       <ErrorLine text={error ?? problem} />
       {!security ? (
         !error && (
-          <div className="flex justify-center py-6 text-zinc-400">
+          <div className="flex justify-center py-6 text-zinc-500 dark:text-zinc-400">
             <Spinner className="size-5" />
           </div>
         )
@@ -447,17 +445,15 @@ function DevicesSection({
             <button
               onClick={() => setConfirmAll(true)}
               disabled={busy !== null}
-              className="w-full rounded-xl px-4 py-2.5 text-sm font-semibold text-red-600 ring-1 ring-red-600/25 transition hover:bg-red-50 disabled:opacity-50 dark:text-red-400 dark:ring-red-400/25 dark:hover:bg-red-950/40"
+              className="min-h-11 w-full rounded-xl px-4 py-2.5 text-sm font-semibold text-red-600 ring-1 ring-red-600/25 transition hover:bg-red-50 disabled:opacity-50 dark:text-red-400 dark:ring-red-400/25 dark:hover:bg-red-950/40"
             >
-              {busy === "all" ? <Spinner className="mx-auto" /> : `Sign out all other devices (${others.length})`}
+              {busy === "all" ? <Spinner className="mx-auto" /> : t("tab.sec.signOutOthers", { count: others.length })}
             </button>
           )}
           <label className="flex items-center justify-between gap-3 rounded-2xl px-4 py-3 ring-1 ring-zinc-200 dark:ring-zinc-800">
             <span className="min-w-0">
-              <span className="block text-sm font-medium">Automatically sign out unused devices</span>
-              <span className="block text-xs text-zinc-500 dark:text-zinc-400">
-                Devices that haven't opened Relay for this long are signed out.
-              </span>
+              <span className="block text-sm font-medium">{t("tab.sec.idleTitle")}</span>
+              <span className="block text-xs text-zinc-500 dark:text-zinc-400">{t("tab.sec.idleHint")}</span>
             </span>
             <select
               value={security.sessionIdleDays}
@@ -467,15 +463,7 @@ function DevicesSection({
             >
               {SESSION_IDLE_OPTIONS.map((d) => (
                 <option key={d} value={d}>
-                  {d === 7
-                    ? "1 week"
-                    : d === 30
-                      ? "1 month"
-                      : d === 90
-                        ? "3 months"
-                        : d === 180
-                          ? "6 months"
-                          : "1 year"}
+                  {t(`tab.sec.idle.${d}`)}
                 </option>
               ))}
             </select>
@@ -484,9 +472,9 @@ function DevicesSection({
       )}
       {confirmAll && (
         <ConfirmDialog
-          title="Sign out all other devices?"
-          message="Every device except this one will be signed out right away. You can sign back in with your password."
-          confirmLabel="Sign out others"
+          title={t("tab.sec.signOutOthersQ")}
+          message={t("tab.sec.signOutOthersMsg")}
+          confirmLabel={t("tab.sec.signOutOthersBtn")}
           danger
           onConfirm={() => run("all", () => api.account.revokeOtherSessions())}
           onClose={() => setConfirmAll(false)}
@@ -497,6 +485,7 @@ function DevicesSection({
 }
 
 function DeviceRow({ session: s, busy, onRevoke }: { session: SessionInfo; busy: boolean; onRevoke: () => void }) {
+  const t = useDynamicT();
   const phone = /iPhone|Android|iPad/.test(s.device);
   return (
     <li className="flex items-center gap-3 bg-white px-4 py-3 dark:bg-zinc-900">
@@ -510,9 +499,9 @@ function DeviceRow({ session: s, busy, onRevoke }: { session: SessionInfo; busy:
         <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">
           {s.location} ·{" "}
           {s.current ? (
-            <span className="font-medium text-accent-fg">This device</span>
+            <span className="font-medium text-accent-fg">{t("tab.sec.thisDevice")}</span>
           ) : (
-            `Active ${formatRelative(s.lastActiveAt)}`
+            t("tab.sec.active", { when: formatRelative(s.lastActiveAt) })
           )}
         </p>
       </div>
@@ -520,9 +509,9 @@ function DeviceRow({ session: s, busy, onRevoke }: { session: SessionInfo; busy:
         <button
           onClick={onRevoke}
           disabled={busy}
-          className="shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-50 dark:text-red-400 dark:hover:bg-red-950/40"
+          className="min-h-11 shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-50 dark:text-red-400 dark:hover:bg-red-950/40"
         >
-          {busy ? <Spinner className="size-3.5" /> : "Sign out"}
+          {busy ? <Spinner className="size-3.5" /> : t("tab.sec.signOut")}
         </button>
       )}
     </li>
@@ -532,6 +521,7 @@ function DeviceRow({ session: s, busy, onRevoke }: { session: SessionInfo; busy:
 // ---------- Passcode lock ----------
 
 function PasscodeSection({ me }: { me: Me }) {
+  const t = useDynamicT();
   const [current, setCurrent] = useState(() => passcodeFor(me.id));
   const [editing, setEditing] = useState(false);
   const [pin, setPin] = useState("");
@@ -555,18 +545,14 @@ function PasscodeSection({ me }: { me: Me }) {
   return (
     <section className="rounded-2xl p-4 ring-1 ring-zinc-200 dark:ring-zinc-800">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <Title
-          icon={<LockIcon />}
-          title="Passcode lock"
-          hint="Lock Relay on this device with a PIN, so nobody can read your chats if they pick up your phone or computer. Only stored on this device."
-        />
+        <Title icon={<LockIcon />} title={t("tab.sec.passcode")} hint={t("tab.sec.passcodeHint")} />
         {current ? (
           <div className="flex shrink-0 flex-wrap gap-2">
             <button className={secondary} onClick={() => window.dispatchEvent(new Event(LOCK_EVENT))}>
-              Lock now
+              {t("tab.sec.lockNow")}
             </button>
             <button className={secondary} onClick={() => setEditing(true)}>
-              Change
+              {t("tab.sec.change")}
             </button>
             <button
               className={`${secondary} text-red-600 dark:text-red-400`}
@@ -575,18 +561,18 @@ function PasscodeSection({ me }: { me: Me }) {
                 setCurrent(null);
               }}
             >
-              Turn off
+              {t("tab.sec.turnOff")}
             </button>
           </div>
         ) : (
           <button className={`${primary} shrink-0`} onClick={() => setEditing(true)}>
-            Set a passcode
+            {t("tab.sec.setPasscode")}
           </button>
         )}
       </div>
       {current && (
         <label className="mt-4 flex items-center justify-between gap-3 text-sm">
-          <span>Auto-lock</span>
+          <span>{t("tab.sec.autoLock")}</span>
           <select
             value={current.autoLockMinutes}
             onChange={(e) => {
@@ -597,7 +583,7 @@ function PasscodeSection({ me }: { me: Me }) {
           >
             {AUTO_LOCK_OPTIONS.map((o) => (
               <option key={o.minutes} value={o.minutes}>
-                {o.label}
+                {t(`tab.sec.lock.${o.minutes}`)}
               </option>
             ))}
           </select>
@@ -605,7 +591,7 @@ function PasscodeSection({ me }: { me: Me }) {
       )}
       {editing && (
         <Sheet
-          title={current ? "Change passcode" : "Set a passcode"}
+          title={current ? t("tab.sec.changePasscode") : t("tab.sec.setPasscode")}
           onClose={() => (setEditing(false), setPin(""), setConfirmPin(""))}
         >
           <form onSubmit={save} className="space-y-4 pt-1">
@@ -621,8 +607,8 @@ function PasscodeSection({ me }: { me: Me }) {
               autoComplete="off"
               value={pin}
               onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 8))}
-              placeholder="New PIN"
-              aria-label="New PIN, 4 to 8 digits"
+              placeholder={t("tab.sec.newPin")}
+              aria-label={t("tab.sec.newPinLabel")}
               autoFocus
             />
             <input
@@ -632,19 +618,17 @@ function PasscodeSection({ me }: { me: Me }) {
               autoComplete="off"
               value={confirmPin}
               onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, "").slice(0, 8))}
-              placeholder="Repeat PIN"
-              aria-label="Repeat the PIN"
+              placeholder={t("tab.sec.repeatPin")}
+              aria-label={t("tab.sec.repeatPinLabel")}
               aria-invalid={mismatch}
             />
             <p
               className={`text-center text-xs ${mismatch ? "text-red-600 dark:text-red-400" : "text-zinc-500 dark:text-zinc-400"}`}
             >
-              {mismatch
-                ? "The PINs don't match."
-                : "4 to 8 digits. If you forget it, sign out and back in to reset it."}
+              {mismatch ? t("tab.sec.pinMismatch") : t("tab.sec.pinHelp")}
             </p>
             <label className="flex items-center justify-between gap-3 text-sm">
-              <span>Auto-lock</span>
+              <span>{t("tab.sec.autoLock")}</span>
               <select
                 value={minutes}
                 onChange={(e) => setMinutes(Number(e.target.value))}
@@ -652,13 +636,13 @@ function PasscodeSection({ me }: { me: Me }) {
               >
                 {AUTO_LOCK_OPTIONS.map((o) => (
                   <option key={o.minutes} value={o.minutes}>
-                    {o.label}
+                    {t(`tab.sec.lock.${o.minutes}`)}
                   </option>
                 ))}
               </select>
             </label>
             <button className={`${primary} w-full`} disabled={pin.length < 4 || pin !== confirmPin || busy}>
-              {busy && <Spinner />} Save passcode
+              {busy && <Spinner />} {t("tab.sec.savePasscode")}
             </button>
           </form>
         </Sheet>

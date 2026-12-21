@@ -10,6 +10,7 @@ import {
 import { optionKey, type SettingDef, type SettingValue } from "../../../../shared/settings";
 import { formatNumber, useDynamicT } from "../../../i18n";
 import { inputClass } from "../settingsShared";
+import { Switch } from "../../Switch";
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 const field = `${inputClass} min-h-11 ${focusRing}`;
@@ -28,7 +29,7 @@ export function Control(p: ControlProps) {
   const { def } = p;
   switch (def.type) {
     case "bool":
-      return <Switch {...p} />;
+      return <BoolSwitch {...p} />;
     case "enum":
       return <EnumSelect {...p} options={def.options} />;
     case "number":
@@ -42,27 +43,15 @@ export function Control(p: ControlProps) {
   }
 }
 
-function Switch({ value, disabled, labelId, helpId, onChange }: ControlProps) {
-  const on = value === true;
+function BoolSwitch({ value, disabled, labelId, helpId, onChange }: ControlProps) {
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-labelledby={labelId}
-      aria-describedby={helpId}
+    <Switch
+      checked={value === true}
+      onChange={onChange}
       disabled={disabled}
-      onClick={() => onChange(!on)}
-      className={`group flex h-11 w-14 shrink-0 items-center justify-center rounded-full disabled:opacity-40 ${focusRing}`}
-    >
-      <span
-        className={`relative h-6 w-11 rounded-full transition-colors ${on ? "bg-accent" : "bg-zinc-300 dark:bg-zinc-700"}`}
-      >
-        <span
-          className={`absolute start-0.5 top-0.5 size-5 rounded-full bg-white shadow transition-transform ${on ? "ltr:translate-x-5 rtl:-translate-x-5" : ""}`}
-        />
-      </span>
-    </button>
+      labelledBy={labelId}
+      describedBy={helpId}
+    />
   );
 }
 

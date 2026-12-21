@@ -3,10 +3,12 @@ import { LIMITS } from "../../../shared/types";
 import { api } from "../../lib/api";
 import { PasswordStrength } from "../PasswordStrength";
 import { passwordProblem } from "../../../shared/password";
+import { useDynamicT } from "../../i18n";
 import { Spinner } from "../ui";
 import { inputClass, primaryButton, type Status, errText, SectionTitle, StatusLine } from "./settingsShared";
 
 export function PasswordSection({ username }: { username: string }) {
+  const t = useDynamicT();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -27,7 +29,7 @@ export function PasswordSection({ username }: { username: string }) {
       setCurrent("");
       setNext("");
       setConfirm("");
-      setStatus({ kind: "success", text: "Password changed. Your other devices have been signed out." });
+      setStatus({ kind: "success", text: t("tab.password.changed") });
     } catch (err) {
       setStatus({ kind: "error", text: errText(err) });
     } finally {
@@ -37,10 +39,10 @@ export function PasswordSection({ username }: { username: string }) {
 
   return (
     <form onSubmit={submit} className="space-y-3">
-      <SectionTitle title="Change password" />
+      <SectionTitle title={t("tab.password.change")} />
       <input type="text" autoComplete="username" className="hidden" readOnly tabIndex={-1} aria-hidden="true" />
       <label className="block">
-        <span className="mb-1.5 block text-sm font-medium">Current password</span>
+        <span className="mb-1.5 block text-sm font-medium">{t("tab.password.current")}</span>
         <input
           type="password"
           className={inputClass}
@@ -52,7 +54,7 @@ export function PasswordSection({ username }: { username: string }) {
       </label>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block">
-          <span className="mb-1.5 block text-sm font-medium">New password</span>
+          <span className="mb-1.5 block text-sm font-medium">{t("tab.password.new")}</span>
           <input
             type="password"
             className={inputClass}
@@ -65,7 +67,7 @@ export function PasswordSection({ username }: { username: string }) {
           <PasswordStrength password={next} username={username} />
         </label>
         <label className="block">
-          <span className="mb-1.5 block text-sm font-medium">Confirm new password</span>
+          <span className="mb-1.5 block text-sm font-medium">{t("tab.password.confirm")}</span>
           <input
             type="password"
             className={inputClass}
@@ -76,7 +78,7 @@ export function PasswordSection({ username }: { username: string }) {
             aria-invalid={mismatch}
           />
           {mismatch && (
-            <span className="mt-1.5 block text-xs text-red-600 dark:text-red-400">Passwords don't match.</span>
+            <span className="mt-1.5 block text-xs text-red-600 dark:text-red-400">{t("tab.password.mismatch")}</span>
           )}
         </label>
       </div>
@@ -84,7 +86,7 @@ export function PasswordSection({ username }: { username: string }) {
       <div className="flex justify-end pt-1">
         <button type="submit" disabled={!canSubmit} className={primaryButton}>
           {busy && <Spinner />}
-          Change password
+          {t("tab.password.change")}
         </button>
       </div>
     </form>

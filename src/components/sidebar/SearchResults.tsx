@@ -16,11 +16,11 @@ export function SearchResults({
   const t = useT();
   return (
     <>
-      <p className="px-3 pt-1 pb-2 text-xs font-medium tracking-wide text-zinc-400 uppercase">
+      <p className="px-3 pt-1 pb-2 text-xs font-medium tracking-wide text-zinc-500 uppercase dark:text-zinc-400">
         {t("sidebar.section.people")}
       </p>
       {searching && results.length === 0 ? (
-        <div className="flex justify-center py-8 text-zinc-400">
+        <div className="flex justify-center py-8 text-zinc-500 dark:text-zinc-400">
           <Spinner className="size-5" />
         </div>
       ) : results.length === 0 ? (
@@ -41,7 +41,7 @@ export function SearchResults({
                     <bdi>@{u.username}</bdi>
                   </p>
                 </div>
-                {opening === u.id && <Spinner className="size-4 text-zinc-400" />}
+                {opening === u.id && <Spinner className="size-4 text-zinc-500 dark:text-zinc-400" />}
               </button>
             </li>
           ))}

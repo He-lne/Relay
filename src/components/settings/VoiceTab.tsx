@@ -2,31 +2,22 @@ import { useEffect, useRef, useState } from "react";
 import { type Me, type NoiseSuppression } from "../../../shared/types";
 import { createAudioContext, micConstraints, processMic, type VoiceSettings } from "../../lib/audio";
 import { deviceProblem, type DeviceProblem } from "../../lib/media";
+import { useDynamicT } from "../../i18n";
 import { DeviceHelp } from "../DeviceHelp";
 import { useSettingSaver, SectionTitle, ToggleRow, StatusLine } from "./settingsShared";
 
-const SUPPRESSION: [NoiseSuppression, string, string][] = [
-  [
-    "ai",
-    "AI noise suppression",
-    "A neural network removes fans, keyboards, traffic and background voices while keeping yours clear, like Discord's Krisp.",
-  ],
-  ["standard", "Standard", "Your browser's built-in noise filter. Lighter, but lets more background noise through."],
-  ["off", "Off", "Your raw microphone. Best for music or a professional mic."],
-];
+const SUPPRESSION: NoiseSuppression[] = ["ai", "standard", "off"];
 
 export function VoiceTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) => void }) {
+  const t = useDynamicT();
   const { save, error } = useSettingSaver(me, onMeUpdated);
   const s = me.settings;
   return (
     <div className="space-y-7">
       <section>
-        <SectionTitle
-          title="Noise suppression"
-          hint="Used in calls and voice messages. Everything runs on your device."
-        />
-        <div className="mt-3 space-y-2" role="radiogroup" aria-label="Noise suppression">
-          {SUPPRESSION.map(([value, title, description]) => (
+        <SectionTitle title={t("settings.noiseSuppression.label")} hint={t("tab.voice.nsHint")} />
+        <div className="mt-3 space-y-2" role="radiogroup" aria-label={t("settings.noiseSuppression.label")}>
+          {SUPPRESSION.map((value) => (
             <button
               key={value}
               role="radio"
@@ -47,14 +38,16 @@ export function VoiceTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) =>
               </span>
               <span>
                 <span className="flex items-center gap-2 text-sm font-medium">
-                  {title}
+                  {t(`tab.voice.ns.${value}`)}
                   {value === "ai" && (
                     <span className="rounded-md bg-accent px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-accent-ink uppercase">
-                      Best
+                      {t("tab.voice.best")}
                     </span>
                   )}
                 </span>
-                <span className="mt-0.5 block text-xs text-zinc-500 dark:text-zinc-400">{description}</span>
+                <span className="mt-0.5 block text-xs text-zinc-500 dark:text-zinc-400">
+                  {t(`tab.voice.ns.${value}.help`)}
+                </span>
               </span>
             </button>
           ))}
@@ -62,28 +55,28 @@ export function VoiceTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) =>
       </section>
 
       <section className="space-y-4">
-        <SectionTitle title="Voice processing" />
+        <SectionTitle title={t("tab.voice.processing")} />
         <ToggleRow
-          title="Echo cancellation"
-          description="Stops the other person hearing themselves through your speakers."
+          title={t("settings.echoCancellation.label")}
+          description={t("tab.voice.echoHelp")}
           checked={s.echoCancellation}
           onChange={() => save({ echoCancellation: !s.echoCancellation })}
         />
         <ToggleRow
-          title="Automatic gain control"
-          description="Keeps your volume steady whether you whisper or shout."
+          title={t("tab.voice.agc")}
+          description={t("tab.voice.agcHelp")}
           checked={s.autoGainControl}
           onChange={() => save({ autoGainControl: !s.autoGainControl })}
         />
         <ToggleRow
-          title="Noise gate"
-          description="Fully silences your mic between words, so quiet background sounds never get through."
+          title={t("settings.noiseGate.label")}
+          description={t("tab.voice.gateHelp")}
           checked={s.noiseGate}
           onChange={() => save({ noiseGate: !s.noiseGate })}
         />
         <ToggleRow
-          title="Clean up the other person's voice"
-          description="Also runs AI noise suppression on what you hear, on your device. Useful when a friend calls from somewhere noisy."
+          title={t("tab.voice.incoming")}
+          description={t("tab.voice.incomingHelp")}
           checked={s.cleanIncoming}
           onChange={() => save({ cleanIncoming: !s.cleanIncoming })}
         />
@@ -97,6 +90,7 @@ export function VoiceTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) =>
 
 /** Like Discord's "Let's check": a live level meter with your settings applied, and optional listen-back. */
 function MicTest({ voice }: { voice: VoiceSettings }) {
+  const t = useDynamicT();
   const [running, setRunning] = useState(false);
   const [level, setLevel] = useState(0);
   const [mode, setMode] = useState<string | null>(null);
@@ -177,23 +171,21 @@ function MicTest({ voice }: { voice: VoiceSettings }) {
     <section className="rounded-2xl bg-zinc-50 p-4 dark:bg-zinc-800/60">
       <div className="flex items-center justify-between gap-3">
         <SectionTitle
-          title="Mic test"
-          hint={
-            running ? "Say something — this is how you sound to others." : "Check your microphone with these settings."
-          }
+          title={t("tab.voice.test")}
+          hint={running ? t("tab.voice.testRunning") : t("tab.voice.testIdle")}
         />
         <button
           onClick={toggle}
-          className={`shrink-0 rounded-xl px-4 py-2 text-sm font-semibold transition ${
+          className={`min-h-11 shrink-0 rounded-xl px-4 py-2 text-sm font-semibold transition ${
             running ? "bg-red-600 text-white hover:bg-red-500" : "bg-accent text-accent-ink hover:opacity-90"
           }`}
         >
-          {running ? "Stop" : "Let's check"}
+          {running ? t("tab.voice.stop") : t("tab.voice.check")}
         </button>
       </div>
       <div
         className="mt-4 flex h-3 gap-[3px]"
-        aria-label="Microphone level"
+        aria-label={t("tab.voice.level")}
         role="meter"
         aria-valuenow={Math.round(level * 100)}
         aria-valuemin={0}
@@ -217,14 +209,16 @@ function MicTest({ voice }: { voice: VoiceSettings }) {
       {running && (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500 dark:text-zinc-400">
           <span>
-            Active:{" "}
+            {t("tab.voice.active")}{" "}
             <span className="font-medium text-zinc-700 dark:text-zinc-200">
               {mode === "ai"
-                ? `AI noise suppression (${engine === "gtcrn" ? "GTCRN, max quality" : "RNNoise, battery saver"})`
+                ? t("tab.voice.activeAi", {
+                    engine: engine === "gtcrn" ? t("tab.voice.engineMax") : t("tab.voice.engineSaver"),
+                  })
                 : mode === "standard"
-                  ? "Standard"
-                  : "Off"}
-              {mode && mode !== voice.noiseSuppression && " (AI isn't supported in this browser)"}
+                  ? t("settings.noiseSuppression.option.standard")
+                  : t("settings.noiseSuppression.option.off")}
+              {mode && mode !== voice.noiseSuppression && ` ${t("tab.voice.aiUnsupported")}`}
             </span>
           </span>
           <label className="flex items-center gap-2">
@@ -237,7 +231,7 @@ function MicTest({ voice }: { voice: VoiceSettings }) {
               }}
               className="accent-[var(--accent)]"
             />
-            Hear yourself (use headphones)
+            {t("tab.voice.listen")}
           </label>
         </div>
       )}

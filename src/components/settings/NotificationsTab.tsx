@@ -11,10 +11,12 @@ import {
   type PushStatus,
 } from "../../lib/pwa";
 import { playMessageSound } from "../../lib/sound";
+import { useDynamicT } from "../../i18n";
 import { DownloadIcon } from "../ui";
 import { primaryButton, errText, useSettingSaver, SectionTitle, ToggleRow, StatusLine } from "./settingsShared";
 
 export function NotificationsTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) => void }) {
+  const t = useDynamicT();
   const { save, error } = useSettingSaver(me, onMeUpdated);
   const supported = "Notification" in window;
   const [permission, setPermission] = useState(supported ? Notification.permission : "denied");
@@ -51,30 +53,30 @@ export function NotificationsTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me
   return (
     <div className="mx-auto max-w-2xl space-y-8">
       <section className="space-y-4">
-        <SectionTitle title="Alerts" />
+        <SectionTitle title={t("tab.notif.alerts")} />
         <ToggleRow
-          title="Notifications while Relay is open"
+          title={t("tab.notif.open")}
           description={
             !supported
-              ? "Not supported in this browser."
+              ? t("tab.notif.unsupported")
               : permission === "denied"
-                ? "Blocked by your browser. Allow notifications for this site in your browser settings."
-                : "Get notified about new messages when Relay is in the background."
+                ? t("tab.notif.blocked")
+                : t("tab.notif.openHelp")
           }
           checked={me.settings.notifications && permission === "granted"}
           disabled={!supported || permission === "denied"}
           onChange={toggleNotifications}
         />
         <ToggleRow
-          title="Push notifications"
+          title={t("tab.notif.push")}
           description={
             push === "unsupported"
-              ? "Not supported in this browser. On iPhone, add Relay to your Home Screen first."
+              ? t("tab.notif.pushUnsupported")
               : push === "unconfigured"
-                ? "Not set up on this server yet."
+                ? t("tab.notif.pushUnconfigured")
                 : push === "denied"
-                  ? "Blocked by your browser. Allow notifications for this site in your browser settings."
-                  : "Get notified even when Relay is closed. Pushes never contain your messages, just that something arrived."
+                  ? t("tab.notif.blocked")
+                  : t("tab.notif.pushHelp")
           }
           checked={push === "on"}
           disabled={pushBusy || push === null || push === "unsupported" || push === "unconfigured" || push === "denied"}
@@ -82,35 +84,33 @@ export function NotificationsTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me
         />
         {pushError && <StatusLine status={{ kind: "error", text: pushError }} />}
         <ToggleRow
-          title="Show message text"
-          description="Notifications show what was said. Turn off to only show who it's from."
+          title={t("settings.notificationPreview.label")}
+          description={t("tab.notif.previewHelp")}
           checked={me.settings.notificationPreview}
           onChange={() => save({ notificationPreview: !me.settings.notificationPreview })}
         />
         <ToggleRow
-          title="Message sounds"
-          description="Play a soft sound for new messages in other chats."
+          title={t("tab.notif.sounds")}
+          description={t("tab.notif.soundsHelp")}
           checked={me.settings.sounds}
           onChange={() => {
             if (!me.settings.sounds) playMessageSound();
             save({ sounds: !me.settings.sounds });
           }}
         />
-        <p className="text-xs text-zinc-500 dark:text-zinc-400">
-          Mute individual chats from their menu (right-click or long-press in the chat list).
-        </p>
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">{t("tab.notif.muteHint")}</p>
       </section>
 
       <section className="rounded-2xl bg-zinc-50 p-4 dark:bg-zinc-800/60">
         <div className="flex items-center justify-between gap-3">
           <SectionTitle
-            title="Install the app"
+            title={t("tab.notif.install")}
             hint={
               isInstalled()
-                ? "Relay is installed on this device. ✓"
+                ? t("tab.notif.installed")
                 : installable
-                  ? "Add Relay to your home screen or desktop. It opens in its own window, like a native app."
-                  : "On iPhone/iPad: tap Share, then Add to Home Screen. On other browsers, use the menu's Install option."
+                  ? t("tab.notif.installHelp")
+                  : t("tab.notif.installIos")
             }
           />
           {installable && !isInstalled() && (
@@ -118,7 +118,7 @@ export function NotificationsTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me
               onClick={() => install().then(() => setInstallable(canInstall()))}
               className={`${primaryButton} shrink-0`}
             >
-              <DownloadIcon className="size-4" /> Install
+              <DownloadIcon className="size-4" /> {t("tab.notif.installBtn")}
             </button>
           )}
         </div>
