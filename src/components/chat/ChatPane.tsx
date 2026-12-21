@@ -1003,7 +1003,7 @@ export function ChatPane({
             >
               <XIcon className="size-5" />
             </button>
-            <p className="min-w-0 flex-1 truncate pl-1 font-semibold tabular-nums">{selected.size} selected</p>
+            <p className="min-w-0 flex-1 truncate ps-1 font-semibold tabular-nums">{selected.size} selected</p>
             <button
               onClick={copySelected}
               disabled={!selectedList.some((m) => m.body && !m.locked)}
@@ -1045,7 +1045,7 @@ export function ChatPane({
           </button>
           <button
             onClick={() => setInfoOpen(true)}
-            className="flex min-w-0 flex-1 items-center gap-3 rounded-xl py-0.5 pr-2 text-left transition hover:bg-zinc-100 dark:hover:bg-zinc-800/70"
+            className="flex min-w-0 flex-1 items-center gap-3 rounded-xl py-0.5 pe-2 text-start transition hover:bg-zinc-100 dark:hover:bg-zinc-800/70"
             aria-label={`View ${title}'s info and shared media`}
           >
             <RoomAvatar room={room} online={room.type === "dm" && !room.saved ? peerPresence?.online : undefined} />
@@ -1131,7 +1131,7 @@ export function ChatPane({
                 jumpTo(currentPin.id);
                 setPinIndex((i) => i + 1);
               }}
-              className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg py-0.5 text-left"
+              className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg py-0.5 text-start"
               aria-label="Go to pinned message"
             >
               <span className="flex h-8 w-0.5 shrink-0 flex-col gap-0.5" aria-hidden="true">
@@ -1186,7 +1186,11 @@ export function ChatPane({
             <div className="flex h-full flex-col items-center justify-center text-center">
               <RoomAvatar room={room} size="xl" />
               <p className="mt-3 font-medium">{title}</p>
-              {peer && !room.saved && <p className="text-sm text-zinc-500 dark:text-zinc-400">@{peer.username}</p>}
+              {peer && !room.saved && (
+                <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                  <bdi>@{peer.username}</bdi>
+                </p>
+              )}
               {room.secret ? (
                 <SecretIntro state={secret.state} name={peer?.displayName ?? title} />
               ) : (
@@ -1278,7 +1282,7 @@ export function ChatPane({
         {(newBelow > 0 || hasNewer) && (
           <button
             onClick={() => jumpToLatest()}
-            className="pop-in absolute right-4 bottom-24 z-10 flex items-center gap-1.5 rounded-full bg-accent px-3 py-2 text-sm font-medium text-accent-ink shadow-lg md:right-8"
+            className="pop-in absolute end-4 bottom-24 z-10 flex items-center gap-1.5 rounded-full bg-accent px-3 py-2 text-sm font-medium text-accent-ink shadow-lg md:end-8"
           >
             <ArrowDownIcon className="size-4" />
             {newBelow > 0 ? `${newBelow} new` : "Latest"}
