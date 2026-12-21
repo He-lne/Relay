@@ -52,6 +52,7 @@ import {
   updateRoom,
 } from "./features";
 import { routePush } from "./push";
+import { routeSettings } from "./settings";
 import { acceptSecret, deleteChat, getSecretInfo, openSaved, startSecret, updatePrefs } from "./secret";
 import { createReport, getGroupPhoto, listBans, searchEverywhere, setGroupPhoto, unban } from "./moderation";
 import { describeDevice, describeLocation, startLogin, verifyLogin } from "./security";
@@ -126,6 +127,7 @@ async function route(request: Request, env: Env, url: URL): Promise<Response> {
     if (user?.role !== "admin") throw new HttpError(503, "Relay is down for maintenance. Please check back soon.");
   }
 
+  if (p === "/api/settings" || p.startsWith("/api/settings/")) return routeSettings(request, env, url);
   if (p.startsWith("/api/push/")) return routePush(request, env, url);
   if (p === "/api/link-preview" && m === "GET") return linkPreview(request, env, url);
   if (p.startsWith("/api/admin/")) return routeAdmin(request, env, url);

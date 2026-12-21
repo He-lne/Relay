@@ -17,12 +17,12 @@ export function json(data: unknown, status = 200, extraHeaders?: Record<string, 
   return new Response(JSON.stringify(data), { status, headers });
 }
 
-export async function readJson<T>(request: Request): Promise<T> {
+export async function readJson<T>(request: Request, maxChars = 16_000): Promise<T> {
   if (!request.headers.get("Content-Type")?.includes("application/json")) {
     throw new HttpError(415, "Expected a JSON body.");
   }
   const text = await request.text();
-  if (text.length > 16_000) throw new HttpError(413, "Request is too large.");
+  if (text.length > maxChars) throw new HttpError(413, "Request is too large.");
   try {
     return JSON.parse(text) as T;
   } catch {

@@ -1,0 +1,376 @@
+import { DARK_THEMES, FONTS, LIGHT_THEMES, WALLPAPERS } from "../types/settings";
+import type { SectionId, SettingDef } from "./types";
+
+const keys = (o: object) => Object.keys(o);
+
+const own = ["user", "device"] as const;
+
+/**
+ * The single source of truth for every setting: UI, validation, defaults, search, import/export and
+ * reset are generated from it. A feature that adds a setting adds its entry here, in the same change.
+ */
+export const REGISTRY: readonly SettingDef[] = [
+  // ---- Appearance ----
+  {
+    key: "theme",
+    type: "enum",
+    options: ["system", "light", "dark"],
+    default: "system",
+    section: "appearance",
+    scopes: own,
+    sync: true,
+    synonyms: ["dark mode", "light mode", "night"],
+  },
+  {
+    key: "lightTheme",
+    type: "enum",
+    options: keys(LIGHT_THEMES),
+    default: "classic",
+    section: "appearance",
+    scopes: own,
+    sync: true,
+    synonyms: ["light style", "palette"],
+  },
+  {
+    key: "darkTheme",
+    type: "enum",
+    options: keys(DARK_THEMES),
+    default: "classic",
+    section: "appearance",
+    scopes: own,
+    sync: true,
+    synonyms: ["dark style", "amoled", "black", "palette"],
+  },
+  {
+    key: "accentColor",
+    type: "color",
+    palette: "accent",
+    default: "indigo",
+    section: "appearance",
+    scopes: ["user", "userServer", "device"],
+    sync: true,
+    synonyms: ["accent", "color", "colour", "highlight"],
+  },
+  {
+    key: "bubbleColor",
+    type: "color",
+    palette: "bubble",
+    default: "indigo",
+    section: "appearance",
+    scopes: ["user", "userServer", "device"],
+    sync: true,
+    synonyms: ["bubble", "color", "colour", "gradient", "my messages"],
+  },
+  {
+    key: "showOthersBubbles",
+    type: "bool",
+    default: true,
+    section: "appearance",
+    scopes: own,
+    sync: true,
+    synonyms: ["bubble", "their colors"],
+  },
+  {
+    key: "wallpaper",
+    type: "enum",
+    options: keys(WALLPAPERS),
+    default: "plain",
+    section: "appearance",
+    scopes: ["user", "userChannel", "device"],
+    sync: true,
+    synonyms: ["background", "pattern", "chat background"],
+  },
+  {
+    key: "animations",
+    type: "bool",
+    default: true,
+    section: "appearance",
+    scopes: own,
+    sync: true,
+    synonyms: ["motion", "reduce motion", "transitions"],
+  },
+
+  // ---- Text and layout ----
+  {
+    key: "uiScale",
+    type: "number",
+    min: 85,
+    max: 125,
+    step: 5,
+    unit: "percent",
+    default: 100,
+    section: "text",
+    scopes: ["device"],
+    sync: false,
+    synonyms: ["zoom", "size", "scale", "bigger", "smaller"],
+  },
+  {
+    key: "messageSize",
+    type: "number",
+    min: 12,
+    max: 22,
+    step: 1,
+    unit: "px",
+    default: 15,
+    section: "text",
+    scopes: own,
+    sync: true,
+    synonyms: ["font size", "text size", "bigger", "smaller"],
+  },
+  {
+    key: "font",
+    type: "enum",
+    options: keys(FONTS),
+    default: "system",
+    section: "text",
+    scopes: own,
+    sync: true,
+    synonyms: ["typeface", "serif", "mono", "rounded"],
+  },
+  {
+    key: "bubbleRadius",
+    type: "number",
+    min: 4,
+    max: 24,
+    step: 1,
+    unit: "px",
+    default: 18,
+    section: "text",
+    scopes: own,
+    sync: true,
+    synonyms: ["corners", "round", "radius"],
+  },
+  {
+    key: "density",
+    type: "enum",
+    options: ["compact", "comfortable", "spacious"],
+    default: "comfortable",
+    section: "text",
+    scopes: own,
+    sync: true,
+    synonyms: ["spacing", "compact", "padding"],
+  },
+  {
+    key: "chatWidth",
+    type: "enum",
+    options: ["narrow", "normal", "wide"],
+    default: "normal",
+    section: "text",
+    scopes: own,
+    sync: true,
+    synonyms: ["width", "column"],
+  },
+  {
+    key: "avatarShape",
+    type: "enum",
+    options: ["circle", "rounded", "square"],
+    default: "circle",
+    section: "text",
+    scopes: own,
+    sync: true,
+    synonyms: ["profile picture", "avatar"],
+  },
+  {
+    key: "timeFormat",
+    type: "enum",
+    options: ["auto", "12h", "24h"],
+    default: "auto",
+    section: "language",
+    scopes: own,
+    sync: true,
+    synonyms: ["clock", "12 hour", "24 hour", "time"],
+  },
+  {
+    key: "bigEmoji",
+    type: "bool",
+    default: true,
+    section: "text",
+    scopes: own,
+    sync: true,
+    synonyms: ["jumbo emoji", "large emoji"],
+  },
+  {
+    key: "listPreviews",
+    type: "bool",
+    default: true,
+    section: "chat",
+    scopes: own,
+    sync: true,
+    synonyms: ["last message", "chat list"],
+  },
+  {
+    key: "showOnlineRow",
+    type: "bool",
+    default: true,
+    section: "chat",
+    scopes: own,
+    sync: true,
+    synonyms: ["online now", "friends online"],
+  },
+
+  // ---- Chats ----
+  {
+    key: "enterToSend",
+    type: "bool",
+    default: true,
+    section: "chat",
+    scopes: own,
+    sync: true,
+    synonyms: ["enter key", "send shortcut", "newline"],
+  },
+  {
+    key: "linkPreviews",
+    type: "bool",
+    default: true,
+    section: "chat",
+    scopes: own,
+    sync: true,
+    synonyms: ["embeds", "url preview"],
+  },
+  {
+    key: "sendTyping",
+    type: "bool",
+    default: true,
+    section: "privacy",
+    scopes: ["user", "userServer"],
+    sync: true,
+    synonyms: ["typing indicator", "is typing"],
+  },
+
+  // ---- Notifications ----
+  {
+    key: "sounds",
+    type: "bool",
+    default: true,
+    section: "notifications",
+    scopes: ["user", "userServer", "userChannel", "device"],
+    sync: true,
+    synonyms: ["sound", "audio", "mute", "ding"],
+  },
+  {
+    key: "notifications",
+    type: "bool",
+    default: false,
+    section: "notifications",
+    scopes: ["device"],
+    sync: false,
+    synonyms: ["alerts", "push", "desktop notifications"],
+  },
+  {
+    key: "notificationPreview",
+    type: "bool",
+    default: true,
+    section: "notifications",
+    scopes: ["user", "device"],
+    sync: true,
+    synonyms: ["preview", "message text", "hide content"],
+  },
+
+  // ---- Voice (hardware: stays on the device) ----
+  {
+    key: "noiseSuppression",
+    type: "enum",
+    options: ["ai", "standard", "off"],
+    default: "ai",
+    section: "voice",
+    scopes: ["device"],
+    sync: false,
+    synonyms: ["noise", "krisp", "background noise", "microphone"],
+  },
+  {
+    key: "echoCancellation",
+    type: "bool",
+    default: true,
+    section: "voice",
+    scopes: ["device"],
+    sync: false,
+    synonyms: ["echo", "microphone"],
+  },
+  {
+    key: "autoGainControl",
+    type: "bool",
+    default: true,
+    section: "voice",
+    scopes: ["device"],
+    sync: false,
+    synonyms: ["volume", "gain", "microphone"],
+  },
+  {
+    key: "noiseGate",
+    type: "bool",
+    default: false,
+    section: "voice",
+    scopes: ["device"],
+    sync: false,
+    synonyms: ["gate", "silence", "microphone"],
+  },
+  {
+    key: "cleanIncoming",
+    type: "bool",
+    default: false,
+    section: "voice",
+    scopes: ["device"],
+    sync: false,
+    synonyms: ["incoming noise", "their voice"],
+  },
+
+  // ---- Privacy and presence ----
+  {
+    key: "lastSeen",
+    type: "enum",
+    options: ["contacts", "nobody"],
+    default: "contacts",
+    section: "privacy",
+    scopes: ["user"],
+    sync: true,
+    synonyms: ["last online", "online status", "visibility"],
+  },
+  {
+    key: "presence",
+    type: "enum",
+    options: ["online", "dnd", "invisible"],
+    default: "online",
+    section: "presence",
+    scopes: ["user", "userServer"],
+    sync: true,
+    synonyms: ["status", "do not disturb", "invisible", "offline", "away"],
+  },
+
+  // ---- App owner (stored on the server, readable by everyone) ----
+  {
+    key: "registrationOpen",
+    type: "bool",
+    default: true,
+    section: "app",
+    scopes: ["app"],
+    permission: "owner",
+    sync: false,
+    synonyms: ["sign up", "signups", "registration", "invite only"],
+    dangerous: true,
+  },
+  {
+    key: "maintenance",
+    type: "bool",
+    default: false,
+    section: "app",
+    scopes: ["app"],
+    permission: "owner",
+    sync: false,
+    synonyms: ["downtime", "lock", "offline"],
+    dangerous: true,
+  },
+];
+
+export const BY_KEY: ReadonlyMap<string, SettingDef> = new Map(REGISTRY.map((d) => [d.key, d]));
+
+export function getDef(key: string): SettingDef | undefined {
+  return BY_KEY.get(key);
+}
+
+export function defsInSection(section: SectionId): SettingDef[] {
+  return REGISTRY.filter((d) => d.section === section);
+}
+
+export function defaults(): Record<string, unknown> {
+  return Object.fromEntries(REGISTRY.map((d) => [d.key, d.default]));
+}
