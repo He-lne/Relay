@@ -12,13 +12,18 @@ export {
   initI18n,
   intlLocale,
   isLocale,
+  registerStrings,
+  translateDynamic,
+  useDynamicT,
   setArabicDigits,
   setLocale,
   translate,
   useLocale,
   useT,
   type Direction,
+  type DynamicT,
   type Locale,
+  type PackLoaders,
   type TFunction,
 } from "./core";
 export type { BaseKey } from "./en";

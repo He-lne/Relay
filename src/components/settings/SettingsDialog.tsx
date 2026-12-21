@@ -1,8 +1,9 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { type Me } from "../../../shared/types";
 import { hasAnySecretKeys } from "../../lib/e2e";
 import { LanguagePicker } from "../../i18n/LanguagePicker";
 import { useT, type BaseKey } from "../../i18n";
+import { loadSettingsStrings } from "../../i18n/settingsStrings";
 import { ConfirmDialog } from "../Dialogs";
 import {
   Avatar,
@@ -16,6 +17,8 @@ import {
   LogoutIcon,
   MicIcon,
   PaletteIcon,
+  SettingsIcon,
+  Spinner,
   UserIcon,
   XIcon,
 } from "../ui";
@@ -27,7 +30,13 @@ import { NotificationsTab } from "./NotificationsTab";
 import { PrivacyTab, StatusSection } from "./PrivacyTab";
 import { DataTab } from "./DataTab";
 
-type Section = "profile" | "appearance" | "chats" | "notifications" | "privacy" | "voice" | "language" | "data";
+/** The generated page and its strings are two separate chunks, fetched only when this entry opens. */
+const AllSettingsPage = lazy(async () => {
+  const [page] = await Promise.all([import("./all/AllSettingsPage"), loadSettingsStrings()]);
+  return page;
+});
+
+type Section = "profile" | "appearance" | "chats" | "notifications" | "privacy" | "voice" | "language" | "data" | "all";
 
 const SECTIONS: { id: Section; label: BaseKey; hint: BaseKey; icon: ReactNode; color: string }[] = [
   {
@@ -85,6 +94,13 @@ const SECTIONS: { id: Section; label: BaseKey; hint: BaseKey; icon: ReactNode; c
     hint: "settings.section.dataHint",
     icon: <DatabaseIcon />,
     color: "bg-zinc-500",
+  },
+  {
+    id: "all",
+    label: "settings.section.all",
+    hint: "settings.section.allHint",
+    icon: <SettingsIcon />,
+    color: "bg-slate-600",
   },
 ];
 
@@ -237,6 +253,17 @@ export function SettingsDialog({
             {section === "voice" && <VoiceTab me={me} onMeUpdated={onMeUpdated} />}
             {section === "language" && <LanguagePicker />}
             {section === "data" && <DataTab me={me} />}
+            {section === "all" && (
+              <Suspense
+                fallback={
+                  <p role="status" className="flex items-center gap-2 text-sm text-zinc-500">
+                    <Spinner /> {t("settings.all.loading")}
+                  </p>
+                }
+              >
+                <AllSettingsPage me={me} />
+              </Suspense>
+            )}
           </div>
         </div>
       </div>

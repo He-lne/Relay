@@ -21,4 +21,5 @@ Phase 0 steps 2+3 (tests) and 4+5 (split, lazy) in parallel; then 6,7,9,10,11,12
 Done: src/i18n (en/ar/fr, useT, plurals, Intl helpers, picker, tests), logical Tailwind classes in src/components (all components), dir=auto on message text.
 Translated: AuthScreen, PasswordStrength, Sidebar + sidebar/_, Composer(+Parts), Dialogs, SettingsDialog shell, RoomAvatar names, relative time.
 Still English (translate in later phases): ChatLayout, ChatPane/ChatInfo/ChatExtras/GroupSettings/Members/MessageBubble/MessageMenu/PollDialog/SearchPanel/SecretPanels/SharedContent/VoicePlayer, all settings tabs, admin/_, CallScreen/CallPill, LockScreen, QuickSwitcher, DeviceHelp, InviteDialog, ImageViewer, ui.tsx labels, shared/password.ts messages, server error messages.
+
 - Phase 0 step 9 engine core done (4d9ce9e), step 10 i18n done. Next: settings UI (generic page from registry, 3 langs), then Phase 0 gates.

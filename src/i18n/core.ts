@@ -19,6 +19,29 @@ const loaders: Record<Exclude<Locale, "en">, () => Promise<{ default: Dict }>> =
   fr: () => import("./fr"),
 };
 
+/** Extra string packs (such as the generated Settings page) that load on demand, one chunk per language. */
+export type PackLoaders = Record<Locale, () => Promise<{ default: Dict }>>;
+const packs: PackLoaders[] = [];
+let extra: Dict = {};
+let extraEn: Dict = {};
+
+async function buildExtra(l: Locale) {
+  const [mine, base] = await Promise.all([
+    Promise.all(packs.map((p) => p[l]())),
+    l === "en" ? null : Promise.all(packs.map((p) => p.en())),
+  ]);
+  extra = Object.assign({}, ...mine.map((m) => m.default));
+  extraEn = base ? Object.assign({}, ...base.map((m) => m.default)) : extra;
+}
+
+/** Adds a string pack for the current and every later language. Safe to call again. */
+export async function registerStrings(loaders: PackLoaders): Promise<void> {
+  if (packs.includes(loaders)) return;
+  packs.push(loaders);
+  await buildExtra(locale);
+  emit();
+}
+
 let locale: Locale = "en";
 let dict: Dict = en;
 let arabicDigits = false;
@@ -57,6 +80,7 @@ function applyToDocument(l: Locale) {
 export async function setLocale(next: Locale, persist = true): Promise<void> {
   if (next !== "en") dict = (await loaders[next]()).default;
   else dict = en;
+  if (packs.length) await buildExtra(next);
   locale = next;
   if (persist) {
     try {
@@ -110,13 +134,19 @@ const resetFormatters = () => {
 };
 
 /** `{name}` placeholders. Plural forms live in keys named `base_one`, `base_other`, ... and are chosen by `count`. */
-export function translate(key: BaseKey, params?: Params): string {
-  let id: string = key;
+export const translate = (key: BaseKey, params?: Params): string => lookup(key, params);
+
+/** Same, for keys built at run time (one per registry entry) that live in a string pack. */
+export const translateDynamic = (key: string, params?: Params): string => lookup(key, params);
+
+function lookup(key: string, params?: Params): string {
+  let id = key;
   if (params && typeof params.count === "number") {
     const form = `${key}_${pluralRules.select(params.count)}`;
-    id = form in dict ? form : `${key}_other`;
+    const has = (k: string) => k in dict || k in extra;
+    id = has(form) ? form : has(`${key}_other`) || !has(key) ? `${key}_other` : key;
   }
-  const text = dict[id] ?? (en as Dict)[id] ?? key;
+  const text = dict[id] ?? extra[id] ?? (en as Dict)[id] ?? extraEn[id] ?? key;
   if (!params) return text;
   return text.replace(/\{(\w+)\}/g, (_, name: string) => {
     const v = params[name];
@@ -125,11 +155,18 @@ export function translate(key: BaseKey, params?: Params): string {
 }
 
 export type TFunction = typeof translate;
+export type DynamicT = typeof translateDynamic;
 
 /** Re-renders the component when the language changes. */
 export function useT(): TFunction {
   useSyncExternalStore(subscribe, getVersion);
   return translate;
+}
+
+/** For pack strings with run-time keys; re-renders on language change. */
+export function useDynamicT(): DynamicT {
+  useSyncExternalStore(subscribe, getVersion);
+  return translateDynamic;
 }
 
 /** Locale, direction and digits in one place for components that format or lay out by language. */

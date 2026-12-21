@@ -1,14 +1,19 @@
 import { afterEach, describe, expect, it } from "vitest";
 import ar from "../ar";
-import { formatNumber, setArabicDigits, setLocale, translate } from "../core";
+import { formatNumber, setArabicDigits, setLocale, translate, translateDynamic } from "../core";
 import { en } from "../en";
 import fr from "../fr";
+import { loadSettingsStrings } from "../settingsStrings";
+import settingsAr from "../settings/ar";
+import settingsEn from "../settings/en";
+import settingsFr from "../settings/fr";
 
 const FORMS = /_(zero|one|two|few|many|other)$/;
 const base = (key: string) => key.replace(FORMS, "");
 const placeholders = (text: string) => new Set([...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]));
-const langs = { ar, fr } as const;
-const english = en as Record<string, string>;
+// The on-demand packs (generated Settings page) are held to the same rules as the main files.
+const langs = { ar: { ...ar, ...settingsAr }, fr: { ...fr, ...settingsFr } } as const;
+const english = { ...(en as Record<string, string>), ...settingsEn };
 
 /** Groups keys by their base: plural forms share one. */
 function groups(dict: Record<string, string>) {
@@ -88,5 +93,21 @@ describe("translate()", () => {
     expect(document.documentElement.dir).toBe("rtl");
     await setLocale("fr", false);
     expect(document.documentElement.dir).toBe("ltr");
+  });
+});
+
+describe("string packs", () => {
+  afterEach(() => setLocale("en", false));
+
+  it("load on demand, follow the language and fall back to English", async () => {
+    expect(translateDynamic("settings.theme.label")).toBe("settings.theme.label");
+    await loadSettingsStrings();
+    expect(translateDynamic("settings.theme.label")).toBe("Theme");
+    await setLocale("fr", false);
+    expect(translateDynamic("settings.theme.label")).toBe(settingsFr["settings.theme.label"]);
+    await setLocale("ar", false);
+    expect(translateDynamic("settings.ui.results", { count: 3 })).toBe(
+      settingsAr["settings.ui.results_few"].replace("{count}", "3"),
+    );
   });
 });

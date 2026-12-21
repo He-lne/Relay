@@ -12,13 +12,17 @@ E. **Input layer + SQL guarantee.** `worker/schema.ts`: tiny schema validator (n
 F. **Uploads.** Dimension + decompression-bomb limits in `worker/media.ts` (PNG/JPEG/WebP header parse), `Content-Disposition` + `sandbox` CSP on media responses, EXIF strip client-side in `src/lib/media.ts`.
 
 ## Free-tier cost (Relay column)
+
 Login: +1 request (salt fetch) per login, negligible. Passkey: 2 requests per assertion, 1 D1 write (counter). Keys: one write at register. No new DOs or bindings. Argon2id runs in the browser: zero Worker CPU (Worker only does one PBKDF2 100k on a 32 B key: well under 10 ms free CPU limit? 100k PBKDF2 is ~3-5 ms: keep, measure).
 
 ## Settings registry (OPTIONS_CATALOG section 1 Security)
+
 Entries: session lifetime, idle sign-out, login alerts, key-change warning mode, require re-auth for sensitive actions, app-lock timer (existing). EN/AR/FR strings in same change.
 
 ## Gates
+
 check + e2e, reviewers, security-auditor, penetration-tester, semgrep, differential-review, sharp-edges, supply-chain-risk-auditor (@noble/hashes), Wycheproof/known-answer tests for HKDF/AES-GCM/Argon2id vectors, property tests for derive/wrap round trip.
 
 ## Auditor fixes applied
+
 No PBKDF2 on the Worker for v2; salt/challenge endpoints rate limited per IP, `Cache-Control: no-store`; expired challenges deleted in the same batched statement, no cron; static assets stay off the Worker.
