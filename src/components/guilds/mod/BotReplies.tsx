@@ -13,7 +13,11 @@ export function BotReplies({ channelId }: { channelId: string }) {
     <div className="px-4 pb-1">
       {notice && (
         <p role="alert" className="flex items-center gap-2 text-sm text-red-700 dark:text-red-300">
-          <span className="flex-1">{t(`guild.mod.slash.err.${notice.code}`, { option: "" })}</span>
+          <span className="flex-1">
+            {t(
+              `guild.mod.slash.err.${notice.code === "missing" || notice.code === "type" ? notice.code + "Any" : notice.code}`,
+            )}
+          </span>
           <button
             type="button"
             onClick={clearBotNotice}

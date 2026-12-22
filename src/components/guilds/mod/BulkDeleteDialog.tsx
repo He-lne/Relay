@@ -37,6 +37,7 @@ export function BulkDeleteDialog({ channelId, onClose }: { channelId: string; on
       title={t("guild.mod.bulk.title")}
       onClose={onClose}
       wide
+      dirty={reason.trim() !== "" || picked.size > 0}
       footer={
         <div className="flex flex-col gap-2 sm:flex-row-reverse">
           <button
@@ -85,7 +86,8 @@ export function BulkDeleteDialog({ channelId, onClose }: { channelId: string; on
                       }}
                     />
                     <span className="min-w-0">
-                      <span className="font-medium">{who}</span>: <span className="break-words">{text}</span>
+                      <span className="font-medium">{who}</span>:{" "}
+                      <span className="[overflow-wrap:anywhere]">{text}</span>
                     </span>
                   </label>
                 </li>

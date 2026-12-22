@@ -23,7 +23,7 @@ export function BanList({ onClose }: { onClose: () => void }) {
   }, [guildId, run]);
   useEffect(() => void load(), [load]);
 
-  const nameOf = (b: BanEntry) => b.username || users[b.userId]?.username || b.userId;
+  const nameOf = (b: BanEntry) => b.username || users[b.userId]?.username || t("guild.mod.audit.unknown");
   const unban = async (b: BanEntry) => {
     if (!guildId) return;
     if (await run(() => guildApi.unban(guildId, b.userId))) {
@@ -52,8 +52,8 @@ export function BanList({ onClose }: { onClose: () => void }) {
           {bans.map((b) => (
             <li key={b.userId} className="flex items-center gap-3 py-2">
               <div className="min-w-0 flex-1 text-sm">
-                <p className="truncate font-medium">{nameOf(b)}</p>
-                <p className="text-xs text-zinc-600 dark:text-zinc-300">
+                <p className="truncate font-medium [overflow-wrap:anywhere]">{nameOf(b)}</p>
+                <p className="text-xs text-zinc-600 [overflow-wrap:anywhere] dark:text-zinc-300">
                   {formatDate(b.createdAt)}
                   {b.reason ? ` · ${b.reason}` : ""}
                 </p>

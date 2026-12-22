@@ -117,3 +117,23 @@
 - No "last used" time for webhooks and bots, no per-hook avatar upload (colour only), no per-command permissions beyond `useCommands`, no autocomplete callbacks for option values.
 - Measured awake time of the gateway DO was checked only by tests (no alarms, no timers); no production measurement.
 - A bot that disconnects mid-interaction simply never answers; the interaction expires after 60 s with no stored trace.
+
+## Phase 8 post-review decisions
+
+- **Pending-rotation rule (key poisoning).** The server cannot check that a rotator knows a key, so: every new epoch must come with a public key check; `putSeals` already refuses seals whose check differs; for a flagged (`rotate_pending`) rotation by a non-manager the rotator must hold a seal for the epoch being replaced and that epoch must have a check on record. Brand-new joiners and legacy epochs therefore wait for a `manageChannels` member (owners always qualify). No previous-key proof is sent: a check is public to every seal holder, so asking for it would add nothing.
+- **Timeout is total.** Non-admin timed-out members keep `view` only; admins and the owner stay immune (they cannot be timed out). Webhooks and bots are treated as an extension of their creator and pause with them.
+- **Revocation on removal** (kick, ban, leave) deletes the member's webhooks and bots rather than flagging them: the creator can make new ones after rejoining, and no dormant tokens linger.
+- **Counter durability.** One extra meta write per counter per wake (two for a post: its own and the server's) beats losing counts; plain posts are at most 3000 a day app-wide, so the D1 usage writes are bounded too.
+- **Negative cache.** Per token and per isolate: 401 and rate_day (until midnight) always, webhook 404 and plain_off for 60 s. Bot channel errors are not cached (one bot token serves many channels). Turning allowPlain on or off clears the cache in the isolate that handled it; other isolates catch up within 60 s.
+- **Audit retention vs flooding.** The log never drops critical actions before ordinary ones, and moderation actions are rate limited per moderator, so a loop cannot flush history. Hard cap 4000 rows.
+- **AUTOINCREMENT removed for new Guild objects only**; existing objects keep their tables. Ids may be reused only if the highest-id row is deleted.
+- **Deferred**: webhook-name fold and in-memory limit resets (see SECURITY_NOTES).
+
+## Phase 8 UI review: skipped or changed items
+
+- **Slow mode (UI 4/5)**: kept saving instantly (it is its own audit row) rather than folding into the Save draft, but it now uses native radios (arrow keys, one tab stop) and an always-rendered "Saved" status.
+- **Sheet backdrop (UI 16)**: a tap on the backdrop is ignored while something is typed (`dirty`); Escape and the close button still close, so nothing is trapped. Applied to the mod dialogs only.
+- **Unknown audit settings (UI 16)**: shown as "A server setting was changed" instead of a raw key and value.
+- **Bot command option names (UI 15)**: the server does not send the option, so the notice says "A required option is missing" instead of a blank name.
+- **Lift-timeout without confirm in MemberPanel (UI 16)**: left as is (reviewer agreed).
+- **Timed-out composer (UI 11)**: the server already removes `send` for a timed-out member; the client now also disables the textarea while timed out.

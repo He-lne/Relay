@@ -27,6 +27,7 @@ export function ModDeleteDialog({
     <Sheet
       title={t("guild.mod.delete.title")}
       onClose={onClose}
+      dirty={reason.trim() !== ""}
       footer={
         <div className="flex flex-col gap-2 sm:flex-row-reverse">
           <button

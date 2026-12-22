@@ -11,16 +11,23 @@ export default function ServerDefaults() {
   const guildId = useGuilds((s) => s.activeGuild);
   const settings = useGuilds((s) => s.structure?.settings);
   const [level, setLevel] = useState<NotifyLevel>(settings?.defaultNotifyLevel ?? "all");
-  const [days, setDays] = useState(settings?.auditRetentionDays ?? AUDIT_LIMITS.retentionDefault);
+  const [days, setDays] = useState(String(settings?.auditRetentionDays ?? AUDIT_LIMITS.retentionDefault));
+  const clampDays = (v: string) => {
+    const n = Math.round(Number(v));
+    if (v.trim() === "" || !Number.isFinite(n)) return settings?.auditRetentionDays ?? AUDIT_LIMITS.retentionDefault;
+    return Math.min(AUDIT_LIMITS.retentionMax, Math.max(AUDIT_LIMITS.retentionMin, n));
+  };
   const [saved, setSaved] = useState(false);
   const { busy, error, run } = useRun();
 
   const save = async () => {
     if (!guildId) return;
     setSaved(false);
+    const keep = clampDays(days);
+    setDays(String(keep));
     if (
       await run(async () => {
-        await guildApi.setServerSettings(guildId, { defaultNotifyLevel: level, auditRetentionDays: days });
+        await guildApi.setServerSettings(guildId, { defaultNotifyLevel: level, auditRetentionDays: keep });
         await refreshStructure();
       })
     )
@@ -62,7 +69,8 @@ export default function ServerDefaults() {
           min={AUDIT_LIMITS.retentionMin}
           max={AUDIT_LIMITS.retentionMax}
           value={days}
-          onChange={(e) => setDays(Math.round(Number(e.target.value)) || AUDIT_LIMITS.retentionMin)}
+          onChange={(e) => setDays(e.target.value)}
+          onBlur={() => setDays(String(clampDays(days)))}
           className={field}
           aria-describedby="sd-days-help"
         />
@@ -75,11 +83,9 @@ export default function ServerDefaults() {
         <button type="button" className={btnPlain} disabled={busy} onClick={() => void save()}>
           {t("guild.manage.save")}
         </button>
-        {saved && (
-          <span role="status" className="text-sm text-emerald-700 dark:text-emerald-400">
-            {t("guild.manage.saved")}
-          </span>
-        )}
+        <span role="status" className="text-sm text-emerald-700 dark:text-emerald-400">
+          {saved ? t("guild.manage.saved") : ""}
+        </span>
       </div>
     </section>
   );

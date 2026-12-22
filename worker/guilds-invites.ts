@@ -75,7 +75,7 @@ export async function routeInvites(
     const now = Date.now();
     const counts = await env.DB.prepare(
       `SELECT (SELECT invites_paused FROM guilds WHERE id = ?1) AS paused,
-              (SELECT COUNT(*) FROM guild_invites WHERE guild_id = ?1 AND expires_at > ?2) AS live,
+              (SELECT COUNT(*) FROM guild_invites WHERE guild_id = ?1 AND expires_at > ?2 AND uses < max_uses) AS live,
               (SELECT COUNT(*) FROM guild_invites WHERE guild_id = ?1 AND created_by = ?3 AND expires_at > ?2 AND uses < max_uses) AS mine`,
     )
       .bind(guildId, now, me.id)

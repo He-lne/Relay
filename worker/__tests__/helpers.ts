@@ -21,6 +21,25 @@ export function newClient(): Client {
 }
 
 /** Same-origin request (as a browser would send it), carrying the client's session cookie. */
+/**
+ * Channel creation and rotation must carry a key check. Tests that do not care supply a deterministic one: the
+ * server only compares it for equality, so `ck<epoch>-<channel>` for the epoch being created or sealed works everywhere
+ * (explicit checks in a body are never touched).
+ */
+function withKeyCheck(method: string, path: string, body: unknown): unknown {
+  if (method !== "POST" || typeof body !== "object" || body === null || "keyCheck" in body) return body;
+  const b = body as Record<string, any>;
+  if (path === "/api/guilds" && b.channel && !b.channel.keyCheck)
+    return { ...b, channel: { ...b.channel, keyCheck: `ck1-${b.channel.id}` } };
+  if (/^\/api\/guilds\/[0-9a-f-]{36}\/channels$/.test(path) && typeof b.id === "string")
+    return { ...b, keyCheck: `ck1-${b.id}` };
+  const m = path.match(/\/channels\/([0-9a-f-]{36})\/(rotate|keys)$/);
+  if (m && m[2] === "rotate" && typeof b.expectedEpoch === "number")
+    return { ...b, keyCheck: `ck${b.expectedEpoch + 1}-${m[1]}` };
+  if (m && m[2] === "keys" && typeof b.epoch === "number") return { ...b, keyCheck: `ck${b.epoch}-${m[1]}` };
+  return body;
+}
+
 export async function api(
   client: Client,
   method: string,
@@ -34,7 +53,7 @@ export async function api(
   if (body instanceof Uint8Array) payload = body;
   else if (body !== undefined) {
     headers["Content-Type"] = "application/json";
-    payload = JSON.stringify(body);
+    payload = JSON.stringify(withKeyCheck(method, path, body));
   }
   const res = await SELF.fetch(`${ORIGIN}${path}`, { method, headers, body: payload });
   const set = res.headers.get("set-cookie");

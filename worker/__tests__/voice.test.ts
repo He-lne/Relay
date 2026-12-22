@@ -2,6 +2,7 @@ import { env, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { P } from "../../shared/permissions";
 import { newEpochKey } from "../../shared/crypto/channelKeys";
+import { resetUsageCache } from "../usage";
 import { api, db } from "./helpers";
 import {
   addToGuild,
@@ -482,6 +483,7 @@ describe("egress metering and the budget", () => {
     await db.prepare("DELETE FROM usage_daily").run();
     const old = new Date(Date.now() - 10 * 86_400_000).toISOString().slice(0, 10);
     await db.prepare("INSERT INTO usage_daily (day, voice_kb) VALUES (?1, 850000000)").bind(old).run();
+    resetUsageCache(); // the sum of earlier days is kept for an hour in production
     const t = await connect(s.third, s.g);
     expect((await join(s.third, s.g, s.voice)).status).toBe(429);
     f.ws.close();

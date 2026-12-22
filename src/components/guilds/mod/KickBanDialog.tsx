@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AUDIT_LIMITS } from "../../../../shared/moderation";
 import { useDynamicT } from "../../../i18n/core";
 import { banMember, kickMember, useGuilds } from "../../../lib/guilds/guildStore";
@@ -35,6 +35,11 @@ export function KickBanDialog({
   const [more, setMore] = useState<{ purged: number; morePurge: boolean } | null>(null);
   const { busy, error, run } = useRun();
   const ask = confirmsModActions();
+  const doneRef = useRef<HTMLParagraphElement>(null);
+  // The confirm button is gone once the result is shown: keep focus (and Escape) inside this dialog.
+  useEffect(() => {
+    if (more) doneRef.current?.focus();
+  }, [more]);
   const verb = t(kind === "kick" ? "guild.mod.kick.verb" : "guild.mod.ban.verb");
 
   const go = async () => {
@@ -81,7 +86,7 @@ export function KickBanDialog({
           </div>
         }
       >
-        <p role="status" className="text-sm">
+        <p ref={doneRef} tabIndex={-1} role="status" className="text-sm outline-none">
           {t("guild.mod.ban.purged", { n: more.purged })}
         </p>
         {more.morePurge && (
@@ -97,6 +102,7 @@ export function KickBanDialog({
     <Sheet
       title={t(kind === "kick" ? "guild.mod.kick.title" : "guild.mod.ban.title", { name })}
       onClose={onClose}
+      dirty={reason.trim() !== ""}
       footer={
         <div className="flex flex-col gap-2 sm:flex-row-reverse">
           <button
@@ -124,7 +130,8 @@ export function KickBanDialog({
           <p>{t(kind === "kick" ? "guild.mod.kick.confirm" : "guild.mod.ban.confirm", { name })}</p>
           {reason.trim() && (
             <p className="mt-2">
-              <span className="font-medium">{t("guild.mod.reason")}:</span> {reason.trim()}
+              <span className="font-medium">{t("guild.mod.reason")}:</span>{" "}
+              <span className="[overflow-wrap:anywhere]">{reason.trim()}</span>
             </p>
           )}
           {kind === "ban" && purge > 0 && (

@@ -35,13 +35,12 @@ export const P = {
   useCommands: 1 << 25,
 } as const;
 
-/** What a timed-out member loses. `view` stays so they can still read. */
-export const TIMEOUT_STRIPPED =
-  P.send | P.attach | P.embed | P.react | P.mentionAll | P.connect | P.speak | P.video | P.stream | P.invite;
-
-/** Pure: permissions while timed out (admins and owners, who carry the admin bit through `compute`, are immune). */
+/**
+ * Pure: permissions while timed out. A timed-out member keeps `view` and nothing else (no write bit and no moderator
+ * power); admins and owners, who carry the admin bit through `compute`, are immune.
+ */
 export const withTimeout = (perms: number, timedOut: boolean): number =>
-  timedOut && !(perms & P.admin) ? perms & ~TIMEOUT_STRIPPED : perms;
+  timedOut && !(perms & P.admin) ? perms & P.view : perms;
 
 /** Every defined permission. */
 export const ALL = Object.values(P).reduce((a, b) => a | b, 0);

@@ -41,19 +41,22 @@ export function Sheet({
   children,
   footer,
   wide,
+  dirty,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
+  /** Something typed that a stray tap on the backdrop must not throw away (Escape and the close button still work). */
+  dirty?: boolean;
 }) {
   const t = useT();
   const dialog = useDialog(onClose);
   return (
     <div
       className="fade-in fixed inset-0 z-50 flex items-end justify-center bg-zinc-950/50 backdrop-blur-sm md:items-center md:p-6"
-      onClick={onClose}
+      onClick={() => !dirty && onClose()}
     >
       <div
         {...dialog}
@@ -70,7 +73,7 @@ export function Sheet({
           aria-hidden="true"
         />
         <div className="flex shrink-0 items-center justify-between gap-3 px-5 pt-3 pb-2 md:pt-5">
-          <h2 className="text-lg font-semibold">{title}</h2>
+          <h2 className="min-w-0 text-lg font-semibold [overflow-wrap:anywhere]">{title}</h2>
           <button
             onClick={onClose}
             className="-me-2 flex size-11 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"

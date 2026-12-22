@@ -16,7 +16,7 @@ export function RemovedNotices({ channelId }: { channelId: string }) {
           key={`${r.channelId}:${r.id}`}
           className="mb-1 flex items-center gap-2 rounded-lg border border-zinc-300 bg-zinc-50 ps-3 text-sm italic text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
         >
-          <span role="status" className="min-w-0 flex-1 py-2">
+          <span role="status" className="min-w-0 flex-1 py-2 [overflow-wrap:anywhere]">
             {r.reason ? t("guild.mod.removed.withReason", { reason: r.reason }) : t("guild.mod.removed.text")}
           </span>
           <button

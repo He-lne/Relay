@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { P } from "../../../../shared/permissions";
 import { useDynamicT } from "../../../i18n/core";
 import { guildApi, type WebhookRow } from "../../../lib/guilds/guildApi";
@@ -23,7 +23,10 @@ export function WebhookManager({ onClose }: { onClose: () => void }) {
   const [hooks, setHooks] = useState<WebhookRow[] | null>(null);
   const [name, setName] = useState("");
   const [channelId, setChannelId] = useState("");
-  const [link, setLink] = useState<string | null>(null);
+  const [link, setLink] = useState<{ url: string; name: string } | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  /** The row with the focused button is gone: keep focus (and Escape) inside the dialog, on the list. */
+  const focusList = () => window.setTimeout(() => listRef.current?.focus(), 0);
   const [rotating, setRotating] = useState<WebhookRow | null>(null);
   const [deleting, setDeleting] = useState<WebhookRow | null>(null);
   const list = useRun();
@@ -40,13 +43,13 @@ export function WebhookManager({ onClose }: { onClose: () => void }) {
 
   const create = async () => {
     if (!guildId || !target) return;
-    const ok = await make.run(async () => {
+    // A failed create leaves a link that has not been copied yet where it is.
+    await make.run(async () => {
       const r = await guildApi.createWebhook(guildId, { channelId: target, name: name.trim() });
-      setLink(location.origin + r.path.replace(/^(?!\/)/, "/"));
+      setLink({ url: location.origin + r.path.replace(/^(?!\/)/, "/"), name: name.trim() });
       setName("");
       await load();
     });
-    if (!ok) setLink(null);
   };
   const channelName = (id: string) => channels.find((c) => c.id === id)?.name ?? "";
 
@@ -55,11 +58,13 @@ export function WebhookManager({ onClose }: { onClose: () => void }) {
       <p className="mb-4 text-sm text-zinc-600 dark:text-zinc-300">{t("guild.mod.hooks.intro")}</p>
       {link && (
         <SecretShown
-          title={t("guild.mod.hooks.linkTitle")}
+          title={t("guild.mod.hooks.linkTitleName", { name: link.name })}
           note={t("guild.mod.hooks.linkOnce")}
-          value={link}
+          value={link.url}
           copyLabel={t("guild.mod.hooks.copy")}
           copiedLabel={t("guild.mod.hooks.copied")}
+          doneLabel={t("guild.mod.secret.done")}
+          onDone={() => setLink(null)}
         />
       )}
       <form
@@ -103,40 +108,42 @@ export function WebhookManager({ onClose }: { onClose: () => void }) {
       </form>
       <Alert message={make.error ?? list.error ?? flip.error} />
 
-      {hooks === null ? (
-        <Spinner className="size-5" />
-      ) : hooks.length === 0 ? (
-        <p className="text-sm text-zinc-600 dark:text-zinc-300">{t("guild.mod.hooks.empty")}</p>
-      ) : (
-        <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
-          {hooks.map((h) => (
-            <li key={h.id} className="flex flex-wrap items-center gap-2 py-3">
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">{h.name}</p>
-                <p className="truncate text-xs text-zinc-600 dark:text-zinc-300">
-                  {t("guild.mod.hooks.posts", { channel: "#" + channelName(h.channelId) })}
-                </p>
-              </div>
-              <button
-                type="button"
-                className={btnPlain}
-                aria-label={t("guild.mod.hooks.rotateName", { name: h.name })}
-                onClick={() => setRotating(h)}
-              >
-                {t("guild.mod.hooks.rotate")}
-              </button>
-              <button
-                type="button"
-                className={btnPlain}
-                aria-label={t("guild.mod.hooks.deleteName", { name: h.name })}
-                onClick={() => setDeleting(h)}
-              >
-                {t("guild.mod.hooks.delete")}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <div ref={listRef} tabIndex={-1} className="outline-none">
+        {hooks === null ? (
+          <Spinner className="size-5" />
+        ) : hooks.length === 0 ? (
+          <p className="text-sm text-zinc-600 dark:text-zinc-300">{t("guild.mod.hooks.empty")}</p>
+        ) : (
+          <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
+            {hooks.map((h) => (
+              <li key={h.id} className="flex flex-wrap items-center gap-2 py-3">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium [overflow-wrap:anywhere]">{h.name}</p>
+                  <p className="truncate text-xs text-zinc-600 dark:text-zinc-300">
+                    {t("guild.mod.hooks.posts", { channel: "#" + channelName(h.channelId) })}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className={btnPlain}
+                  aria-label={t("guild.mod.hooks.rotateName", { name: h.name })}
+                  onClick={() => setRotating(h)}
+                >
+                  {t("guild.mod.hooks.rotate")}
+                </button>
+                <button
+                  type="button"
+                  className={btnPlain}
+                  aria-label={t("guild.mod.hooks.deleteName", { name: h.name })}
+                  onClick={() => setDeleting(h)}
+                >
+                  {t("guild.mod.hooks.delete")}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
 
       {canChannels && (
         <section className="mt-6" aria-labelledby="plain-title">
@@ -174,11 +181,10 @@ export function WebhookManager({ onClose }: { onClose: () => void }) {
           title={t("guild.mod.hooks.rotate")}
           body={t("guild.mod.hooks.confirmRotate", { name: rotating.name })}
           confirm={t("guild.mod.hooks.rotate")}
-          danger={false}
           onClose={() => setRotating(null)}
           onConfirm={async () => {
             const r = await guildApi.rotateWebhook(guildId, rotating.id);
-            setLink(location.origin + r.path.replace(/^(?!\/)/, "/"));
+            setLink({ url: location.origin + r.path.replace(/^(?!\/)/, "/"), name: rotating.name });
           }}
         />
       )}
@@ -191,6 +197,7 @@ export function WebhookManager({ onClose }: { onClose: () => void }) {
           onConfirm={async () => {
             await guildApi.deleteWebhook(guildId, deleting.id);
             await load();
+            focusList();
           }}
         />
       )}

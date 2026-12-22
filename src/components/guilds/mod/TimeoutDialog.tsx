@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { AUDIT_LIMITS } from "../../../../shared/moderation";
-import { useDynamicT } from "../../../i18n/core";
+import { intlLocale, useDynamicT } from "../../../i18n/core";
 import { liftTimeout, timeoutMember, useGuilds } from "../../../lib/guilds/guildStore";
 import { shownName } from "../../../lib/guilds/names";
 import { TIMEOUT_CHOICES, isTimedOut } from "../../../lib/guilds/modActions";
@@ -29,6 +29,7 @@ export function TimeoutDialog({ userId, onClose }: { userId: string; onClose: ()
     <Sheet
       title={t("guild.mod.timeout.title", { name })}
       onClose={onClose}
+      dirty={reason.trim() !== ""}
       footer={
         <div className="flex flex-col gap-2 sm:flex-row-reverse">
           <button
@@ -59,6 +60,11 @@ export function TimeoutDialog({ userId, onClose }: { userId: string; onClose: ()
       }
     >
       <p className="text-sm text-zinc-600 dark:text-zinc-300">{t("guild.mod.timeout.body", { name })}</p>
+      {active && until !== null && (
+        <p role="status" className="mt-2 text-sm font-medium">
+          {t("guild.mod.timeout.running", { time: new Date(until).toLocaleString(intlLocale()) })}
+        </p>
+      )}
       <div className="mt-4">
         <label htmlFor="mod-timeout-len" className="mb-1.5 block text-sm font-medium">
           {t("guild.mod.timeout.length")}

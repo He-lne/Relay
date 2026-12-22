@@ -1,3 +1,4 @@
+import { HEX_COLOR_RE } from "../shared/types/colors";
 import { HttpError, json } from "./http";
 import { rateLimit, requireUser } from "./auth";
 import { MEDIA_LIMITS } from "./guild";
@@ -8,7 +9,7 @@ import { call, forgetMember, guildStub, ID, MAX_GUILDS_PER_USER, requireMember, 
 import { routeMembers } from "./guilds-members";
 import { routeVoice } from "./guilds-voice";
 import { routeMod, optionalReason } from "./guilds-mod";
-import { routeIntegrations } from "./guilds-bots";
+import { clearRefusals, routeIntegrations } from "./guilds-bots";
 import { KEY_CHECK_RE } from "./guild-mod";
 
 export { forgetMember, MAX_GUILDS_PER_USER };
@@ -28,6 +29,8 @@ const sealRule = object({
 });
 const sealsRule = array(sealRule, 100);
 const keyCheckRule = optional(string(64, { pattern: KEY_CHECK_RE }));
+/** A new channel or a rotation must carry its epoch's public key check (see Guild.rotate). */
+const keyCheckRequired = string(64, { pattern: KEY_CHECK_RE });
 const channelBody = object({
   id: uuid,
   name: string(40, { min: 1 }),
@@ -36,7 +39,7 @@ const channelBody = object({
   topic: optional(string(200, { raw: true })),
   isPrivate: optional(bool()),
   seals: sealsRule,
-  keyCheck: keyCheckRule,
+  keyCheck: keyCheckRequired,
 });
 const createGuildBody = object({ id: uuid, name: string(40, { min: 1 }), channel: channelBody });
 const nameBody = object({ name: string(40, { min: 1 }) });
@@ -61,12 +64,12 @@ const reserveBody = object({ size: int(1, MEDIA_LIMITS.fileBytes * 2), chunks: i
 const readBody_ = object({ messageId: int(1, Number.MAX_SAFE_INTEGER) });
 const roleBody = object({
   name: string(32, { min: 1 }),
-  color: optional(string(7, { pattern: /^#[0-9a-fA-F]{6}$/ })),
+  color: optional(string(7, { pattern: HEX_COLOR_RE })),
   perms: int(0, 2 ** 26),
 });
 const rolePatch = object({
   name: optional(string(32, { min: 1 })),
-  color: optional(string(7, { pattern: /^#[0-9a-fA-F]{6}$/ })),
+  color: optional(string(7, { pattern: HEX_COLOR_RE })),
   perms: optional(int(0, 2 ** 26)),
 });
 const overrideBody = object({
@@ -77,7 +80,7 @@ const overrideBody = object({
   clear: optional(bool()),
 });
 const putKeysBody = object({ epoch: int(1, 1_000_000), seals: sealsRule, keyCheck: keyCheckRule });
-const rotateBody = object({ expectedEpoch: int(1, 1_000_000), seals: sealsRule, keyCheck: keyCheckRule });
+const rotateBody = object({ expectedEpoch: int(1, 1_000_000), seals: sealsRule, keyCheck: keyCheckRequired });
 
 export async function routeGuilds(request: Request, env: Env, url: URL): Promise<Response | null> {
   const p = url.pathname;
@@ -266,6 +269,8 @@ export async function routeGuilds(request: Request, env: Env, url: URL): Promise
     if (sub === "" && m === "PATCH") {
       const b = await readBody(request, patchChannelBody);
       await call(() => stub.editChannel(me.id, channelId, b));
+      // A webhook refused with "encrypted only" is remembered for a minute; turning the flag on or off ends that here.
+      if (b.allowPlain !== undefined) clearRefusals();
       return json({ ok: true });
     }
     if (sub === "" && m === "DELETE") {

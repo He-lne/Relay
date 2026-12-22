@@ -1,6 +1,6 @@
 import type { SessionUser } from "./auth";
 import type { Env } from "./env";
-import { HttpError, json, readJson } from "./http";
+import { HttpError, json, readTextCapped } from "./http";
 import { call, guildStub, ID, requireMember } from "./guilds-core";
 import { int, object, oneOf, optional, readBody, string, uuid, type Rule } from "./schema";
 import { AutomodError, parseAutomod } from "../shared/automod";
@@ -69,12 +69,18 @@ function bulkIds(v: unknown, path: string): number[] {
 /** Optional `{reason}` JSON body on DELETE (kick, moderator delete). No body means no reason. */
 export async function optionalReason(request: Request): Promise<string | undefined> {
   if (!request.headers.get("Content-Type")?.includes("application/json")) return undefined;
-  const len = request.headers.get("Content-Length");
-  if (len === "0") return undefined;
-  const text = await request.clone().text();
+  if (request.headers.get("Content-Length") === "0") return undefined;
+  // Capped while it streams in (a chunked body has no Content-Length), never buffered whole before the check.
+  const text = await readTextCapped(request, 3_000);
   if (!text.trim()) return undefined;
-  const b = object({ reason: reasonRule }).parse(await readJson<unknown>(request, 1_000), "");
-  return cleanReason(b.reason);
+  if (text.length > 1_000) throw new HttpError(413, "Request is too large.");
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new HttpError(400, "Invalid JSON.");
+  }
+  return cleanReason(object({ reason: reasonRule }).parse(parsed, "").reason);
 }
 
 export async function routeMod(request: Request, env: Env, url: URL, me: SessionUser): Promise<Response | null> {
@@ -178,7 +184,10 @@ export async function routeMod(request: Request, env: Env, url: URL, me: Session
   return null;
 }
 
-/** Kick: Guild does permission, removal and audit; then D1 membership and the kicked member's live invites go. */
+/**
+ * Kick: the Guild checks permission and rank first (nothing changes yet), then D1 membership and the kicked member's
+ * live invites go (D1 is authoritative, as for a ban), then the Guild removes them and writes the audit row.
+ */
 export async function kickRoute(
   env: Env,
   guildId: string,
@@ -187,13 +196,13 @@ export async function kickRoute(
   reason: string | undefined,
 ): Promise<Response> {
   const stub = guildStub(env, guildId);
-  const res = await call(() => stub.kickMember(me.id, target, reason));
+  await call(() => stub.checkKick(me.id, target));
   await env.DB.batch([
     env.DB.prepare("DELETE FROM guild_members WHERE guild_id = ?1 AND user_id = ?2").bind(guildId, target),
     env.DB.prepare("DELETE FROM guild_invites WHERE guild_id = ?1 AND created_by = ?2").bind(guildId, target),
   ]);
   forgetMember(guildId, target);
-  return json(res);
+  return json(await call(() => stub.kickMember(me.id, target, reason)));
 }
 
 /** Ban (also in advance, for someone who is not a member): D1 first (authoritative), then the Guild removes and purges. */
@@ -210,14 +219,16 @@ export async function banRoute(
   const exists = await env.DB.prepare("SELECT 1 AS x FROM users WHERE id = ?1").bind(b.userId).first();
   if (!exists) throw new HttpError(404, "Not found.");
   const reason = cleanReason(b.reason);
-  await env.DB.batch([
+  const [ins] = await env.DB.batch([
     env.DB.prepare(
       "INSERT OR IGNORE INTO guild_bans (guild_id, user_id, banned_by, created_at, reason) VALUES (?1, ?2, ?3, ?4, ?5)",
     ).bind(guildId, b.userId, me.id, Date.now(), reason ?? null),
     env.DB.prepare("DELETE FROM guild_members WHERE guild_id = ?1 AND user_id = ?2").bind(guildId, b.userId),
     env.DB.prepare("DELETE FROM guild_invites WHERE guild_id = ?1 AND created_by = ?2").bind(guildId, b.userId),
   ]);
-  const res = await call(() => stub.banMember(me.id, b.userId, reason, hours));
+  // A repeat ban of someone already banned (and not a member) is a no-op for the log; see banMember.
+  const repeat = ins.meta.changes === 0;
+  const res = await call(() => stub.banMember(me.id, b.userId, reason, hours, repeat));
   forgetMember(guildId, b.userId);
   return json(res);
 }

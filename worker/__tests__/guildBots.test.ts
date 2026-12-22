@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { env } from "cloudflare:test";
+import { readSiteSettings } from "../features";
 import { P } from "../../shared/permissions";
 import { api } from "./helpers";
 import { sayWith } from "./guild-mod-helpers";
@@ -109,6 +111,8 @@ describe("registering commands", () => {
     });
     expect(bad.status).toBe(400);
     expect((await structure(bob, g)).bots[0].commands.map((c: any) => c.name)).toEqual(["ping", "roll"]);
+    // a changed list is limited to one rewrite a minute per bot (see hardening tests); move the clock back
+    await inGuild(g, (i) => i.sql.exec("DELETE FROM meta WHERE k LIKE 'cmdput:%'"));
     await botCall(b.token, "PUT", "/api/bots/commands", { commands: [ROLL[1]] });
     expect((await structure(bob, g)).bots[0].commands.map((c: any) => c.name)).toEqual(["ping"]);
   });
@@ -282,10 +286,13 @@ describe("slash commands", () => {
   it("the kill switch stops commands too", async () => {
     const { bob, g, gw, bobFrames, roll } = await live();
     await db.prepare("INSERT OR REPLACE INTO site_settings (key, value) VALUES ('bots', 'off')").run();
+    await readSiteSettings(env as any, true); // the settings are cached for a few seconds
     await inGuild(g, (i) => (i.budget.at = 0));
     roll({ sides: 6 });
     expect(await waitFor(() => bobFrames.some((f) => f.type === "interaction-error" && f.code === "off"))).toBe(true);
     expect(gw.frames).toEqual([]);
+    await db.prepare("DELETE FROM site_settings WHERE key = 'bots'").run();
+    await readSiteSettings(env as any, true);
     void bob;
   });
 });

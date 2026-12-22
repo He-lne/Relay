@@ -31,6 +31,17 @@ export const AUDIT_ACTIONS = [
   "bot.rotate",
   "bot.delete",
   "channel.plain",
+  // Added after the Phase 8 review: actions that were missing from the log.
+  "role.create",
+  "role.assign",
+  "owner.set",
+  "channel.create",
+  "channel.delete",
+  "message.pin",
+  "message.unpin",
+  "member.nickname",
+  /** A member's webhooks and bots were revoked because they left, were kicked or banned. */
+  "integrations.revoke",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -66,7 +77,36 @@ export const AUDIT_META_KEYS: Record<AuditAction, readonly string[]> = {
   "bot.rotate": [],
   "bot.delete": [],
   "channel.plain": ["ch", "on"],
+  "role.create": ["role", "perms"],
+  // add = 1 when the role was given, 0 when taken away; target is the member
+  "role.assign": ["role", "add"],
+  "owner.set": [],
+  "channel.create": ["ch"],
+  "channel.delete": ["ch"],
+  "message.pin": ["ch", "mid"],
+  "message.unpin": ["ch", "mid"],
+  // The nickname text is never logged. Target is the member whose nickname a moderator changed.
+  "member.nickname": [],
+  "integrations.revoke": ["webhooks", "bots"],
 };
+
+/**
+ * Actions the log keeps longest: when the table is over its cap the oldest of everything else goes first, so a flood
+ * of cheap rows can never push out who banned, promoted or deleted what. These only age out past `criticalRows`.
+ */
+export const AUDIT_CRITICAL: readonly AuditAction[] = [
+  "member.kick",
+  "member.ban",
+  "member.unban",
+  "role.create",
+  "role.update",
+  "role.delete",
+  "role.assign",
+  "owner.set",
+  "channel.delete",
+  "server.setting",
+  "integrations.revoke",
+];
 
 export const AUDIT_LIMITS = {
   /** Largest JSON `meta` (bytes). */
@@ -75,6 +115,8 @@ export const AUDIT_LIMITS = {
   reason: 120,
   /** Hard row cap per guild; pruned in batches once the table passes `pruneAt`. */
   rows: 2000,
+  /** Hard cap including critical rows (see AUDIT_CRITICAL); only reached if every row is critical. */
+  criticalRows: 4000,
   pruneAt: 2200,
   pruneBatch: 200,
   page: 50,
@@ -96,6 +138,11 @@ export const MOD_LIMITS = {
   bulkDeleteWindowMs: 10 * 60_000,
   reportOpenMax: 100,
   reportPerHour: 10,
+  /** Open (unhandled) reports one person may have at a time, so a few throwaway accounts cannot fill the queue. */
+  reportOpenPerReporter: 5,
+  /** Kick, ban, timeout and lift actions per moderator per window (in memory): bounds audit and D1 write churn. */
+  actionsPerWindow: 30,
+  actionWindowMs: 60_000,
   reportNote: 200,
   /** Largest ciphertext a report snapshot may hold: the send cap (the plan's 8 KB figure was below it). */
   reportSnapshotChars: 32_100,
@@ -108,6 +155,9 @@ export const INVITE_LIMITS = {
   perMember: 10,
   perGuild: 50,
 } as const;
+
+/** Bans listed per page (GET /bans pages with a cursor). */
+export const BAN_PAGE = 100;
 
 export const NOTIFY_LEVELS = ["all", "mentions", "nothing"] as const;
 export type NotifyLevel = (typeof NOTIFY_LEVELS)[number];

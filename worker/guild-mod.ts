@@ -27,7 +27,8 @@ export interface ModHost {
   viewChannel(userId: string, channelId: string): number;
   authorize(actor: string, need: PermissionName, target?: string): void;
   take(userId: string): void;
-  removeMember(userId: string): void;
+  /** `by` is who caused it (the moderator, or the person themselves when they leave). */
+  removeMember(userId: string, by?: string): void;
   recheckVoice(): void;
   broadcastAll(event: object): void;
   broadcastTo(channelId: string, event: object): void;
@@ -39,6 +40,18 @@ export interface ModHost {
 /** In-memory counters (lost on hibernation, which only loosens a rate limit and never writes). */
 export class ModState {
   bulk = new Map<string, number[]>();
+  /** Recent kick/ban/timeout actions per moderator. */
+  acts = new Map<string, number[]>();
+}
+
+/** At most `actionsPerWindow` kick/ban/timeout/lift actions per moderator per window: a loop cannot flood the audit log or D1. */
+function limitActions(h: ModHost, actor: string): void {
+  const now = Date.now();
+  const recent = (h.state.acts.get(actor) ?? []).filter((t) => now - t < MOD_LIMITS.actionWindowMs);
+  if (recent.length >= MOD_LIMITS.actionsPerWindow) fail(429, "Too many moderation actions. Try again in a minute.");
+  recent.push(now);
+  if (h.state.acts.size > 500) h.state.acts.clear();
+  h.state.acts.set(actor, recent);
 }
 
 const intIn = (v: unknown, min: number, max: number): v is number =>
@@ -59,6 +72,7 @@ export function timeoutMember(
   if (target === actor) fail(400, "You can't time yourself out.");
   h.authorize(actor, "timeout", target);
   if (can(compute(memberContext(h.sql, target), []), P.admin)) fail(403, "Administrators can't be timed out.");
+  limitActions(h, actor);
   h.take(actor);
   const until = Date.now() + minutes * 60_000;
   h.sql.exec("UPDATE members SET timeout_until = ?2 WHERE user_id = ?1", target, until);
@@ -72,6 +86,7 @@ export function liftTimeout(h: ModHost, actor: string, target: string): { userId
   h.authorize(actor, "timeout", target);
   const until = timeoutOf(h.sql, target);
   if (typeof until === "number") {
+    limitActions(h, actor);
     h.sql.exec("UPDATE members SET timeout_until = NULL WHERE user_id = ?1", target);
     h.audit.record(actor, "member.untimeout", target);
     h.broadcastAll({ type: "member-timeout", userId: target, until: null });
@@ -84,21 +99,29 @@ export function liftTimeout(h: ModHost, actor: string, target: string): { userId
 /** Kick: permission + outrank, the member is removed, the audit row records why. The Worker drops the D1 rows. */
 export function kickMember(h: ModHost, actor: string, target: string, reason?: string): { rotationNeeded: true } {
   h.authorize(actor, "kick", target);
-  h.removeMember(target);
+  limitActions(h, actor);
+  h.removeMember(target, actor);
   h.audit.record(actor, "member.kick", target, { reason: cleanReason(reason) });
   return { rotationNeeded: true };
 }
 
+/** The Worker's pre-flight for a kick: permission and rank, nothing changes. */
+export function checkKick(h: ModHost, actor: string, target: string): void {
+  h.authorize(actor, "kick", target);
+}
+
 /** May this actor ban this id? Non-members can be banned in advance; members must be outranked. */
-export function checkBan(h: ModHost, actor: string, target: string): void {
+export function checkBan(h: ModHost, actor: string, target: string, count = true): void {
   if (target === actor) fail(400, "You can't ban yourself.");
   if (isMember(h.sql, target)) h.authorize(actor, "ban", target);
   else h.authorize(actor, "ban");
+  if (count) limitActions(h, actor);
 }
 
 /**
  * Ban: remove the member (if any), optionally delete their recent messages (at most 200 rows per call, one
- * statement per table per batch of 50), record the audit row. Safe to repeat: a second call purges more.
+ * statement per table per batch of 50), record the audit row. Safe to repeat: a second call purges more. A repeat that
+ * removed no member and purged nothing (`repeat` = the id was already banned) writes no audit row.
  */
 export function banMember(
   h: ModHost,
@@ -106,10 +129,12 @@ export function banMember(
   target: string,
   reason: string | undefined,
   purgeHours: number,
+  repeat = false,
 ): { rotationNeeded: true; purged: number; morePurge: boolean } {
   if (!MOD_LIMITS.purgeHours.includes(purgeHours)) fail(400, "Purge 0, 1 or 24 hours.");
-  checkBan(h, actor, target);
-  if (isMember(h.sql, target)) h.removeMember(target);
+  checkBan(h, actor, target, false); // the Worker's pre-flight call already counted this action
+  const wasMember = isMember(h.sql, target);
+  if (wasMember) h.removeMember(target, actor);
   let purged = 0;
   let morePurge = false;
   if (purgeHours > 0) {
@@ -130,7 +155,8 @@ export function banMember(
     }));
     purged = deleteMessages(h, doomed);
   }
-  h.audit.record(actor, "member.ban", target, { reason: cleanReason(reason), purged });
+  if (!repeat || wasMember || purged > 0)
+    h.audit.record(actor, "member.ban", target, { reason: cleanReason(reason), purged });
   return { rotationNeeded: true, purged, morePurge };
 }
 
@@ -220,13 +246,15 @@ export function bulkDelete(
 export function ensureReports(sql: SqlStorage): void {
   sql.exec(`
   CREATE TABLE IF NOT EXISTS reports (
-    id INTEGER PRIMARY KEY AUTOINCREMENT, channel_id TEXT NOT NULL, message_id INTEGER NOT NULL,
+    id INTEGER PRIMARY KEY, channel_id TEXT NOT NULL, message_id INTEGER NOT NULL,
     reporter TEXT NOT NULL, author TEXT NOT NULL, reason TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
     snap_body TEXT NOT NULL, snap_epoch INTEGER NOT NULL, snap_client TEXT NOT NULL, snap_at INTEGER NOT NULL,
     status TEXT NOT NULL DEFAULT 'open', handled_by TEXT, at INTEGER NOT NULL
   );
   CREATE UNIQUE INDEX IF NOT EXISTS reports_once ON reports(reporter, message_id);
   CREATE INDEX IF NOT EXISTS reports_status ON reports(status, id);
+  CREATE INDEX IF NOT EXISTS reports_reason_at ON reports(reason, at);
+  CREATE INDEX IF NOT EXISTS reports_status_at ON reports(status, at);
   `);
 }
 
@@ -282,6 +310,11 @@ export function createReport(
       .one().n as number;
     if (auto >= AUTOMOD_LIMITS.autoReportPerHour) fail(429, "Automod has filed enough reports this hour.");
   }
+  // (Moderators' automod filings have their own hourly cap above.)
+  const mine = h.sql.exec("SELECT COUNT(*) AS n FROM reports WHERE reporter = ?1 AND status = 'open'", reporter).one()
+    .n as number;
+  if (input.reason !== "automod" && mine >= MOD_LIMITS.reportOpenPerReporter)
+    fail(429, "You have too many open reports. Wait for a moderator to look at them.");
   if (openCount(h) >= MOD_LIMITS.reportOpenMax)
     fail(429, "This server has too many open reports. Moderators need to clear some before more can be filed.");
   const id = h.sql
@@ -303,7 +336,7 @@ export function createReport(
     .one().id as number;
   // Closed reports past 30 days go in the same write burst, a bounded batch at a time.
   h.sql.exec(
-    "DELETE FROM reports WHERE id IN (SELECT id FROM reports WHERE status != 'open' AND at < ?1 LIMIT ?2)",
+    "DELETE FROM reports WHERE id IN (SELECT id FROM reports WHERE status IN ('resolved', 'dismissed') AND at < ?1 LIMIT ?2)",
     now - MOD_LIMITS.reportClosedKeepMs,
     MOD_LIMITS.reportCleanupBatch,
   );
@@ -399,9 +432,10 @@ export function markRotatePending(sql: SqlStorage, channelIds: Iterable<string>)
 
 export const KEY_CHECK_RE = /^[A-Za-z0-9_-]{16,64}$/;
 
+/** Every new epoch (channel creation, rotation) carries a public key check: seals for it are refused without it. */
 export function setKeyCheck(sql: SqlStorage, channelId: string, epoch: number, check: string | null | undefined): void {
-  if (check == null) return;
-  if (!KEY_CHECK_RE.test(check)) fail(400, "Invalid key check.");
+  if (check == null) fail(400, "A key check is required.");
+  if (!check || !KEY_CHECK_RE.test(check)) fail(400, "Invalid key check.");
   sql.exec(
     "INSERT OR REPLACE INTO key_checks (channel_id, epoch, check_value) VALUES (?1, ?2, ?3)",
     channelId,

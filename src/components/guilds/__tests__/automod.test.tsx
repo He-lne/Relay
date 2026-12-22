@@ -226,8 +226,13 @@ describe("AutomodSettings", () => {
 describe("SlowmodePicker", () => {
   it("shows the current preset and sets another with one tap", async () => {
     await mount(<SlowmodePicker channelId="c1" />, state(null));
-    expect(button("15 seconds").getAttribute("aria-checked")).toBe("true");
-    await click(button("1 minute"));
+    const radio = (label: string) =>
+      [...document.body.querySelectorAll("label")]
+        .find((l) => l.textContent?.trim() === label)!
+        .querySelector("input")!;
+    expect(radio("15 seconds").checked).toBe(true);
+    await click(radio("1 minute"));
     expect(h.api.editChannel).toHaveBeenCalledWith("g1", "c1", { slowMode: 60 });
+    expect(document.querySelector('[role="status"]')?.textContent).toBe("Saved");
   });
 });

@@ -19,10 +19,6 @@ export interface AuditPage {
   next: number | null;
 }
 
-export interface TimeoutRequest {
-  minutes: number;
-  reason?: string;
-}
 export interface TimeoutResult {
   userId: string;
   until: number;
@@ -57,7 +53,7 @@ export interface ReportRequest {
   note?: string;
 }
 /** A copy of the stored ciphertext row. The moderator's client decrypts it with the channel key for `epoch`. */
-export interface ReportSnapshot {
+interface ReportSnapshot {
   body: string;
   epoch: number;
   clientId: string;
@@ -91,7 +87,7 @@ export type ModFrame =
   | BotFrame;
 
 /** Slash-command frames (Phase 8i, server to the person who invoked): sent only to the invoker's sockets. */
-export type BotFrame =
+type BotFrame =
   | { type: "interaction-sent"; id: string; botId: string; command: string }
   | {
       type: "interaction-error";

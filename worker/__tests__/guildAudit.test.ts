@@ -92,9 +92,9 @@ describe("audit rows", () => {
     const { owner, g } = await setup();
     const sizes = await inGuild(g, (i) => {
       const n = () => i.sql.exec("SELECT COUNT(*) AS n FROM audit").one().n as number;
-      for (let k = 0; k < AUDIT_LIMITS.pruneAt; k++) i.audit.record(owner.userId, "member.unban", null);
+      for (let k = 0; k < AUDIT_LIMITS.pruneAt; k++) i.audit.record(owner.userId, "invite.revoke", null);
       const before = n();
-      i.audit.record(owner.userId, "member.unban", null);
+      i.audit.record(owner.userId, "invite.revoke", null);
       return [before, n()];
     });
     expect(sizes).toEqual([2200, 2000]);

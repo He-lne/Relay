@@ -169,8 +169,8 @@ describe("seal poisoning", () => {
     );
     expect((await api(owner, "POST", url, { epoch: 2, seals: [seal], keyCheck: check })).body.inserted).toBe(1);
     expect((await api(dave, "GET", url)).body.keys[0].keyCheck).toBe(check);
-    // epoch 1 had none (rows from older clients stay accepted without one)
-    expect((await api(carol, "GET", url)).body.keys.map((k: any) => k.keyCheck)).toEqual([null, check]);
+    // epoch 1 carries the check the (test) client sent when the channel was created
+    expect((await api(carol, "GET", url)).body.keys.map((k: any) => k.keyCheck)).toEqual([`ck1-${g.channelId}`, check]);
   });
 
   it("guild and channel creation accept a key check for epoch 1", async () => {

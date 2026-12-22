@@ -1,4 +1,13 @@
 import { applyD1Migrations, env } from "cloudflare:test";
+import { beforeEach } from "vitest";
+import { clearRefusals } from "../guilds-bots";
+import { resetUsageCache } from "../usage";
+
+// Per-isolate caches (30-day voice sum, remembered webhook refusals) must not leak from one test into the next.
+beforeEach(() => {
+  resetUsageCache();
+  clearRefusals();
+});
 
 type TestEnv = { DB: D1Database; TEST_MIGRATIONS: Parameters<typeof applyD1Migrations>[1] };
 const testEnv = env as unknown as TestEnv;

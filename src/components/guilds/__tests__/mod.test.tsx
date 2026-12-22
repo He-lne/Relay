@@ -256,13 +256,44 @@ describe("ReportQueue", () => {
     expect(document.body.querySelectorAll("blockquote").length).toBe(1);
   });
 
+  it("a failed delete shows the error and does not resolve the report", async () => {
+    h.api.reports.mockResolvedValue({ reports: [report(1)], open: 1, next: null });
+    h.store.openReportText.mockResolvedValue("x");
+    h.store.deleteMessage.mockRejectedValueOnce(new Error("nope"));
+    await mount(<ReportQueue onClose={() => {}} />);
+    await act(async () => {});
+    await click(button("Delete message"));
+    const confirm = [...document.body.querySelectorAll("button")].filter(
+      (b) => b.textContent?.trim() === "Delete message",
+    );
+    await click(confirm[confirm.length - 1]!);
+    expect(document.querySelector('[role="alert"]')).not.toBeNull();
+    expect(h.api.handleReport).not.toHaveBeenCalled();
+  });
+
+  it("every row action has a name that says which report it is for", async () => {
+    h.api.reports.mockResolvedValue({ reports: [report(1), report(2)], open: 2, next: null });
+    h.store.openReportText.mockResolvedValue("x");
+    await mount(<ReportQueue onClose={() => {}} />);
+    await act(async () => {});
+    const names = [...document.body.querySelectorAll("li button")].map((b) => b.getAttribute("aria-label"));
+    expect(new Set(names).size).toBe(names.length);
+  });
+
   it("deleting from the queue deletes the message and resolves the report with action deleted", async () => {
     h.api.reports.mockResolvedValue({ reports: [report(1)], open: 1, next: null });
     h.store.openReportText.mockResolvedValue("x");
     await mount(<ReportQueue onClose={() => {}} />);
     await act(async () => {});
     await click(button("Delete message"));
-    expect(h.store.deleteMessage).toHaveBeenCalledWith("c1", 9);
+    // One click only asks: nothing is deleted or resolved until the dialog is confirmed.
+    expect(h.store.deleteMessage).not.toHaveBeenCalled();
+    expect(h.api.handleReport).not.toHaveBeenCalled();
+    const confirm = [...document.body.querySelectorAll("button")].filter(
+      (b) => b.textContent?.trim() === "Delete message",
+    );
+    await click(confirm[confirm.length - 1]!);
+    expect(h.store.deleteMessage).toHaveBeenCalledWith("c1", 9, undefined);
     expect(h.api.handleReport).toHaveBeenCalledWith("g1", 1, { status: "resolved", action: "deleted" });
   });
 });

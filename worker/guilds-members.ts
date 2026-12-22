@@ -6,6 +6,7 @@ import { call, forgetMember, guildStub, ID, MAX_GUILDS_PER_USER, MAX_MEMBERS, re
 import { frag, joinFrags, sql } from "./sql";
 import { cleanLine, foldName, NICKNAME_RATE, PROFILE_LIMITS } from "../shared/profile";
 import { isInviteRoute, routeInvites } from "./guilds-invites";
+import { BAN_PAGE } from "../shared/moderation";
 import { banBody as modBanBody, banRoute, kickRoute, optionalReason } from "./guilds-mod";
 
 /** Invites, joining, leaving, kicking, banning, the member list, rules and ownership. */
@@ -163,13 +164,19 @@ export async function routeMembers(request: Request, env: Env, url: URL, me: Ses
   }
   if (rest === "/bans" && m === "GET") {
     await call(() => stub.authorize(me.id, "ban"));
+    // Newest first, BAN_PAGE per page. `before` is the previous page's `next` ("createdAt:userId"), a keyset cursor.
+    const cursor = url.searchParams.get("before")?.match(/^(\d{1,15}):([0-9a-f-]{36})$/);
     const { results } = await env.DB.prepare(
       `SELECT b.user_id AS userId, u.username, b.created_at AS createdAt, b.reason, b.banned_by AS bannedBy
-         FROM guild_bans b JOIN users u ON u.id = b.user_id WHERE b.guild_id = ?1 ORDER BY b.created_at DESC LIMIT 200`,
+         FROM guild_bans b JOIN users u ON u.id = b.user_id
+        WHERE b.guild_id = ?1 AND (?2 IS NULL OR b.created_at < ?2 OR (b.created_at = ?2 AND b.user_id < ?3))
+        ORDER BY b.created_at DESC, b.user_id DESC LIMIT ?4`,
     )
-      .bind(guildId)
-      .all();
-    return json({ bans: results });
+      .bind(guildId, cursor ? Number(cursor[1]) : null, cursor?.[2] ?? null, BAN_PAGE + 1)
+      .all<{ userId: string; createdAt: number }>();
+    const page = results.slice(0, BAN_PAGE);
+    const last = page[page.length - 1];
+    return json({ bans: page, next: results.length > BAN_PAGE && last ? `${last.createdAt}:${last.userId}` : null });
   }
   const ban = rest.match(BAN_RE);
   if (ban && m === "DELETE") {

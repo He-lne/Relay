@@ -19,14 +19,42 @@ export function json(data: unknown, status = 200, extraHeaders?: Record<string, 
   return new Response(JSON.stringify(data), { status, headers });
 }
 
+/**
+ * Reads a body as text but stops (413) once it passes `maxBytes`, so a chunked upload with no Content-Length cannot be
+ * buffered whole before a size check.
+ */
+export async function readTextCapped(request: Request, maxBytes: number): Promise<string> {
+  const declared = Number(request.headers.get("Content-Length"));
+  if (Number.isFinite(declared) && declared > maxBytes) throw new HttpError(413, "Request is too large.");
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel().catch(() => undefined);
+      throw new HttpError(413, "Request is too large.");
+    }
+    chunks.push(value);
+  }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) {
+    all.set(c, at);
+    at += c.byteLength;
+  }
+  return new TextDecoder().decode(all);
+}
+
 export async function readJson<T>(request: Request, maxChars = 16_000): Promise<T> {
   if (!request.headers.get("Content-Type")?.includes("application/json")) {
     throw new HttpError(415, "Expected a JSON body.");
   }
   // UTF-8 uses at most 3 bytes per UTF-16 unit, so more bytes than that means too many characters.
-  const declared = Number(request.headers.get("Content-Length"));
-  if (Number.isFinite(declared) && declared > maxChars * 3) throw new HttpError(413, "Request is too large.");
-  const text = await request.text();
+  const text = await readTextCapped(request, maxChars * 3);
   if (text.length > maxChars) throw new HttpError(413, "Request is too large.");
   try {
     return JSON.parse(text) as T;

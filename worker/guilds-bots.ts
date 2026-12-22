@@ -1,5 +1,6 @@
 import { toB64url } from "../shared/crypto/bytes";
 import { BOT_LIMITS, BOT_SCOPES } from "../shared/bots";
+import { HEX_COLOR_RE } from "../shared/types/colors";
 import type { SessionUser } from "./auth";
 import { rateLimit } from "./auth";
 import type { Env } from "./env";
@@ -87,9 +88,21 @@ async function tagOk(env: Env, kind: Kind, guildId: string, id: string, secret: 
 
 // ---------- per-isolate guards ----------
 
-/** Tokens the Guild already refused (rotated, deleted, wrong): answered here for 60 s without a DO request. */
-const refused = new Map<string, number>();
+/**
+ * Answers the Guild already gave that will not change soon, replayed here without a Durable Object request: a refused
+ * token (401, rotated, deleted or wrong) for 60 s, a webhook whose channel is gone or encrypted-only (404, 409
+ * plain_off) for 60 s, and a token over its daily cap (429 rate_day) until midnight UTC.
+ */
+interface Refusal {
+  until: number;
+  status: number;
+  message: string;
+  code?: string;
+}
+const refused = new Map<string, Refusal>();
 const NEG_MS = 60_000;
+/** For tests: the cache lives as long as the isolate. */
+export const clearRefusals = (): void => refused.clear();
 const hits = new Map<string, number[]>();
 
 function guard(limitKey: string, max: number): void {
@@ -100,10 +113,21 @@ function guard(limitKey: string, max: number): void {
   list.push(now);
   hits.set(limitKey, list);
 }
-const isRefused = (k: string) => (refused.get(k) ?? 0) > Date.now();
-function refuse(k: string): void {
+/** The remembered refusal for this token, as the error to throw, or null. */
+function remembered(k: string): HttpError | null {
+  const r = refused.get(k);
+  if (!r || r.until <= Date.now()) return null;
+  return new HttpError(r.status, r.message, r.code);
+}
+function refuse(k: string, e?: HttpError): void {
   if (refused.size > 5000) refused.clear();
-  refused.set(k, Date.now() + NEG_MS);
+  const day = e?.code === "rate_day";
+  refused.set(k, {
+    until: Date.now() + (day ? secondsToMidnight() * 1000 : NEG_MS),
+    status: e?.status ?? 401,
+    message: e?.message ?? "Invalid token.",
+    code: e?.code,
+  });
 }
 
 const secondsToMidnight = () => {
@@ -153,17 +177,27 @@ async function botAuth(request: Request, env: Env) {
   if (!(await tagOk(env, "bot", guildId, botId, secret, tag))) throw BAD_BOT();
   const hash = await sha256B64(secret);
   const nk = `b:${botId}:${hash}`;
-  if (isRefused(nk)) throw BAD_BOT();
+  if (remembered(nk)?.status === 401) throw BAD_BOT();
   guard(`b:${botId}`, 120);
   return { guildId, botId, hash, nk };
 }
 
-/** Runs one Guild call for a token; a 401 from the Guild is remembered so repeats cost nothing. */
-async function viaGuild<T>(nk: string, fn: () => Promise<T>): Promise<T> {
+/**
+ * Runs one Guild call for a token; answers that will repeat are remembered so repeats cost nothing: 401 always;
+ * `post` calls (they count toward the daily cap) also remember 429 rate_day; `hook` calls (one token, one channel)
+ * also 404 and 409 plain_off. Calls that are not posts (commands, ephemeral replies) use `none`.
+ */
+type Mode = "none" | "post" | "hook";
+async function viaGuild<T>(nk: string, fn: () => Promise<T>, mode: Mode = "none"): Promise<T> {
+  const again = remembered(nk);
+  if (again) throw again;
   try {
     return await call(fn);
   } catch (e) {
-    if (e instanceof HttpError && e.status === 401) refuse(nk);
+    if (e instanceof HttpError) {
+      if (e.status === 401 || (mode !== "none" && e.code === "rate_day")) refuse(nk, e);
+      else if (mode === "hook" && (e.status === 404 || e.code === "plain_off")) refuse(nk, e);
+    }
     throw e;
   }
 }
@@ -184,11 +218,12 @@ export async function routeBots(request: Request, env: Env, url: URL): Promise<R
       if (!t || !(await tagOk(env, "wh", guildId, hookId, t[1], t[2]))) throw BAD_HOOK();
       const hash = await sha256B64(t[1]);
       const nk = `h:${hookId}:${hash}`;
-      if (isRefused(nk)) throw BAD_HOOK();
+      const again = remembered(nk);
+      if (again) throw again.status === 401 ? BAD_HOOK() : again;
       guard(`h:${hookId}`, 120);
       const body = await readBody(request, hookBody, BOT_LIMITS.bodyChars);
       try {
-        return json(await viaGuild(nk, () => guildStub(env, guildId).hookPost(hookId, hash, body)), 201);
+        return json(await viaGuild(nk, () => guildStub(env, guildId).hookPost(hookId, hash, body), "hook"), 201);
       } catch (e) {
         if (e instanceof HttpError && e.status === 401) throw BAD_HOOK();
         throw e;
@@ -222,7 +257,7 @@ export async function routeBots(request: Request, env: Env, url: URL): Promise<R
     if (p === "/api/bots/messages" && m === "POST") {
       const a = await botAuth(request, env);
       const b = await readBody(request, messageBody, BOT_LIMITS.bodyChars);
-      return json(await viaGuild(a.nk, () => guildStub(env, a.guildId).botMessage(a.botId, a.hash, b)), 201);
+      return json(await viaGuild(a.nk, () => guildStub(env, a.guildId).botMessage(a.botId, a.hash, b), "post"), 201);
     }
     const resp = p.match(RESPONSE_RE);
     if (resp && m === "POST") {
@@ -243,11 +278,11 @@ export async function routeBots(request: Request, env: Env, url: URL): Promise<R
 const createHookBody = object({
   channelId: uuid,
   name: string(BOT_LIMITS.name, { min: 1 }),
-  avatarColor: optional(string(7, { pattern: /^#[0-9a-fA-F]{6}$/ })),
+  avatarColor: optional(string(7, { pattern: HEX_COLOR_RE })),
 });
 const createBotBody = object({
   name: string(BOT_LIMITS.name, { min: 1 }),
-  avatarColor: optional(string(7, { pattern: /^#[0-9a-fA-F]{6}$/ })),
+  avatarColor: optional(string(7, { pattern: HEX_COLOR_RE })),
   scopes: array(oneOf(BOT_SCOPES), BOT_SCOPES.length),
 });
 

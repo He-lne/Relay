@@ -522,7 +522,7 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
   const tooLong = bytes > MAX_BYTES;
   const timeoutUntil = useGuilds((s) => s.structure?.me.timeoutUntil ?? null);
   const timedOut = isTimedOut(timeoutUntil, Date.now());
-  const blocked = waiting || !canSend;
+  const blocked = waiting || !canSend || timedOut;
   const timeoutOver = useCallback(() => void refreshStructure().catch(() => {}), []);
 
   const onScroll = async () => {
@@ -1014,7 +1014,7 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
           </p>
         )}
         {slash.open && (
-          <Suspense fallback={null}>
+          <Suspense fallback={<div id="slash-list" />}>
             <SlashPicker
               id="slash-list"
               options={slash.options}

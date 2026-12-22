@@ -99,7 +99,9 @@ describe("timeouts", () => {
     expect((await lift(mod, g, bob)).status).toBe(200);
     expect((await sayWith(bob, g, "x")).status).toBe(201);
     expect((await lift(mod, g, bob)).status).toBe(200);
-    const actions = (await api(owner, "GET", `${base(g)}/audit`)).body.entries.map((e: any) => e.action);
+    const actions = (await api(owner, "GET", `${base(g)}/audit`)).body.entries
+      .map((e: any) => e.action)
+      .filter((a: string) => a.startsWith("member."));
     expect(actions).toEqual(["member.untimeout", "member.timeout"]);
   });
 

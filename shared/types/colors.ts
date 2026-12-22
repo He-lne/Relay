@@ -91,8 +91,11 @@ type HexColor = `#${string}`;
 /** App color: a palette color or any custom color. */
 export type AccentColor = ColorName | HexColor;
 
+/** One definition of "#rrggbb" for the app and the Worker (case-insensitive). */
+export const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
+
 export function isHexColor(v: unknown): v is HexColor {
-  return typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);
+  return typeof v === "string" && HEX_COLOR_RE.test(v);
 }
 
 function luminance(hex: string): number {

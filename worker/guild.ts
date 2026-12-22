@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { foldName } from "../shared/profile";
+import { HEX_COLOR_RE } from "../shared/types/colors";
 import { E2E_RE } from "../shared/types";
 import {
   CHANNEL_TYPES,
@@ -56,6 +57,7 @@ import {
   listBots,
   listWebhooks,
   putCommands,
+  revokeIntegrations,
   rotateBot,
   rotateWebhook,
   type BotsHost,
@@ -67,6 +69,7 @@ import {
   banMember,
   bulkDelete,
   checkBan,
+  checkKick,
   createReport,
   ensureReports,
   handleReport,
@@ -247,21 +250,33 @@ export class Guild extends DurableObject<Env> {
     if (metaGet(this.sql, "owner") !== actor) fail(403, "Only the server owner can do that.");
     if (!isMember(this.sql, newOwner)) fail(404, "Not found.");
     this.sql.exec("UPDATE meta SET v = ?1 WHERE k = 'owner'", newOwner);
+    this.audit.record(actor, "owner.set", newOwner);
     this.broadcastAll({ type: "structure" });
   }
 
   addMember(userId: string): void {
-    this.sql.exec("INSERT OR IGNORE INTO members (user_id, joined_at) VALUES (?1, ?2)", userId, Date.now());
+    const now = Date.now();
+    this.sql.exec("INSERT OR IGNORE INTO members (user_id, joined_at) VALUES (?1, ?2)", userId, now);
+    // A timeout survives leaving: whoever left while timed out comes back with the rest of it.
+    const left = metaGet(this.sql, "tmo:" + userId);
+    if (left !== undefined) {
+      this.sql.exec("DELETE FROM meta WHERE k = ?1", "tmo:" + userId);
+      if (Number(left) > now)
+        this.sql.exec("UPDATE members SET timeout_until = ?2 WHERE user_id = ?1", userId, Number(left));
+    }
     this.broadcastAll({ type: "member-join", userId });
   }
 
   /** The person left, was kicked or banned. Their roles, read state and sockets go; clients rotate channel keys. */
   removeMember(userId: string): void {
-    this.dropMember(userId);
+    this.dropMember(userId, userId);
   }
 
-  /** The unwrapped body (the RPC wrapper turns thrown errors into values, so internal callers use this). */
-  private dropMember(userId: string): void {
+  /**
+   * The unwrapped body (the RPC wrapper turns thrown errors into values, so internal callers use this). `by` is who
+   * caused it. Also: their webhooks and bots are revoked, and a running timeout is remembered for a return.
+   */
+  private dropMember(userId: string, by: string): void {
     if (metaGet(this.sql, "owner") === userId) fail(400, "The owner cannot leave. Hand the server over first.");
     // Every channel they could read needs a fresh key (flag first: after the delete they can no longer be asked).
     markRotatePending(
@@ -272,6 +287,13 @@ export class Guild extends DurableObject<Env> {
         .map((c) => c.id as string)
         .filter((id) => can(channelPerms(this.sql, userId, id), P.view)),
     );
+    const until = timeoutOf(this.sql, userId);
+    const now = Date.now();
+    // Expired leftovers go in the same burst, so these rows never pile up.
+    this.sql.exec("DELETE FROM meta WHERE k LIKE 'tmo:%' AND CAST(v AS INTEGER) <= ?1", now);
+    if (isTimedOut(until, now))
+      this.sql.exec("INSERT OR REPLACE INTO meta (k, v) VALUES (?1, ?2)", "tmo:" + userId, String(until));
+    revokeIntegrations(this.botsHost(), this.botState, userId, by);
     this.sql.exec("DELETE FROM members WHERE user_id = ?1", userId);
     this.sql.exec("DELETE FROM member_roles WHERE user_id = ?1", userId);
     this.sql.exec("DELETE FROM read_state WHERE user_id = ?1", userId);
@@ -286,6 +308,13 @@ export class Guild extends DurableObject<Env> {
   /** Throws unless `actor` holds `need` at server level, and (when given) outranks `target`. */
   authorize(actor: string, need: PermissionName, target?: string): void {
     this.check(actor, need, target);
+  }
+
+  /** Management actions that read raw role bits: a timed-out member (not an admin or the owner) has no power at all. */
+  private active(actor: string): MemberContext {
+    const ctx = this.member(actor);
+    if (isTimedOut(timeoutOf(this.sql, actor)) && !can(compute(ctx, []), P.admin)) fail(403, "You're timed out.");
+    return ctx;
   }
 
   private check(actor: string, need: PermissionName, target?: string): void {
@@ -318,6 +347,7 @@ export class Guild extends DurableObject<Env> {
           throw new Error("[409|nickname_taken] Someone in this server already uses that name.");
     }
     this.sql.exec("UPDATE members SET nickname = ?2 WHERE user_id = ?1", target, nickname);
+    if (target !== actor) this.audit.record(actor, "member.nickname", target);
     this.broadcastAll({ type: "member-nick", userId: target, nickname });
   }
 
@@ -443,7 +473,9 @@ export class Guild extends DurableObject<Env> {
     ) {
       fail(400, "Unknown category.");
     }
-    return this.insertChannel(input, input.seals);
+    const made = this.insertChannel(input, input.seals);
+    this.audit.record(actor, "channel.create", null, { ch: made.id });
+    return made;
   }
 
   private insertChannel(input: NewChannel, seals: SealInput[]): { id: string; name: string; epoch: number } {
@@ -454,6 +486,7 @@ export class Guild extends DurableObject<Env> {
     const count = this.sql.exec("SELECT COUNT(*) AS n FROM channels").one().n as number;
     if (count >= GUILD_LIMITS.channels) fail(400, "This server has the maximum number of channels.");
     const id = input.id;
+    if (!input.keyCheck) fail(400, "A key check is required.");
     if (this.sql.exec("SELECT 1 FROM channels WHERE id = ?1", id).toArray().length)
       fail(409, "That channel already exists.");
     this.sql.exec(
@@ -539,6 +572,8 @@ export class Guild extends DurableObject<Env> {
     if (!can(channelPerms(this.sql, actor, channelId), P.manageChannels)) fail(404, "Not found.");
     if ((this.sql.exec("SELECT COUNT(*) AS n FROM channels").one().n as number) <= 1)
       fail(400, "A server needs at least one channel.");
+    // Its reports go with it (evidence), so the log says who removed the channel.
+    this.audit.record(actor, "channel.delete", null, { ch: channelId });
     this.sql.exec(
       "DELETE FROM reactions WHERE message_id IN (SELECT id FROM messages WHERE channel_id = ?1)",
       channelId,
@@ -573,12 +608,12 @@ export class Guild extends DurableObject<Env> {
   // ---------- Roles and channel overrides ----------
 
   createRole(actor: string, input: { name: string; color: string | null; perms: number }): { id: string } {
-    const ctx = this.member(actor);
+    const ctx = this.active(actor);
     const count = this.sql.exec("SELECT COUNT(*) AS n FROM roles").one().n as number;
     if (count >= 50) fail(400, "This server has the maximum number of roles.");
     const name = input.name.trim();
     if (!name || name.length > 32) fail(400, "Invalid role name.");
-    if (input.color !== null && !/^#[0-9a-f]{6}$/i.test(input.color)) fail(400, "Invalid colour.");
+    if (input.color !== null && !HEX_COLOR_RE.test(input.color)) fail(400, "Invalid colour.");
     const position = ctx.isOwner
       ? (this.sql.exec("SELECT COALESCE(MAX(position), 0) + 1 AS n FROM roles").one().n as number)
       : Math.max(1, Math.max(0, ...ctx.roles.map((r) => r.position)) - 1);
@@ -594,6 +629,7 @@ export class Guild extends DurableObject<Env> {
       position,
       input.perms & ALL,
     );
+    this.audit.record(actor, "role.create", null, { role: id, perms: input.perms & ALL });
     this.broadcastAll({ type: "structure" });
     return { id };
   }
@@ -603,7 +639,7 @@ export class Guild extends DurableObject<Env> {
     roleId: string,
     patch: { name?: string; color?: string | null; perms?: number },
   ): { rotationNeeded: boolean } {
-    const ctx = this.member(actor);
+    const ctx = this.active(actor);
     const target = role(this.sql, roleId);
     if (!target) fail(404, "Not found.");
     const perms = patch.perms === undefined ? target!.perms : patch.perms & ALL;
@@ -617,7 +653,7 @@ export class Guild extends DurableObject<Env> {
       this.sql.exec("UPDATE roles SET name = ?2 WHERE id = ?1", roleId, n);
     }
     if (patch.color !== undefined) {
-      if (patch.color !== null && !/^#[0-9a-f]{6}$/i.test(patch.color)) fail(400, "Invalid colour.");
+      if (patch.color !== null && !HEX_COLOR_RE.test(patch.color)) fail(400, "Invalid colour.");
       this.sql.exec("UPDATE roles SET color = ?2 WHERE id = ?1", roleId, patch.color);
     }
     let rotationNeeded = false;
@@ -632,7 +668,7 @@ export class Guild extends DurableObject<Env> {
   }
 
   deleteRole(actor: string, roleId: string): { rotationNeeded: boolean } {
-    const ctx = this.member(actor);
+    const ctx = this.active(actor);
     const target = role(this.sql, roleId);
     if (!target || roleId === EVERYONE) fail(404, "Not found.");
     if (!canEditRole(ctx, target!, 0)) fail(403, "You don't have permission to do that.");
@@ -648,15 +684,18 @@ export class Guild extends DurableObject<Env> {
 
   /** Gives or takes a role. Needs manageRoles, a role below your own, and a target who is below you. */
   assignRole(actor: string, targetUser: string, roleId: string, add: boolean): { rotationNeeded: boolean } {
-    const ctx = this.member(actor);
+    const ctx = this.active(actor);
     const target = role(this.sql, roleId);
     if (!target || roleId === EVERYONE || !isMember(this.sql, targetUser)) fail(404, "Not found.");
     if (!canEditRole(ctx, target!, target!.perms)) fail(403, "You don't have permission to do that.");
     if (targetUser !== actor && !outranks(ctx, memberContext(this.sql, targetUser)))
       fail(403, "You can't change someone with an equal or higher role.");
     const before = this.viewerMap();
-    if (add) this.sql.exec("INSERT OR IGNORE INTO member_roles (user_id, role_id) VALUES (?1, ?2)", targetUser, roleId);
-    else this.sql.exec("DELETE FROM member_roles WHERE user_id = ?1 AND role_id = ?2", targetUser, roleId);
+    const changed = add
+      ? this.sql.exec("INSERT OR IGNORE INTO member_roles (user_id, role_id) VALUES (?1, ?2)", targetUser, roleId)
+          .rowsWritten
+      : this.sql.exec("DELETE FROM member_roles WHERE user_id = ?1 AND role_id = ?2", targetUser, roleId).rowsWritten;
+    if (changed > 0) this.audit.record(actor, "role.assign", targetUser, { role: roleId, add: add ? 1 : 0 });
     this.broadcastAll({ type: "structure" });
     return { rotationNeeded: this.flagLostView(before) };
   }
@@ -797,10 +836,29 @@ export class Guild extends DurableObject<Env> {
   ): { epoch: number } {
     const perms = this.viewChannel(actor, channelId);
     const row = this.sql.exec("SELECT epoch, rotated_at, rotate_pending FROM channels WHERE id = ?1", channelId).one();
+    const manager = can(perms, P.manageChannels);
     // A rotation is only legitimate after someone lost access (flag) or when a channel manager asks for one.
-    if (!row.rotate_pending && !can(perms, P.manageChannels))
-      fail(403, "This channel's key doesn't need to change right now.");
+    if (!row.rotate_pending && !manager) fail(403, "This channel's key doesn't need to change right now.");
+    this.active(actor);
     if (row.epoch !== expectedEpoch) fail(409, "The channel key changed. Reload and try again.");
+    // Every new epoch carries a key check (so recipients can tell a bad seal from a good one).
+    if (!keyCheck) fail(400, "A key check is required.");
+    // After someone lost access any member may rotate, but only one who already holds a seal for the epoch being
+    // replaced and whose check is on record. The server cannot verify a key, so this keeps out members who never held
+    // it (brand-new joiners, legacy epochs without a check): those wait for a channel manager.
+    if (
+      !manager &&
+      (keyCheckOf(this.sql, channelId, expectedEpoch) === null ||
+        !this.sql
+          .exec(
+            "SELECT 1 FROM channel_keys WHERE channel_id = ?1 AND epoch = ?2 AND recipient = ?3",
+            channelId,
+            expectedEpoch,
+            actor,
+          )
+          .toArray().length)
+    )
+      fail(403, "Only a channel manager can change this key right now.");
     if (Date.now() - (row.rotated_at as number) < ROTATE_MIN_MS)
       fail(429, "This channel's key was changed a moment ago.");
     const need = new Set(viewers(this.sql, channelId));
@@ -1138,6 +1196,9 @@ export class Guild extends DurableObject<Env> {
     };
     this.countMessage(1);
     this.pendingPlain++;
+    // Plaintext posts are capped app-wide in D1, so each one is added to the meter right away (at most the daily cap
+    // of writes): an object that sleeps between posts still counts them.
+    this.ctx.waitUntil(this.flushUsage());
     this.broadcastTo(channelId, { type: "message", message });
     return message;
   }
@@ -1161,6 +1222,7 @@ export class Guild extends DurableObject<Env> {
       userId,
       Date.now(),
     );
+    this.audit.record(userId, "message.pin", null, { ch: channelId, mid: id });
     this.broadcastTo(channelId, { type: "pins", channelId, messageId: id, pinned: true });
   }
 
@@ -1169,7 +1231,10 @@ export class Guild extends DurableObject<Env> {
     if (!can(perms, P.manageMessages)) fail(403, "You don't have permission to unpin messages.");
     this.take(userId);
     const r = this.sql.exec("DELETE FROM pins WHERE channel_id = ?1 AND message_id = ?2", channelId, id);
-    if (r.rowsWritten > 0) this.broadcastTo(channelId, { type: "pins", channelId, messageId: id, pinned: false });
+    if (r.rowsWritten > 0) {
+      this.audit.record(userId, "message.unpin", null, { ch: channelId, mid: id });
+      this.broadcastTo(channelId, { type: "pins", channelId, messageId: id, pinned: false });
+    }
   }
 
   /** Newest pin first, at most 50. */
@@ -1252,6 +1317,10 @@ export class Guild extends DurableObject<Env> {
     return liftTimeout(this.modHost(), actor, target);
   }
 
+  checkKick(actor: string, target: string): void {
+    checkKick(this.modHost(), actor, target);
+  }
+
   kickMember(actor: string, target: string, reason?: string) {
     return kickMember(this.modHost(), actor, target, reason);
   }
@@ -1260,8 +1329,8 @@ export class Guild extends DurableObject<Env> {
     checkBan(this.modHost(), actor, target);
   }
 
-  banMember(actor: string, target: string, reason: string | undefined, purgeHours: number) {
-    return banMember(this.modHost(), actor, target, reason, purgeHours);
+  banMember(actor: string, target: string, reason: string | undefined, purgeHours: number, repeat = false) {
+    return banMember(this.modHost(), actor, target, reason, purgeHours, repeat);
   }
 
   recordUnban(actor: string, target: string): void {
@@ -1744,7 +1813,7 @@ export class Guild extends DurableObject<Env> {
   ): Promise<{ messages: boolean; r2Puts: boolean; voice: boolean; plain: boolean; botsOff: boolean }> {
     const now = Date.now();
     if (force || now - this.budget.at > 60_000) {
-      const e = await exceeded(this.env).catch(() => null);
+      const e = await exceeded(this.env, force).catch(() => null);
       const pending = this.voice.pendingKb;
       this.budget = {
         at: now,
@@ -1848,9 +1917,14 @@ export class Guild extends DurableObject<Env> {
   /** Sends only to sockets whose owner can see the channel right now (recomputed, never cached in the socket). */
   private broadcastTo(channelId: string, event: object): void {
     const text = JSON.stringify(event);
+    // Permissions are worked out once per person per call, not once per socket (several tabs, many members).
+    const sees = new Map<string, boolean>();
     for (const ws of this.ctx.getWebSockets()) {
       const u = (ws.deserializeAttachment() as { userId?: string } | null)?.userId;
-      if (!u || !can(channelPerms(this.sql, u, channelId), P.view)) continue;
+      if (!u) continue;
+      let ok = sees.get(u);
+      if (ok === undefined) sees.set(u, (ok = can(channelPerms(this.sql, u, channelId), P.view)));
+      if (!ok) continue;
       try {
         ws.send(text);
       } catch {
@@ -1869,16 +1943,20 @@ export class Guild extends DurableObject<Env> {
       viewChannel: (u, c) => this.viewChannel(u, c),
       authorize: (a, n, t) => this.check(a, n, t),
       take: (u) => this.take(u),
-      removeMember: (u) => this.dropMember(u),
+      removeMember: (u, by) => this.dropMember(u, by ?? u),
       recheckVoice: () => this.voice.recheck(),
       broadcastAll: (e) => this.broadcast(e),
       broadcastTo: (c, e) => this.broadcastTo(c, e),
       sendTo: (u, e) => this.sendTo(u, e),
       sendWhere: (pred, e) => {
         const text = JSON.stringify(e);
+        const seen = new Map<string, boolean>();
         for (const ws of this.ctx.getWebSockets()) {
           const u = (ws.deserializeAttachment() as Attachment | null)?.userId;
-          if (!u || !pred(u)) continue;
+          if (!u) continue;
+          let ok = seen.get(u);
+          if (ok === undefined) seen.set(u, (ok = pred(u)));
+          if (!ok) continue;
           try {
             ws.send(text);
           } catch {
@@ -2000,6 +2078,7 @@ const RPC_METHODS = [
   "auditPage",
   "timeoutMember",
   "liftTimeout",
+  "checkKick",
   "kickMember",
   "checkBan",
   "banMember",

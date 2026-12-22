@@ -1,22 +1,26 @@
-import { AUDIT_ACTIONS, AUDIT_LIMITS, AUDIT_META_KEYS, type AuditAction } from "../shared/moderation";
+import { AUDIT_ACTIONS, AUDIT_CRITICAL, AUDIT_LIMITS, AUDIT_META_KEYS, type AuditAction } from "../shared/moderation";
 import type { AuditEntry, AuditPage } from "../shared/types/moderation";
 import { metaGet } from "./guild-structure";
+import { marks, sql as q } from "./sql";
 
 /**
  * The Guild's audit log (Phase 8a). Metadata only: actor, action, target id, a small fixed-shape `meta`.
  * One INSERT per action, inside the same Durable Object call as the action itself (no extra request).
  * Growth is bounded: hard cap of `rows`, pruned in batches once the table passes `pruneAt` (never per insert),
- * plus `auditRetentionDays` applied in that same batch (no alarm, no cron).
+ * plus `auditRetentionDays` applied in that same batch (no alarm, no cron). Pruning removes the oldest rows of
+ * ordinary actions first; bans, role and owner changes and the like (AUDIT_CRITICAL) only age out past `criticalRows`.
  */
 export type AuditMeta = Record<string, string | number | undefined>;
 
 export class AuditLog {
   /** Row count kept in memory (read once per wake) so an insert never scans the table. */
   private count: number | null = null;
+  /** Prune once the row count passes this; raised while critical rows alone keep the table over the soft cap. */
+  private threshold: number = AUDIT_LIMITS.pruneAt;
 
   constructor(private readonly sql: SqlStorage) {
     sql.exec(`CREATE TABLE IF NOT EXISTS audit (
-      id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL,
+      id INTEGER PRIMARY KEY, at INTEGER NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL,
       target TEXT, meta TEXT NOT NULL DEFAULT '{}'
     )`);
   }
@@ -55,7 +59,7 @@ export class AuditLog {
       text,
     );
     this.count = this.count === null ? this.countRows() : this.count + 1;
-    if (this.count > AUDIT_LIMITS.pruneAt) this.prune();
+    if (this.count > this.threshold) this.prune();
   }
 
   private countRows(): number {
@@ -65,7 +69,12 @@ export class AuditLog {
   /** Batch prune: everything over the hard cap (at least a batch), plus up to one batch past retention. */
   private prune(): void {
     const over = Math.max(AUDIT_LIMITS.pruneBatch, (this.count ?? 0) - AUDIT_LIMITS.rows);
-    this.sql.exec("DELETE FROM audit WHERE id IN (SELECT id FROM audit ORDER BY id LIMIT ?1)", over);
+    const critical = [...AUDIT_CRITICAL];
+    this.sql.exec(
+      q`DELETE FROM audit WHERE id IN (SELECT id FROM audit WHERE action NOT IN (${marks(critical.length, 2)}) ORDER BY id LIMIT ?1)`,
+      over,
+      ...critical,
+    );
     const days = this.retentionDays();
     this.sql.exec(
       "DELETE FROM audit WHERE id IN (SELECT id FROM audit WHERE at < ?1 ORDER BY id LIMIT ?2)",
@@ -73,6 +82,14 @@ export class AuditLog {
       AUDIT_LIMITS.pruneBatch,
     );
     this.count = this.countRows();
+    if (this.count > AUDIT_LIMITS.criticalRows)
+      this.sql.exec(
+        "DELETE FROM audit WHERE id IN (SELECT id FROM audit ORDER BY id LIMIT ?1)",
+        this.count - AUDIT_LIMITS.criticalRows + AUDIT_LIMITS.pruneBatch,
+      );
+    this.count = this.countRows();
+    // Still over the soft cap means the rest are critical rows: wait for a batch more before scanning again.
+    this.threshold = this.count > AUDIT_LIMITS.rows ? this.count + AUDIT_LIMITS.pruneBatch : AUDIT_LIMITS.pruneAt;
   }
 
   retentionDays(): number {

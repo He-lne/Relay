@@ -37,11 +37,11 @@ export const AUTOMOD_LIMITS = {
 } as const;
 
 export const AUTOMOD_ACTIONS = ["reject", "timeout"] as const;
-export type AutomodAction = (typeof AUTOMOD_ACTIONS)[number];
+type AutomodAction = (typeof AUTOMOD_ACTIONS)[number];
 export const LINK_MODES = ["off", "deny", "allow"] as const;
-export type LinkMode = (typeof LINK_MODES)[number];
+type LinkMode = (typeof LINK_MODES)[number];
 export const CLIENT_ACTIONS = ["block", "hide", "both"] as const;
-export type ClientAction = (typeof CLIENT_ACTIONS)[number];
+type ClientAction = (typeof CLIENT_ACTIONS)[number];
 
 export interface ServerRule {
   on: boolean;

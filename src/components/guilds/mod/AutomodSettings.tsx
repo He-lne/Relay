@@ -63,6 +63,7 @@ function Num({
   max: number;
   onChange: (n: number) => void;
 }) {
+  const [raw, setRaw] = useState<string | null>(null);
   return (
     <div>
       <label htmlFor={id} className="mb-1.5 block text-sm font-medium">
@@ -74,8 +75,14 @@ function Num({
         inputMode="numeric"
         min={min}
         max={max}
-        value={value}
-        onChange={(e) => onChange(Math.round(Number(e.target.value)) || min)}
+        value={raw ?? value}
+        onChange={(e) => {
+          setRaw(e.target.value);
+          const n = Math.round(Number(e.target.value));
+          // An emptied field stays empty while typing; the last good number is kept and shown again on blur.
+          if (e.target.value.trim() !== "" && Number.isFinite(n)) onChange(Math.min(max, Math.max(min, n)));
+        }}
+        onBlur={() => setRaw(null)}
         className={field}
       />
     </div>
@@ -388,11 +395,9 @@ export default function AutomodSettings() {
         <button ref={saveBtn} type="submit" className={btnPrimary} disabled={busy}>
           {t("guild.mod.automod.save")}
         </button>
-        {saved && (
-          <span role="status" className="text-sm text-emerald-700 dark:text-emerald-400">
-            {t("guild.mod.automod.saved")}
-          </span>
-        )}
+        <span role="status" className="text-sm text-emerald-700 dark:text-emerald-400">
+          {saved ? t("guild.mod.automod.saved") : ""}
+        </span>
       </div>
     </form>
   );

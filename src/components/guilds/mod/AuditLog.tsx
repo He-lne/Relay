@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AUDIT_ACTIONS, type AuditAction } from "../../../../shared/moderation";
 import type { AuditEntry } from "../../../../shared/types/moderation";
 import { formatDate, intlLocale, useDynamicT } from "../../../i18n/core";
@@ -32,6 +32,7 @@ export function AuditLog({ onClose }: { onClose: () => void }) {
   const [entries, setEntries] = useState<AuditEntry[] | null>(null);
   const [next, setNext] = useState<number | null>(null);
   const { busy, error, run } = useRun();
+  const seq = useRef(0);
 
   const nameOf = useCallback(
     (id: string | null) =>
@@ -42,12 +43,19 @@ export function AuditLog({ onClose }: { onClose: () => void }) {
   const load = useCallback(
     async (before: number | null, replace: boolean) => {
       if (!guildId) return;
+      const mine = ++seq.current;
+      if (replace) {
+        // A new filter must never show the old filter's rows, or the old filter's answer arriving late.
+        setEntries(null);
+        setNext(null);
+      }
       const ok = await run(async () => {
         const page = await guildApi.audit(guildId, { before, actor, action });
+        if (mine !== seq.current) return;
         setEntries((cur) => (replace ? page.entries : [...(cur ?? []), ...page.entries]));
         setNext(page.next);
       });
-      if (!ok) setEntries((cur) => cur ?? []);
+      if (!ok && mine === seq.current) setEntries((cur) => cur ?? []);
     },
     [guildId, actor, action, run],
   );
@@ -73,8 +81,7 @@ export function AuditLog({ onClose }: { onClose: () => void }) {
           value: m.key === "defaultNotifyLevel" ? t(`guild.mod.defaults.notify.${m.value}`) : String(m.value ?? ""),
         }),
       );
-    else if (typeof m.key === "string")
-      parts.push(t("guild.mod.audit.setting", { key: m.key, value: String(m.value ?? "") }));
+    else if (typeof m.key === "string") parts.push(t("guild.mod.audit.settingOther"));
     if (typeof m.words === "number") parts.push(t("guild.mod.audit.entries", { n: m.words }));
     if (typeof m.status === "string") parts.push(t(`guild.mod.queue.status.${m.status}`));
     if (typeof m.reason === "string" && m.reason) parts.push(t("guild.mod.audit.reason", { reason: m.reason }));
@@ -129,8 +136,12 @@ export function AuditLog({ onClose }: { onClose: () => void }) {
         <ol aria-label={t("guild.mod.audit.title")} className="mt-3 divide-y divide-zinc-200 dark:divide-zinc-800">
           {entries.map((e) => (
             <li key={e.id} className="py-2 text-sm">
-              <p>{t(`guild.mod.audit.sentence.${e.action}`, { actor: nameOf(e.actor), target: nameOf(e.target) })}</p>
-              {detail(e) && <p className="text-xs text-zinc-600 dark:text-zinc-300">{detail(e)}</p>}
+              <p className="[overflow-wrap:anywhere]">
+                {t(`guild.mod.audit.sentence.${e.action}`, { actor: nameOf(e.actor), target: nameOf(e.target) })}
+              </p>
+              {detail(e) && (
+                <p className="text-xs text-zinc-600 [overflow-wrap:anywhere] dark:text-zinc-300">{detail(e)}</p>
+              )}
               <time
                 dateTime={new Date(e.at).toISOString()}
                 title={new Date(e.at).toLocaleString(intlLocale())}

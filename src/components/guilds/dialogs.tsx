@@ -544,7 +544,7 @@ function OverviewTab() {
             {t("guild.manage.overview.clearRules")}
           </button>
           {saved && (
-            <span role="status" className="text-sm text-emerald-600 dark:text-emerald-400">
+            <span role="status" className="text-sm text-emerald-700 dark:text-emerald-400">
               {t("guild.manage.saved")}
             </span>
           )}
@@ -869,7 +869,7 @@ function TriControl({
   const opts: Tri[] = ["allow", "inherit", "deny"];
   const color = (o: Tri) =>
     o === "allow"
-      ? "bg-emerald-600 text-white"
+      ? "bg-emerald-700 text-white"
       : o === "deny"
         ? "bg-red-600 text-white"
         : "bg-zinc-300 text-zinc-900 dark:bg-zinc-600 dark:text-white";
@@ -991,7 +991,7 @@ export function ChannelPermissionsDialog({ channelId, onClose }: { channelId: st
           <div>
             <ErrorLine message={save.error} />
             {notice && (
-              <p role="status" className="mb-2 text-sm text-emerald-600 dark:text-emerald-400">
+              <p role="status" className="mb-2 text-sm text-emerald-700 dark:text-emerald-400">
                 {notice}
               </p>
             )}

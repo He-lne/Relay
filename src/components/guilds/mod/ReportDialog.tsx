@@ -51,6 +51,7 @@ export function ReportDialog({
     <Sheet
       title={t("guild.mod.report.title")}
       onClose={onClose}
+      dirty={note.trim() !== ""}
       footer={
         <div className="flex flex-col gap-2 sm:flex-row-reverse">
           <button

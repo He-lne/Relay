@@ -24,6 +24,8 @@ export const BOT_LIMITS = {
   interactWindowMs: 10_000,
   interactPerDayGuild: 500,
   interactionTtlMs: 60_000,
+  /** One command-list rewrite per bot per window (the list is rewritten and every member refetches the structure). */
+  commandsCooldownMs: 60_000,
   optionString: 200,
   /** Largest `interact` socket frame, characters. */
   interactFrame: 1500,
@@ -31,11 +33,11 @@ export const BOT_LIMITS = {
 
 export const COMMAND_NAME_RE = /^[a-z0-9_-]{1,32}$/;
 export const OPTION_TYPES = ["string", "int", "bool"] as const;
-export type OptionType = (typeof OPTION_TYPES)[number];
+type OptionType = (typeof OPTION_TYPES)[number];
 export const BOT_SCOPES = ["commands", "post"] as const;
 export type BotScope = (typeof BOT_SCOPES)[number];
 
-export interface CommandOption {
+interface CommandOption {
   name: string;
   description: string;
   type: OptionType;
@@ -134,7 +136,7 @@ export function parseOptionValues(cmd: BotCommand, raw: unknown): Record<string,
   return out;
 }
 
-export interface InteractFrame {
+interface InteractFrame {
   botId: string;
   channelId: string;
   command: string;

@@ -105,6 +105,8 @@ describe("filing a report", () => {
     for (let n = 0; n < 10; n++) {
       await calm();
       expect((await file(carol, g, ids[n])).status).toBe(201);
+      // handled reports free the per-reporter open cap; the hourly count still sees them
+      await inGuild(g, (i) => i.sql.exec("UPDATE reports SET status = 'dismissed' WHERE reporter = ?1", carol.userId));
     }
     await calm();
     const eleventh = await file(carol, g, ids[10]);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { BOT_SCOPES, type BotScope } from "../../../../shared/bots";
 import { useDynamicT } from "../../../i18n/core";
 import { guildApi, type BotRow } from "../../../lib/guilds/guildApi";
@@ -16,7 +16,10 @@ export function BotManager({ onClose }: { onClose: () => void }) {
   const [bots, setBots] = useState<BotRow[] | null>(null);
   const [name, setName] = useState("");
   const [scopes, setScopes] = useState<BotScope[]>(["commands"]);
-  const [token, setToken] = useState<string | null>(null);
+  const [token, setToken] = useState<{ value: string; name: string } | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  /** The row with the focused button is gone: keep focus (and Escape) inside the dialog, on the list. */
+  const focusList = () => window.setTimeout(() => listRef.current?.focus(), 0);
   const [rotating, setRotating] = useState<BotRow | null>(null);
   const [deleting, setDeleting] = useState<BotRow | null>(null);
   const list = useRun();
@@ -33,7 +36,7 @@ export function BotManager({ onClose }: { onClose: () => void }) {
     if (!guildId || scopes.length === 0) return;
     await make.run(async () => {
       const r = await guildApi.createBot(guildId, { name: name.trim(), scopes });
-      setToken(r.token);
+      setToken({ value: r.token, name: r.bot.name });
       setName("");
       await load();
     });
@@ -45,11 +48,13 @@ export function BotManager({ onClose }: { onClose: () => void }) {
       <p className="mb-4 text-xs text-zinc-600 dark:text-zinc-300">{t("guild.mod.bots.docs")}</p>
       {token && (
         <SecretShown
-          title={t("guild.mod.bots.tokenTitle")}
+          title={t("guild.mod.bots.tokenTitleName", { name: token.name })}
           note={t("guild.mod.bots.tokenOnce")}
-          value={token}
+          value={token.value}
           copyLabel={t("guild.mod.bots.copy")}
           copiedLabel={t("guild.mod.bots.copied")}
+          doneLabel={t("guild.mod.secret.done")}
+          onDone={() => setToken(null)}
         />
       )}
       <form
@@ -89,51 +94,52 @@ export function BotManager({ onClose }: { onClose: () => void }) {
       </form>
       <Alert message={make.error ?? list.error} />
 
-      {bots === null ? (
-        <Spinner className="size-5" />
-      ) : bots.length === 0 ? (
-        <p className="text-sm text-zinc-600 dark:text-zinc-300">{t("guild.mod.bots.empty")}</p>
-      ) : (
-        <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
-          {bots.map((b) => (
-            <li key={b.id} className="flex flex-wrap items-center gap-2 py-3">
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">{b.name}</p>
-                <p className="text-xs text-zinc-600 dark:text-zinc-300">
-                  {b.online ? t("guild.mod.bots.online") : t("guild.mod.bots.offline")} ·{" "}
-                  {t("guild.mod.bots.commandCount", { n: b.commandCount })}
-                </p>
-              </div>
-              <button
-                type="button"
-                className={btnPlain}
-                aria-label={t("guild.mod.bots.rotateName", { name: b.name })}
-                onClick={() => setRotating(b)}
-              >
-                {t("guild.mod.bots.rotate")}
-              </button>
-              <button
-                type="button"
-                className={btnPlain}
-                aria-label={t("guild.mod.bots.deleteName", { name: b.name })}
-                onClick={() => setDeleting(b)}
-              >
-                {t("guild.mod.bots.delete")}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <div ref={listRef} tabIndex={-1} className="outline-none">
+        {bots === null ? (
+          <Spinner className="size-5" />
+        ) : bots.length === 0 ? (
+          <p className="text-sm text-zinc-600 dark:text-zinc-300">{t("guild.mod.bots.empty")}</p>
+        ) : (
+          <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
+            {bots.map((b) => (
+              <li key={b.id} className="flex flex-wrap items-center gap-2 py-3">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium [overflow-wrap:anywhere]">{b.name}</p>
+                  <p className="text-xs text-zinc-600 dark:text-zinc-300">
+                    {b.online ? t("guild.mod.bots.online") : t("guild.mod.bots.offline")} ·{" "}
+                    {t("guild.mod.bots.commandCount", { n: b.commandCount })}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className={btnPlain}
+                  aria-label={t("guild.mod.bots.rotateName", { name: b.name })}
+                  onClick={() => setRotating(b)}
+                >
+                  {t("guild.mod.bots.rotate")}
+                </button>
+                <button
+                  type="button"
+                  className={btnPlain}
+                  aria-label={t("guild.mod.bots.deleteName", { name: b.name })}
+                  onClick={() => setDeleting(b)}
+                >
+                  {t("guild.mod.bots.delete")}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
 
       {rotating && guildId && (
         <ConfirmDialog
           title={t("guild.mod.bots.rotate")}
           body={t("guild.mod.bots.confirmRotate", { name: rotating.name })}
           confirm={t("guild.mod.bots.rotate")}
-          danger={false}
           onClose={() => setRotating(null)}
           onConfirm={async () => {
-            setToken((await guildApi.rotateBot(guildId, rotating.id)).token);
+            setToken({ value: (await guildApi.rotateBot(guildId, rotating.id)).token, name: rotating.name });
             await load();
           }}
         />
@@ -147,6 +153,7 @@ export function BotManager({ onClose }: { onClose: () => void }) {
           onConfirm={async () => {
             await guildApi.deleteBot(guildId, deleting.id);
             await load();
+            focusList();
           }}
         />
       )}

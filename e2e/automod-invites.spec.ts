@@ -167,7 +167,8 @@ test("slow mode presets and server send-rate limit", async ({ browser }) => {
   await owner.waitForTimeout(500); // let the dialog finish fading in before measuring contrast
   await clean(dlg);
   await dlg.getByRole("radio", { name: "15 seconds" }).click();
-  await expect(dlg.getByRole("radio", { name: "15 seconds" })).toHaveAttribute("aria-checked", "true");
+  await expect(dlg.getByRole("radio", { name: "15 seconds" })).toBeChecked();
+  await expect(dlg.getByText("Saved", { exact: true })).toBeVisible();
   await owner.keyboard.press("Escape");
   await expect(member.getByText("Slow mode: one message every 15 seconds.")).toBeVisible({ timeout: 20_000 });
   const first = composerOf(member);

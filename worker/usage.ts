@@ -1,5 +1,7 @@
 import { BOT_LIMITS } from "../shared/bots";
+import { dayKey, daysAgoKey } from "../shared/day";
 import type { Env } from "./env";
+import { readSiteSettings } from "./features";
 
 /** Relay's daily budget, a share of the free plan (see ~/Anas/Claude/references/cf-free-tier.md, Relay column). */
 export const DAILY_BUDGET = {
@@ -22,7 +24,7 @@ export interface UsageDelta {
   plainPosts?: number;
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => dayKey();
 
 /** One D1 row write. Callers batch (the Guild flushes every 25 messages) so this is never per message. */
 export async function addUsage(env: Env, delta: UsageDelta): Promise<void> {
@@ -83,11 +85,31 @@ export async function readUsage(env: Env) {
   };
 }
 
+/** Voice kB of the 29 days before today, summed at most once an hour per isolate (and again after midnight). */
+let prior: { day: string; at: number; kb: number } | null = null;
+export const resetUsageCache = (): void => {
+  prior = null;
+};
+async function priorVoiceKb(env: Env, fresh: boolean): Promise<number> {
+  const day = today();
+  if (!fresh && prior && prior.day === day && Date.now() - prior.at < 3_600_000) return prior.kb;
+  const r = await env.DB.prepare(
+    "SELECT COALESCE(SUM(voice_kb), 0) AS kb FROM usage_daily WHERE day >= ?1 AND day < ?2",
+  )
+    .bind(daysAgoKey(29), day)
+    .first<{ kb: number }>();
+  prior = { day, at: Date.now(), kb: r?.kb ?? 0 };
+  return prior.kb;
+}
+
 /**
  * True per meter once today's usage reached the whole day budget (the Guild then refuses new work). `voice` is true
  * when today's voice egress passed its day cap OR the last 30 days passed the month cap.
  */
-export async function exceeded(env: Env): Promise<{
+export async function exceeded(
+  env: Env,
+  fresh = false,
+): Promise<{
   messages: boolean;
   r2Puts: boolean;
   voice: boolean;
@@ -99,22 +121,25 @@ export async function exceeded(env: Env): Promise<{
   voiceDayKb: number;
   voiceMonthKb: number;
 }> {
-  const since = new Date(Date.now() - 29 * 86_400_000).toISOString().slice(0, 10);
-  const { results } = await env.DB.prepare(
-    "SELECT day, messages, r2_puts AS r2Puts, voice_kb AS voiceKb, plain_posts AS plain FROM usage_daily WHERE day >= ?1",
-  )
-    .bind(since)
-    .all<{ day: string; messages: number; r2Puts: number; voiceKb: number; plain: number }>();
-  const off = await env.DB.prepare("SELECT value FROM site_settings WHERE key = 'bots'").first<{ value: string }>();
-  const row = results.find((r) => r.day === today());
-  const month = results.reduce((n, r) => n + r.voiceKb, 0);
+  // One row read for today; the 29 earlier days' voice total changes slowly, so it is summed once an hour; the
+  // bots switch comes from the cached site settings (no query of its own).
+  const [row, before, site] = await Promise.all([
+    env.DB.prepare(
+      "SELECT messages, r2_puts AS r2Puts, voice_kb AS voiceKb, plain_posts AS plain FROM usage_daily WHERE day = ?1",
+    )
+      .bind(today())
+      .first<{ messages: number; r2Puts: number; voiceKb: number; plain: number }>(),
+    priorVoiceKb(env, fresh),
+    readSiteSettings(env, fresh),
+  ]);
+  const month = before + (row?.voiceKb ?? 0);
   return {
     voiceDayKb: row?.voiceKb ?? 0,
     voiceMonthKb: month,
     messages: (row?.messages ?? 0) >= DAILY_BUDGET.messages,
     r2Puts: (row?.r2Puts ?? 0) >= DAILY_BUDGET.r2Puts,
     plain: (row?.plain ?? 0) >= DAILY_BUDGET.plainPosts,
-    botsOff: off?.value === "off",
+    botsOff: !site.bots,
     voice: (row?.voiceKb ?? 0) >= DAILY_BUDGET.voiceKb || month >= MONTHLY_VOICE_KB,
   };
 }

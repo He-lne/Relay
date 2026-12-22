@@ -1,3 +1,4 @@
+import { dayKey } from "../shared/day";
 import { can, outranks, P } from "../shared/permissions";
 import { channelPerms, isMember, memberContext } from "./guild-structure";
 import type { Env } from "./env";
@@ -101,7 +102,7 @@ export function pullKbPerSec(kind: string, kbps: number): number {
 }
 const DESCRIPTOR_ERRORS = { bad_descriptor: "That stream description is not valid." } as const;
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => dayKey();
 
 export interface Participant {
   userId: string;

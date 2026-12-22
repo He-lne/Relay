@@ -62,7 +62,7 @@ describe("moderator delete", () => {
     expect((await api(mod, "DELETE", `${msgs(g)}/${id}`, { reason: "off topic" })).status).toBe(200);
     await new Promise((r) => setTimeout(r, 50));
     expect(frames.find((f) => f.type === "message-removed")).toMatchObject({ id, reason: "off topic" });
-    const [row] = await auditRows(owner, g);
+    const [row] = (await auditRows(owner, g)).filter((e) => e.action === "message.delete");
     expect(row).toMatchObject({
       action: "message.delete",
       actor: mod.userId,
@@ -72,7 +72,7 @@ describe("moderator delete", () => {
     // deleting your own message writes no audit row
     const mine = await post(bob, g, "oops");
     await api(bob, "DELETE", `${msgs(g)}/${mine}`);
-    expect(await auditRows(owner, g)).toHaveLength(1);
+    expect((await auditRows(owner, g)).filter((e) => e.action === "message.delete")).toHaveLength(1);
     ws.close();
   });
 });

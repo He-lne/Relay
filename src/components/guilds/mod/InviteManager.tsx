@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { P } from "../../../../shared/permissions";
 import type { InviteRow } from "../../../../shared/types/guilds";
 import { formatDate, useDynamicT } from "../../../i18n/core";
@@ -29,6 +29,9 @@ export function InviteManager({ onClose }: { onClose: () => void }) {
   const [revoking, setRevoking] = useState<InviteRow | null>(null);
   const [revokeAll, setRevokeAll] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  /** The row with the focused button is gone: keep focus (and Escape) inside the dialog, on the list. */
+  const focusList = () => window.setTimeout(() => listRef.current?.focus(), 0);
   const make = useRun();
   const list = useRun();
   const pause = useRun();
@@ -121,6 +124,9 @@ export function InviteManager({ onClose }: { onClose: () => void }) {
             {t("guild.manage.invite.create")}
           </button>
           <Alert message={make.error} />
+          <p role="status" className="sr-only">
+            {copied ? t("guild.mod.invites.copiedLive", { name: copied }) : ""}
+          </p>
 
           <h3 className="mt-5 mb-2 text-sm font-semibold">{t("guild.manage.invite.existing")}</h3>
           {!manager && invites && (
@@ -135,25 +141,32 @@ export function InviteManager({ onClose }: { onClose: () => void }) {
           {invites?.length === 0 && (
             <p className="text-sm text-zinc-600 dark:text-zinc-300">{t("guild.manage.invite.none")}</p>
           )}
-          <ul className="flex flex-col gap-2">
+          <ul ref={listRef} tabIndex={-1} className="flex flex-col gap-2 outline-none">
             {invites?.map((i) => (
               <li key={i.code} className="rounded-xl bg-zinc-100 p-3 dark:bg-zinc-800">
                 <p dir="ltr" className="text-sm font-mono break-all">
                   {inviteLink(location.origin, i.code)}
                 </p>
-                <ul className="mt-2 flex flex-wrap gap-1.5 text-xs" aria-label={t("guild.manage.invite.existing")}>
+                <ul
+                  className="mt-2 flex min-w-0 flex-wrap gap-1.5 text-xs"
+                  aria-label={t("guild.mod.invites.details", { name: i.code })}
+                >
                   <li className="rounded-full bg-white px-2 py-0.5 dark:bg-zinc-900">
                     {t("guild.manage.invite.usage", { uses: i.uses, max: i.maxUses })}
                   </li>
                   <li className="rounded-full bg-white px-2 py-0.5 dark:bg-zinc-900">
                     {t("guild.manage.invite.expires", { date: formatDate(i.expiresAt) })}
                   </li>
-                  <li className="rounded-full bg-white px-2 py-0.5 dark:bg-zinc-900">
+                  <li className="max-w-full rounded-full bg-white px-2 py-0.5 [overflow-wrap:anywhere] dark:bg-zinc-900">
                     {mine(i) ? t("guild.mod.invites.yours") : t("guild.mod.invites.by", { name: i.creator ?? "?" })}
                   </li>
                 </ul>
                 <div className="mt-2 flex gap-2">
-                  <button className={btnPlain} onClick={() => void copy(i.code)}>
+                  <button
+                    className={btnPlain}
+                    aria-label={t("guild.mod.invites.copyName", { name: i.code })}
+                    onClick={() => void copy(i.code)}
+                  >
                     {copied === i.code ? <CheckIcon className="size-4" /> : <CopyIcon className="size-4" />}
                     {copied === i.code ? t("guild.manage.copied") : t("guild.manage.copy")}
                   </button>
@@ -194,11 +207,9 @@ export function InviteManager({ onClose }: { onClose: () => void }) {
                 <TrashIcon className="size-4" />
                 {t("guild.mod.invites.revokeAll")}
               </button>
-              {notice && (
-                <p role="status" className="mt-2 text-sm text-emerald-700 dark:text-emerald-400">
-                  {notice}
-                </p>
-              )}
+              <p role="status" className="mt-2 text-sm text-emerald-700 dark:text-emerald-400">
+                {notice}
+              </p>
             </section>
           )}
         </>
@@ -212,6 +223,7 @@ export function InviteManager({ onClose }: { onClose: () => void }) {
           onConfirm={async () => {
             await guildApi.revokeInvite(guildId, revoking.code);
             await load();
+            focusList();
           }}
         />
       )}
@@ -225,6 +237,7 @@ export function InviteManager({ onClose }: { onClose: () => void }) {
             const r = await guildApi.revokeAllInvites(guildId);
             setNotice(t("guild.mod.invites.revoked", { n: r.revoked }));
             await load();
+            focusList();
           }}
         />
       )}

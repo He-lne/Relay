@@ -44,6 +44,10 @@ const KEYS = [
   "notifyQuietTz",
   "notifyVolume",
   "notifyBadge",
+  // Phase 8 moderation settings
+  "automodHideMatches",
+  "commandPickerEnabled",
+  "confirmModActions",
 ];
 
 function walk(dir: string, out: string[] = []): string[] {

@@ -23,6 +23,7 @@ describe("guild write budget", () => {
         topic: "",
         isPrivate: false,
         seals: [{ recipient: "u0", sealed: "s", uploader: "u0", sig: "g" }],
+        keyCheck: "ck1-load-test-key-check",
       });
       for (let u = 1; u < users; u++) await instance.addMember(`u${u}`);
       const cursors: { rowsWritten: number }[] = [];
@@ -63,6 +64,7 @@ describe("guild write budget", () => {
         topic: "",
         isPrivate: false,
         seals: [{ recipient: "u0", sealed: "s", uploader: "u0", sig: "g" }],
+        keyCheck: "ck1-load-test-key-check",
       });
       for (let u = 1; u <= 30; u++) await instance.addMember(`u${u}`);
       const role = await instance.createRole("u0", { name: "Crew", color: null, perms: 3 });

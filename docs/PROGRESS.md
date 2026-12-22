@@ -7,7 +7,7 @@ Agents editing the same files must not run together; e2e needs E2E_PORT and --wo
 
 ## Next step
 
-Phase 8 (moderation, audit log, bots/webhooks, invites; OPTIONS_CATALOG sections 6-8; plus deferred: seal poisoning, rotation on role edits, invite-revoke policy, edit not gated by send, defaultNotifyLevel/slowMode UI): write docs/PHASE8_PLAN.md, cf-free-tier audit, build, gates ONE AT A TIME (sole editor each), keep relay.md <=60 lines (trim after prettier). Phase 7 DONE.
+Phase 9, web/PWA part only (skip Android APK and Windows installer): offline shell cache (service worker), Web Push with encrypted payloads, install prompt, app lock exists; write docs/PHASE9_PLAN.md, cf-free-tier audit, build, gates (reviewers read-only in parallel, then one fixer per area), keep relay.md <=60 lines. Phase 8 DONE.
 
 ## Log
 
@@ -20,3 +20,4 @@ Phase 8 (moderation, audit log, bots/webhooks, invites; OPTIONS_CATALOG sections
 - 2026-12-22: Phase 5 DONE: voice seats, Realtime proxy with same-channel pull checks and HMAC token, egress metering and caps, client SFU/audio/PTT, voice settings en/ar/fr; reviews fixed. Main JS 464.7 kB.
 - 2026-12-22: Phase 6 DONE: camera, screenshare (<=4K with confirm), watch-to-pull model, per-stream egress meter, degradation (video cut at 80 %), viewer rate-report quorum, grid/focus/PiP; reviews fixed. Unverified against real SFU/cameras. Main JS 464.9 kB.
 - 2026-12-22: Phase 7 DONE: profiles/nicknames, theme builder, a11y/region/device options, notification levels; 3 gates fixed (nickname race, bio mention spoof, focus trap, notify memo, first-paint theme guard). Initial JS 514.8/153.2 kB.
+- 2026-12-22: Phase 8 DONE: moderation, audit, automod, invites, webhooks, bots; 3 parallel read-only reviews + 2 fixers. Initial JS 515.0/153.3 kB. Migrations 0010-0020 not applied remotely.

@@ -134,14 +134,15 @@ describe("Phase 8 bits", () => {
       expect(can(compute(ctx(), none), P[n])).toBe(false);
     }
   });
-  it("withTimeout strips write bits but keeps view; admins are immune", async () => {
+  it("withTimeout strips every bit but view (moderator powers too); admins are immune", async () => {
     const { withTimeout } = await import("../permissions");
     const perms = P.view | P.send | P.react | P.manageMessages;
     const t = withTimeout(perms, true);
     expect(can(t, P.view)).toBe(true);
     expect(can(t, P.send)).toBe(false);
     expect(can(t, P.react)).toBe(false);
-    expect(can(t, P.manageMessages)).toBe(true);
+    expect(can(t, P.manageMessages)).toBe(false);
+    expect(t).toBe(P.view);
     expect(withTimeout(perms, false)).toBe(perms);
     expect(withTimeout(ALL, true)).toBe(ALL);
   });
@@ -166,13 +167,14 @@ describe("Phase 8 bits", () => {
       expect(can(compute(ctx(), none), P[n])).toBe(false);
     }
   });
-  it("withTimeout strips write bits but keeps view; admins are immune", () => {
+  it("withTimeout strips every bit but view; admins are immune", () => {
     const perms = P.view | P.send | P.react | P.manageMessages;
     const t = withTimeout(perms, true);
     expect(can(t, P.view)).toBe(true);
     expect(can(t, P.send)).toBe(false);
     expect(can(t, P.react)).toBe(false);
-    expect(can(t, P.manageMessages)).toBe(true);
+    expect(can(t, P.manageMessages)).toBe(false);
+    expect(t).toBe(P.view);
     expect(withTimeout(perms, false)).toBe(perms);
     expect(withTimeout(ALL, true)).toBe(ALL);
   });

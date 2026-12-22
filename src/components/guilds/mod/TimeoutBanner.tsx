@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useDynamicT } from "../../../i18n/core";
+import { intlLocale, useDynamicT } from "../../../i18n/core";
 import { formatRemaining } from "../../../lib/guilds/modActions";
 
 /**
@@ -23,7 +23,7 @@ export function TimeoutBanner({ until, onExpired }: { until: number; onExpired: 
   const left = Math.max(0, until - now);
   return (
     <div className="mb-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
-      <p role="status">{t("guild.mod.timedOut.banner", { time: new Date(until).toLocaleTimeString() })}</p>
+      <p role="status">{t("guild.mod.timedOut.banner", { time: new Date(until).toLocaleTimeString(intlLocale()) })}</p>
       <p className="mt-1 tabular-nums" data-testid="timeout-countdown">
         <span aria-hidden="true">{t("guild.mod.timedOut.left", { time: formatRemaining(left) })}</span>
       </p>

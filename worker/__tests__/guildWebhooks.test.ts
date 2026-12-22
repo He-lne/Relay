@@ -1,6 +1,7 @@
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Guild } from "../guild";
+import { clearRefusals } from "../guilds-bots";
 import { api } from "./helpers";
 import { sayWith } from "./guild-mod-helpers";
 import {
@@ -263,20 +264,25 @@ describe("limits", () => {
     expect(r.status).toBe(429);
     await db.prepare("DELETE FROM usage_daily").run();
     await inGuild(g, (i) => (i.budget.at = 0));
+    clearRefusals(); // the Worker remembers a daily-cap answer until midnight
     expect((await callHook(h.path, { content: "x" })).status).toBe(201);
     await inGuild(g, (i) => i.flushUsage());
     const row = await db.prepare("SELECT plain_posts AS n FROM usage_daily").first<{ n: number }>();
     expect(row!.n).toBe(1);
   });
 
-  it("counters are written to storage only every 10th post, never per post", async () => {
+  it("counters are written on the first post after a wake, then only every 10th post, never per post", async () => {
     const { boss, g } = await setup();
     await allowPlain(boss, g);
     const h = await makeHook(boss, g);
+    const stored = () =>
+      inGuild(g, (i) => i.sql.exec("SELECT v FROM meta WHERE k = ?1", `cnt:wh:${h.id}`).toArray()[0]?.v as string);
+    await callHook(h.path, { content: "first" });
+    expect(await stored()).toBe(`${todayKey()}:1`); // written at once: a sleeping object must not forget it
     for (let i = 0; i < 9; i++) await callHook(h.path, { content: "m" + i });
-    expect(await inGuild(g, (i) => i.sql.exec("SELECT COUNT(*) AS n FROM meta WHERE k LIKE 'cnt:%'").one().n)).toBe(0);
-    await callHook(h.path, { content: "tenth" });
-    expect(await inGuild(g, (i) => i.sql.exec("SELECT COUNT(*) AS n FROM meta WHERE k LIKE 'cnt:%'").one().n)).toBe(2);
+    expect(await stored()).toBe(`${todayKey()}:1`); // 10 posts so far, one write
+    await callHook(h.path, { content: "eleventh" });
+    expect(await stored()).toBe(`${todayKey()}:11`);
   });
 });
 
