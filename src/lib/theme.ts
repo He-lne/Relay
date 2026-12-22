@@ -117,8 +117,9 @@ function render() {
   const a = current;
   if (!a) return;
   const root = document.documentElement;
-  // A saved custom theme is already painted (public/theme-init.js); do not flip it to the plain look while the lazy half loads.
-  if (!overlay && root.hasAttribute("data-custom-theme")) return;
+  // A saved look (colours, custom theme, colour-blind palette) is already painted by public/theme-init.js; do not flip it
+  // to the plain look while the lazy half loads.
+  if (!overlay && root.hasAttribute("data-boot")) return;
   const dark = isDark(a.theme);
   root.classList.toggle("dark", dark);
   root.style.colorScheme = dark ? "dark" : "light";
@@ -171,6 +172,7 @@ function persist() {
 /** Called by themeExtras whenever the extra settings change. */
 export function setOverlay(next: Overlay) {
   overlay = next;
+  document.documentElement.removeAttribute("data-boot");
   persist();
   render();
 }

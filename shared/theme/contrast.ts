@@ -1,6 +1,6 @@
 /** WCAG 2.x colour maths (pure, no DOM). Hex only: #rgb or #rrggbb. */
 
-export const HEX_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+const HEX_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 
 /** "#abc" and "#AABBCC" both become "#aabbcc"; anything else is null. */
 export function normalizeHex(v: unknown): string | null {
@@ -11,7 +11,7 @@ export function normalizeHex(v: unknown): string | null {
 
 export type Rgb = readonly [number, number, number];
 
-export function toRgb(hex: string): Rgb {
+function toRgb(hex: string): Rgb {
   const h = normalizeHex(hex) ?? "#000000";
   return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 }
@@ -48,8 +48,8 @@ export function contrastRatio(a: string, b: string): number {
 }
 
 /** Below this a theme cannot be saved; below WARN_RATIO it is saved with a warning. */
-export const MIN_RATIO = 3;
-export const WARN_RATIO = 4.5;
+const MIN_RATIO = 3;
+const WARN_RATIO = 4.5;
 
 export interface ThemeColors {
   accent: string;

@@ -54,9 +54,9 @@ const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const SAFE_MODE = /[?&]safe-theme\b/.test(location.search);
 
 /** The saved custom theme, unless safe mode is on or the stored text is not a valid theme (re-validated on every apply). */
-export const customThemeOf = (x: Extras): ThemeDef | null => (SAFE_MODE ? null : parseThemeJson(ex(x, "customTheme")));
+const customThemeOf = (x: Extras): ThemeDef | null => (SAFE_MODE ? null : parseThemeJson(ex(x, "customTheme")));
 
-export function reducedMotion(x: Extras): boolean {
+function reducedMotion(x: Extras): boolean {
   const r = ex(x, "reduceMotion");
   return ex(x, "lowPowerMode") === true || r === "on" || (r === "system" && motion.matches);
 }
@@ -66,7 +66,7 @@ const word = (v: SettingValue, off: string) =>
   typeof v === "string" && /^[a-z]{1,16}$/.test(v) && v !== off ? v : undefined;
 
 /** Every extra variable for one mode, in the order they must win: plain, custom theme, colour-blind palette. */
-export function extraVariables(x: Extras, dark: boolean, custom: ThemeDef | null): Record<string, string> {
+function extraVariables(x: Extras, dark: boolean, custom: ThemeDef | null): Record<string, string> {
   const out: Record<string, string> = {
     "--guild-font": `${Number(ex(x, "fontSizeChat"))}px`,
     "--emoji-scale": String(Number(ex(x, "emojiSize")) / 100),
@@ -81,7 +81,7 @@ export function extraVariables(x: Extras, dark: boolean, custom: ThemeDef | null
 }
 
 /** Data attributes on <html> that index.css reacts to. `undefined` removes the attribute. */
-export function extraAttributes(x: Extras, custom: ThemeDef | null): Record<string, string | undefined> {
+function extraAttributes(x: Extras, custom: ThemeDef | null): Record<string, string | undefined> {
   const focus = ex(x, "focusRingStyle");
   const raw = ex(x, "experimentalFlags");
   const flags = Array.isArray(raw) ? raw.filter((f) => typeof f === "string" && /^[A-Za-z]{1,32}$/.test(f)) : [];

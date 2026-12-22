@@ -174,3 +174,12 @@ describe("applyAppearance with the Phase 7 settings", () => {
     expect(root.hasAttribute("data-exp")).toBe(false);
   });
 });
+
+describe("first paint", () => {
+  it("clears the data-boot guard once the extras have applied (the painted look is not touched before that)", async () => {
+    root.setAttribute("data-boot", "");
+    await apply({ largerTargets: true });
+    expect(root.hasAttribute("data-boot")).toBe(false);
+    await apply({});
+  });
+});

@@ -25,7 +25,7 @@ export const MAX_NAME = 40;
 /** Stored theme JSON (registry string), and the cap for one pasted or loaded import file. */
 export const MAX_THEME_JSON = 700;
 export const MAX_IMPORT_BYTES = 8 * 1024;
-export const MAX_RADIUS = 24;
+const MAX_RADIUS = 24;
 
 export interface ThemeDef {
   name: string;
@@ -38,7 +38,7 @@ export interface ThemeDef {
 // eslint-disable-next-line no-control-regex
 const BAD_NAME_CHARS = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g;
 
-export function cleanName(v: unknown): string | null {
+function cleanName(v: unknown): string | null {
   if (typeof v !== "string" || v.length > MAX_NAME * 4) return null;
   const s = v.replace(BAD_NAME_CHARS, "").replace(/\s+/g, " ").trim().normalize("NFC");
   return s.length >= 1 && s.length <= MAX_NAME ? s : null;
@@ -143,7 +143,7 @@ const VALUE_RE = /^(?:#[0-9a-f]{6}|\d{1,2}px)$/;
 export const isAllowedVar = (name: string, value: string): boolean => OUTPUT_VARS.has(name) && VALUE_RE.test(value);
 
 /** 400..700 of one semantic colour family (red = danger, emerald = success, amber = warn). */
-export function familyVars(family: "red" | "emerald" | "amber", color: string, dark: boolean): Record<string, string> {
+function familyVars(family: "red" | "emerald" | "amber", color: string, dark: boolean): Record<string, string> {
   const c = normalizeHex(color) ?? "#888888";
   const shades = dark
     ? [c, c, mixHex(c, "#000000", 0.15), mixHex(c, "#000000", 0.3)]

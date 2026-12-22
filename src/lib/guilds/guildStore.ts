@@ -129,9 +129,19 @@ function coalesced(fn: () => Promise<void>, wait = 300) {
 }
 
 /** Users by id, each carrying this server's nickname from the member row. */
-function usersOf(roster: { members: MemberEntry[]; users: MemberUser[] }): Record<string, MemberUser> {
+function usersOf(
+  roster: { members: MemberEntry[]; users: MemberUser[] },
+  previous: Record<string, MemberUser> = {},
+): Record<string, MemberUser> {
   const nick = new Map(roster.members.map((m) => [m.userId, m.nickname ?? null]));
-  return Object.fromEntries(roster.users.map((u) => [u.id, { ...u, nickname: nick.get(u.id) ?? null }]));
+  const out: Record<string, MemberUser> = {};
+  for (const u of roster.users) {
+    const next = { ...u, nickname: nick.get(u.id) ?? null };
+    const old = previous[u.id];
+    // Keep the old object when nothing changed, so memoised rows for everyone else do not re-render on a roster refresh.
+    out[u.id] = old && JSON.stringify(old) === JSON.stringify(next) ? old : next;
+  }
+  return out;
 }
 
 const structureSync = coalesced(async () => {
@@ -149,7 +159,7 @@ const rosterSync = coalesced(async () => {
   const roster = await guildApi.members(guildId);
   if (gen !== generation) return;
   ring?.refreshMembers().catch(() => {});
-  set({ members: roster.members, users: usersOf(roster) });
+  set({ members: roster.members, users: usersOf(roster, state.users) });
   if (state.activeChannel) void shareKeys(state.activeChannel, true);
 });
 

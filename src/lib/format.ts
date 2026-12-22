@@ -30,7 +30,7 @@ export const getTimeZone = () => zone;
 
 const fmtCache = new Map<string, Intl.DateTimeFormat>();
 /** Intl formatters are slow to build, so keep one per language + zone + options. */
-export function dtf(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+function dtf(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
   const loc = intlLocale();
   const key = loc + "|" + (zone ?? "") + JSON.stringify(options);
   let f = fmtCache.get(key);

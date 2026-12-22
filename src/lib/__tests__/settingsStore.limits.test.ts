@@ -119,3 +119,26 @@ describe("blob size handling", () => {
     s2.dispose();
   });
 });
+
+describe("resolved() cost", () => {
+  it("returns the same object until the state changes (it runs for every incoming message)", () => {
+    const store = new SettingsStore(transport(async () => ({ ok: true, version: 1 })));
+    const a = store.resolved();
+    expect(store.resolved()).toBe(a);
+    expect(store.resolved({ serverId: id(1) })).not.toBe(a);
+    store.set("user", "notifyVolume", 40);
+    const b = store.resolved();
+    expect(b).not.toBe(a);
+    expect(b.notifyVolume.value).toBe(40);
+    store.dispose();
+  });
+
+  it("coalesces a burst of changes into one network write", async () => {
+    const t = transport(async () => ({ ok: true, version: 1 }));
+    const store = new SettingsStore(t, 2000);
+    for (let v = 10; v <= 90; v += 10) store.set("user", "notifyVolume", v);
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(t.put).toHaveBeenCalledTimes(1);
+    store.dispose();
+  });
+});

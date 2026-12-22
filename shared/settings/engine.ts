@@ -12,7 +12,7 @@ type Checked = { ok: true; value: SettingValue } | { ok: false; reason: string }
 const bad = (reason: string): Checked => ({ ok: false, reason });
 
 /** "auto" or a zone the runtime knows. */
-export function isTimeZone(v: string): boolean {
+function isTimeZone(v: string): boolean {
   if (v === "auto") return true;
   if (!/^[A-Za-z0-9_+\-/]{1,64}$/.test(v)) return false;
   try {

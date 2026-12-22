@@ -12,7 +12,7 @@ export const legacy: { presence?: string; sounds?: boolean; notificationPreview?
   {};
 
 /** Current preferences for a place, read from the settings store (global from the resolved layers, overrides from the blob maps). */
-export function prefsFor(guildId?: string, channelId?: string) {
+function prefsFor(guildId?: string, channelId?: string) {
   const store = settingsStore();
   const r = store.resolved();
   const doc = store.getSnapshot().doc;
@@ -26,11 +26,6 @@ export function prefsFor(guildId?: string, channelId?: string) {
     preview: (legacy.notificationPreview ?? r.notificationPreview?.value) !== false,
     desktop: (legacy.notifications ?? r.notifications?.value) === true,
   };
-}
-
-export function decideFor(guildId: string, channelId: string, pings: Pings, now = Date.now()): Decision {
-  const p = prefsFor(guildId, channelId);
-  return decide({ now, global: p.global, server: p.server, channel: p.channel, presence: p.presence, pings });
 }
 
 /** Message text made safe for a notification body: mention tokens become words, one line, short. Never ciphertext. */

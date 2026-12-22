@@ -115,6 +115,22 @@ export class SettingsStore {
 
   /** Effective values for the place being looked at (server and channel are optional ids). */
   resolved(ctx: { serverId?: string; channelId?: string } = {}): Record<string, Resolved> {
+    // Called for every incoming message (notify resolver) and by every settings reader: reuse the answer until state changes.
+    const m = this.memo;
+    if (m && m.state === this.state && m.serverId === ctx.serverId && m.channelId === ctx.channelId) return m.value;
+    const value = this.resolveNow(ctx);
+    this.memo = { state: this.state, serverId: ctx.serverId, channelId: ctx.channelId, value };
+    return value;
+  }
+
+  private memo: {
+    state: SettingsSnapshot;
+    serverId?: string;
+    channelId?: string;
+    value: Record<string, Resolved>;
+  } | null = null;
+
+  private resolveNow(ctx: { serverId?: string; channelId?: string }): Record<string, Resolved> {
     const layers: Layer[] = [
       { scope: "app", values: this.state.app },
       { scope: "user", values: this.state.doc.user },
@@ -148,7 +164,7 @@ export class SettingsStore {
     if (!this.within(text) && blobBytes(text) > blobBytes(serializeBlob(this.state.doc)))
       return { ok: false, reason: "blob_too_large" };
     this.state = { ...this.state, doc, dirty: true, tooLarge: false };
-    writeLocal(CACHE_KEY, { text: serializeBlob(doc), version: this.state.version, dirty: true });
+    writeLocal(CACHE_KEY, { text, version: this.state.version, dirty: true });
     this.emit();
     this.schedule();
     return { ok: true };

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   countsAsMention,
   decide,
@@ -244,5 +244,17 @@ describe("quiet hours", () => {
     expect(
       decide(input({ now: at("2026-12-22T23:00:00Z"), global: global({ quiet: q() }), security: true })).notify,
     ).toBe(true);
+  });
+});
+
+describe("quiet hours cost", () => {
+  it("builds one Intl.DateTimeFormat per zone, not one per message", () => {
+    const real = Intl.DateTimeFormat;
+    const spy = vi.spyOn(Intl, "DateTimeFormat");
+    const w: QuietHours = { enabled: true, start: 60, end: 120, days: [0, 1, 2, 3, 4, 5, 6], tz: "Asia/Tokyo" };
+    for (let i = 0; i < 50; i++) inQuietHours(w, Date.parse("2026-12-22T00:00:00Z") + i * 60000);
+    expect(spy.mock.calls.length).toBeLessThanOrEqual(1);
+    spy.mockRestore();
+    expect(Intl.DateTimeFormat).toBe(real);
   });
 });

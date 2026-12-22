@@ -19,6 +19,7 @@
   if (dark) root.classList.add("dark");
   root.style.colorScheme = dark ? "dark" : "light";
   if (saved) {
+    root.setAttribute("data-boot", ""); // src/lib/theme.ts leaves the painted look alone until the extras chunk has loaded
     root.setAttribute("data-light-theme", saved.lightTheme || "classic");
     root.setAttribute("data-dark-theme", saved.darkTheme || "classic");
     root.setAttribute("data-motion", saved.motion || "on");

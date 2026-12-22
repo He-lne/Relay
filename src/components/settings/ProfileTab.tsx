@@ -12,7 +12,7 @@ import { Avatar, CameraIcon, Spinner } from "../ui";
 import { inputClass, primaryButton, type Status, errText, StatusLine } from "./settingsShared";
 
 /** Small built-in set (a picker for the one emoji of a status; each is a single grapheme). */
-export const STATUS_EMOJI = [
+const STATUS_EMOJI = [
   "😀",
   "😊",
   "😴",

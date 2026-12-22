@@ -83,7 +83,7 @@ export function effectiveLevel(g: ScopePrefs, s?: ScopePrefs, c?: ScopePrefs): L
   return levelOf(c?.level) ?? levelOf(s?.level) ?? levelOf(g.level) ?? "all";
 }
 
-export function effectiveSuppress(
+function effectiveSuppress(
   key: "suppressEveryone" | "suppressRoles",
   g: ScopePrefs,
   s?: ScopePrefs,
@@ -99,20 +99,26 @@ export function isMuted(now: number, s?: ScopePrefs, c?: ScopePrefs): boolean {
   return typeof until === "number" && Number.isFinite(until) && until > now;
 }
 
-function localParts(now: number, tz: string): { minute: number; day: number } {
-  const zone = tz && tz !== "auto" ? tz : undefined;
-  let fmt: Intl.DateTimeFormat;
-  try {
-    fmt = new Intl.DateTimeFormat("en-US", {
-      timeZone: zone,
-      hourCycle: "h23",
-      weekday: "short",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  } catch {
-    fmt = new Intl.DateTimeFormat("en-US", { hourCycle: "h23", weekday: "short", hour: "2-digit", minute: "2-digit" });
+const formats = new Map<string, Intl.DateTimeFormat>();
+
+/** Building an Intl.DateTimeFormat is slow; one per zone is enough (this runs for every incoming message). */
+function formatFor(tz: string): Intl.DateTimeFormat {
+  const zone = tz && tz !== "auto" ? tz : "";
+  let fmt = formats.get(zone);
+  if (!fmt) {
+    const opts: Intl.DateTimeFormatOptions = { hourCycle: "h23", weekday: "short", hour: "2-digit", minute: "2-digit" };
+    try {
+      fmt = new Intl.DateTimeFormat("en-US", zone ? { ...opts, timeZone: zone } : opts);
+    } catch {
+      fmt = new Intl.DateTimeFormat("en-US", opts);
+    }
+    formats.set(zone, fmt);
   }
+  return fmt;
+}
+
+function localParts(now: number, tz: string): { minute: number; day: number } {
+  const fmt = formatFor(tz);
   const p = Object.fromEntries(fmt.formatToParts(now).map((x) => [x.type, x.value]));
   const day = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(String(p.weekday));
   return { minute: (Number(p.hour) % 24) * 60 + Number(p.minute), day: day < 0 ? 0 : day };

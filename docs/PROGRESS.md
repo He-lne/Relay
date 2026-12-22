@@ -7,7 +7,7 @@ Agents editing the same files must not run together; e2e needs E2E_PORT and --wo
 
 ## Next step
 
-Phase 7 (customization, docs/MASTER_PLAN.md Phase 7 + docs/OPTIONS_CATALOG.md sections 1-4 and 9: profile, appearance/themes + theme builder, text, notifications, per-device/dev options; wire the voice/video controls already built): write docs/PHASE7_PLAN.md, cf-free-tier audit, build, gates ONE AT A TIME (sole editor each), keep relay.md <=60 lines (agents append lines: trim after prettier). Phase 6 DONE.
+Phase 8 (moderation, audit log, bots/webhooks, invites; OPTIONS_CATALOG sections 6-8; plus deferred: seal poisoning, rotation on role edits, invite-revoke policy, edit not gated by send, defaultNotifyLevel/slowMode UI): write docs/PHASE8_PLAN.md, cf-free-tier audit, build, gates ONE AT A TIME (sole editor each), keep relay.md <=60 lines (trim after prettier). Phase 7 DONE.
 
 ## Log
 
@@ -19,3 +19,4 @@ Phase 7 (customization, docs/MASTER_PLAN.md Phase 7 + docs/OPTIONS_CATALOG.md se
 - 2026-12-22: Phase 4 DONE: markdown, mentions (+metadata, row-cost metering), reply/edit/delete/react, pins (lazy), local search index, drafts, slow mode, 4 settings; reviews fixed. Main JS 464.6 kB / 135.6 kB gzip.
 - 2026-12-22: Phase 5 DONE: voice seats, Realtime proxy with same-channel pull checks and HMAC token, egress metering and caps, client SFU/audio/PTT, voice settings en/ar/fr; reviews fixed. Main JS 464.7 kB.
 - 2026-12-22: Phase 6 DONE: camera, screenshare (<=4K with confirm), watch-to-pull model, per-stream egress meter, degradation (video cut at 80 %), viewer rate-report quorum, grid/focus/PiP; reviews fixed. Unverified against real SFU/cameras. Main JS 464.9 kB.
+- 2026-12-22: Phase 7 DONE: profiles/nicknames, theme builder, a11y/region/device options, notification levels; 3 gates fixed (nickname race, bio mention spoof, focus trap, notify memo, first-paint theme guard). Initial JS 514.8/153.2 kB.

@@ -17,6 +17,3 @@ export function legibleOn(color: string | null | undefined, surface: string, fal
   const c = normalizeHex(color);
   return c && contrastRatio(c, safeHex(surface, "#ffffff")) >= min ? c : fallback;
 }
-
-/** Contrast of the best text colour on the banner (always at least 4.58 for any background). */
-export const bannerContrast = (bg: string): number => contrastRatio(safeHex(bg, DEFAULT_BANNER), readableOn(bg));
