@@ -24,3 +24,7 @@ Stickers, GIF picker, polls in servers, link embeds, scheduled messages, reminde
 
 - Built against fake RTCPeerConnection/MediaStream only. Not run with a real camera, `getDisplayMedia`, `setCodecPreferences` on a real SFU answer (the SFU may not accept AV1/VP9: the offer keeps all codecs, only reordered), PiP, fullscreen, or two browsers. Closing a published track sends `close` with a client offer (`sessionDescription`) and accepts an answer or an offer back: the real Realtime shape is unverified.
 - Not built: pre-join camera preview lives in a "Test camera" button shown in the channel list when the server has a voice channel; brightness/contrast are session-only (not in the registry); no simulcast, background blur or quality choice for viewers.
+
+## Deferred (not blocked): Phase 7 extras
+
+Local/custom fonts by name, scheduled themes, per-channel wallpapers, custom server emoji and stickers, slash-command palette, saved replies, translate-on-demand, spellcheck dictionary editor, keyboard shortcut editor, banner images and animated avatars, activity line, birthday, email digest. See DECISIONS "Phase 7 scope".

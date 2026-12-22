@@ -64,3 +64,7 @@
 ## Phase 6 decisions
 
 - New servers give @everyone `video` and `stream` by default (friends-scale app; owners can revoke per role or channel). Egress is bounded by the per-stream meter and the watch-to-pull model, not by permissions.
+
+## Phase 7 scope
+
+- Shipped: theme builder + accessibility options, profile fields and per-server nickname, notification levels for servers, region and device options. Deferred (listed in BLOCKED.md): local fonts, scheduled themes, per-channel wallpapers, custom emoji/stickers, slash commands, saved replies, translate, shortcut editor, banner images/animated avatars (R2 asset cost needs an audit), activity line, birthday, email digest. Why: only settings with real behaviour ship; each deferred item needs infrastructure or its own audit.
