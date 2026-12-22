@@ -35,7 +35,8 @@ function drawToCanvas(bitmap: ImageBitmap, width: number, height: number, sx = 0
  * phone photo becomes ~250 KB, so it uploads fast and stays within free storage.
  * Re-encoding also strips EXIF metadata such as GPS location.
  */
-export async function prepareImage(file: File): Promise<PreparedImage> {
+/** `quality` is 0.4–1 (the "Photo quality" setting). */
+export async function prepareImage(file: File, quality0 = 0.82): Promise<PreparedImage> {
   if (!file.type.startsWith("image/")) throw new Error("That file isn't an image.");
   const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" }).catch(() => {
     throw new Error("Couldn't read this image.");
@@ -49,7 +50,7 @@ export async function prepareImage(file: File): Promise<PreparedImage> {
   }
 
   let max: number = LIMITS.imageMaxDimension;
-  let quality = 0.82;
+  let quality = Math.min(1, Math.max(0.4, quality0));
   for (let attempt = 0; attempt < 5; attempt++) {
     const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
     const width = Math.round(bitmap.width * scale);

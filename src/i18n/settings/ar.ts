@@ -278,6 +278,9 @@ const ar: Record<string, string> = {
   "settings.maintenance.help": "يمنع الجميع عدا المالك أثناء عملك على التطبيق.",
   "settings.sessionLifetimeDays.label": "البقاء مسجلًا لمدة",
   "settings.sessionLifetimeDays.help": "عدد الأيام قبل أن تضطر لتسجيل الدخول مجددًا على هذا الحساب (من 1 إلى 90).",
+  "settings.uploadQuality.label": "جودة الصور",
+  "settings.uploadQuality.help":
+    "مقدار ضغط الصور قبل رفعها. الأقل أصغر وأسرع؛ وتُحذف البيانات الوصفية مثل الموقع دائمًا.",
   "settings.idleSignOutMinutes.label": "تسجيل الخروج عند الخمول",
   "settings.idleSignOutMinutes.help": "دقائق بلا نشاط قبل تسجيل خروج هذا الجهاز. القيمة 0 تعطّله.",
   "settings.loginAlerts.label": "تنبيهات تسجيل الدخول",

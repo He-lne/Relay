@@ -278,6 +278,9 @@ const fr: Record<string, string> = {
   "settings.maintenance.help": "Bloque tout le monde sauf le propriétaire pendant que vous travaillez sur l'app.",
   "settings.sessionLifetimeDays.label": "Rester connecté pendant",
   "settings.sessionLifetimeDays.help": "Nombre de jours avant de devoir vous reconnecter sur ce compte (1 à 90).",
+  "settings.uploadQuality.label": "Qualité des photos",
+  "settings.uploadQuality.help":
+    "Niveau de compression des photos avant l’envoi. Plus bas, c’est plus léger et plus rapide ; les métadonnées comme la position sont toujours supprimées.",
   "settings.idleSignOutMinutes.label": "Déconnexion après inactivité",
   "settings.idleSignOutMinutes.help": "Minutes sans activité avant la déconnexion de cet appareil. 0 la désactive.",
   "settings.loginAlerts.label": "Alertes de connexion",

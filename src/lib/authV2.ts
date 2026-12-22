@@ -1,3 +1,4 @@
+import { toB64url } from "../../shared/crypto/bytes";
 import { getPasskeyAssertion } from "./passkeys";
 import { KDF, type KeyBundle } from "../../shared/types/authV2";
 import type { Me } from "../../shared/types";
@@ -42,7 +43,6 @@ export async function signUp(
   params: Params = CURRENT,
 ): Promise<{ user: Me; recoveryKey: string }> {
   const { deriveKeys, newSalt } = await kdf();
-  const { toB64url } = await import("../../shared/crypto/bytes");
   const salt = toB64url(newSalt());
   const { authKey, wrapKey } = await deriveKeys(password, salt, params);
   const made = await (await keys()).createAccountKeys(wrapKey);
@@ -119,11 +119,7 @@ export async function changePassword(
 ): Promise<void> {
   // The bundle is on this device; if not (cleared storage), ask the server for the sealed copy.
   const bundle = (await loadIdentity())?.bundle ?? (await api.account.keys()).keys;
-  const [{ deriveKeys, newSalt }, { rewrapIdentity }, { toB64url }] = await Promise.all([
-    kdf(),
-    keys(),
-    import("../../shared/crypto/bytes"),
-  ]);
+  const [{ deriveKeys, newSalt }, { rewrapIdentity }] = await Promise.all([kdf(), keys()]);
   const s = await api.salt(username);
   const old = await deriveKeys(current, s.salt, saltParams(s));
   const salt = toB64url(newSalt());
@@ -144,7 +140,6 @@ export async function makeCredentials(
   params: Params = CURRENT,
 ): Promise<{ authKey: string; salt: string; keys: KeyBundle; recoveryKey: string }> {
   const { deriveKeys, newSalt } = await kdf();
-  const { toB64url } = await import("../../shared/crypto/bytes");
   const salt = toB64url(newSalt());
   const { authKey, wrapKey } = await deriveKeys(password, salt, params);
   const made = await (await keys()).createAccountKeys(wrapKey);

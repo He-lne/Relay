@@ -303,7 +303,9 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
     if (file.type.startsWith("image/")) {
       setPreparing(true);
       try {
-        const image = await prepareImage(file);
+        const { settingsStore } = await import("../../lib/settingsStore");
+        const quality = Number(settingsStore().resolved().uploadQuality?.value ?? 80) / 100;
+        const image = await prepareImage(file, quality);
         setPending({ kind: "image", image, url: URL.createObjectURL(image.blob) });
       } catch (err) {
         onError((err as Error).message);

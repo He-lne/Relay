@@ -283,6 +283,9 @@ const en: Record<string, string> = {
   "settings.maintenance.help": "Blocks everyone except the owner while you work on the app.",
   "settings.sessionLifetimeDays.label": "Stay signed in for",
   "settings.sessionLifetimeDays.help": "Days before you must sign in again on this account (1 to 90).",
+  "settings.uploadQuality.label": "Photo quality",
+  "settings.uploadQuality.help":
+    "How much photos are compressed before they upload. Lower is smaller and faster; metadata such as location is always removed.",
   "settings.idleSignOutMinutes.label": "Sign out when idle",
   "settings.idleSignOutMinutes.help": "Minutes without activity before this device signs out. 0 turns it off.",
   "settings.loginAlerts.label": "Sign-in alerts",
