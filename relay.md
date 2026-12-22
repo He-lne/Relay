@@ -2,7 +2,7 @@
 
 Telegram-style real-time chat. Live: https://relay-chat.bunbunchat.workers.dev
 Repo: github.com/Anas2103/Relay (public). Local: ~/Anas/Projects/Relay. Cloned 2026-12-21.
-Runs entirely on Cloudflare free tier. ~9.3k lines TS/TSX, 97 tracked files, no tests.
+Runs entirely on Cloudflare free tier.
 
 ## Stack
 
@@ -22,14 +22,12 @@ expires disappearing messages).
 - `src/App.tsx` entry; `src/components/` 27 UI files (ChatLayout, ChatPane, Composer, MessageBubble, Sidebar,
   CallScreen, SettingsDialog, AdminPanel...); `src/lib/` api, calls (WebRTC), e2e (WebCrypto), media, theme, pwa...
 - `migrations/0001..0009*.sql` D1 schema (apply in order; add new as 0010+). `public/` PWA assets, sw.js, _headers.
-- `scripts/` make-icons.mjs, vapid-keys.mjs.
 
 ## Commands
 
 `npm install` · `npm run db:migrate:local` · `npm run dev` (localhost:5173) · `npm run typecheck` · `npm run build`
 · `npm run db:migrate:remote` · `npm run deploy` (builds + wrangler deploy). Needs `npx wrangler login`.
 Optional secrets via `wrangler secret put`: TURN_KEY_ID, TURN_KEY_API_TOKEN, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY.
-Make owner: `wrangler d1 execute relay-chat-db --remote --command "UPDATE users SET role='admin', super_admin=1 WHERE username='X'"`.
 
 ## Key design rules (do not break)
 
@@ -58,5 +56,4 @@ Node (installed 2026-12-21, deps done): run commands as `nix --extra-experimenta
 Phase 3 DONE: guild client lib src/lib/guilds (store, keyring, pins, api, socket), UI src/components/guilds (lazy via Sidebar new-chat > Servers; ?guild-join=code), strings src/i18n/guilds/{shell,chan,manage}._, e2e/guilds.spec.ts. Main bundle 463.4 kB (budget 466); dialogs.tsx should be split lazily in Phase 10.
 Phase 4 DONE: markdown/mentions/replies/pins/search/drafts/slow mode in src/lib/guilds + src/components/guilds (pins lazy; search index and drafts local, wiped on logout/401). Main 464.6 kB (budget 466). Parallel agents collide in src/components/guilds: run reviewers one at a time.
 Phase 5 DONE (unverified against the real SFU, see docs/BLOCKED.md): worker/{realtime,guild-voice,guilds-voice}.ts (seats, HMAC session token, same-channel pull checks, egress meter/caps), client src/lib/voice/*, VoiceBar/VoiceParticipants in src/components/guilds. Voice is encrypted in transit only. Main 464.7 kB.
-
 Update this file at the end of each session.
