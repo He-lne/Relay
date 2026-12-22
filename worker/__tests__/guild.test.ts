@@ -7,7 +7,6 @@ import {
   read,
   registerMember,
   say,
-  type Member,
   type TestGuild,
 } from "./guild-helpers";
 
