@@ -44,3 +44,7 @@
 - Deferred the seal-poisoning, rotation-trigger and invite-revoke-policy items to Phase 8 (moderation): they need product-level rules, and the exposure is limited to members the owner can already kick.
 - Splitting dialogs.tsx (55 kB of the 77 kB GuildShell chunk) into lazy chunks is deferred to Phase 10 bundle work; the main bundle is unaffected.
 - Slice G shipped `showEditedMarker` and `quickSwitcherKey` (wired, en/ar/fr). `rulesText` is the server-side rules field edited in server settings (no per-user entry needed). `defaultNotifyLevel`, `slowMode` and `jumpToFirstUnread` are deferred to Phase 4/8, where mentions, notification levels and moderation rules give them behaviour; registering them without behaviour would be dead settings.
+
+## Phase 4 scope
+- Shipped core: markdown, mentions (+metadata), reply/edit/delete/react UI, pins, drafts, local search, slow mode. Deferred (infrastructure or product rules needed): stickers, GIF picker, polls in servers, embeds, scheduled messages, reminders, disappearing/view-once, custom emoji, syntax highlighting. Why: each needs R2/proxy/cron design that deserves its own audit; claiming them half-done would be worse than listing them.
+- Mention metadata sent beside ciphertext (who is pinged, never content) so the server can count unread mentions without reading messages.
