@@ -1,4 +1,6 @@
 export default {
+  "guild.voice.newVoice": "Salon vocal",
+  "guild.voice.newVoiceHint": "On y parle au lieu d'écrire. La voix n'est pas chiffrée de bout en bout.",
   "guild.voice.notice": "La voix est chiffrée pendant le transport, pas de bout en bout.",
   "guild.voice.notConfigured": "La voix n'est pas configurée sur ce serveur",
   "guild.voice.bar": "Connexion vocale",

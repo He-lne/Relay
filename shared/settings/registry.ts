@@ -391,6 +391,7 @@ export const REGISTRY: readonly SettingDef[] = [
     section: "voice",
     scopes: ["device"],
     sync: false,
+    pageHidden: true,
     synonyms: ["microphone", "input device", "mic"],
   },
   {
@@ -401,6 +402,7 @@ export const REGISTRY: readonly SettingDef[] = [
     section: "voice",
     scopes: ["device"],
     sync: false,
+    pageHidden: true,
     synonyms: ["speakers", "headphones", "output device"],
   },
   {

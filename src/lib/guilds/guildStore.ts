@@ -542,7 +542,7 @@ export async function createGuild(name: string, firstChannelName = "general"): P
 
 export async function createChannel(
   name: string,
-  opts: { categoryId?: string | null; isPrivate?: boolean; topic?: string } = {},
+  opts: { categoryId?: string | null; isPrivate?: boolean; topic?: string; type?: "text" | "voice" } = {},
 ): Promise<void> {
   const guildId = state.activeGuild;
   if (!guildId || !ring) return;

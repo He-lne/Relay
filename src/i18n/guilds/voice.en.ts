@@ -1,4 +1,6 @@
 export default {
+  "guild.voice.newVoice": "Voice channel",
+  "guild.voice.newVoiceHint": "People talk here instead of typing. Voice is not end-to-end encrypted.",
   "guild.voice.notice": "Voice is encrypted in transit, not end-to-end.",
   "guild.voice.notConfigured": "Voice is not set up on this server",
   "guild.voice.bar": "Voice connection",

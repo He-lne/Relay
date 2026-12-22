@@ -154,6 +154,10 @@ export function GuildShell({
         {activeChannel ? (
           <div className="flex min-h-0 flex-1 flex-col bg-white dark:bg-zinc-900">
             <ChannelView onBack={() => setView("tree")} onSearch={() => setDlg({ k: "search" })} />
+            {/* On a phone the channel view replaces the tree, so keep the voice controls reachable here. */}
+            <div className="md:hidden">
+              <VoiceBar />
+            </div>
           </div>
         ) : (
           <div className="flex flex-1 items-center justify-center bg-white p-8 text-center text-sm text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400">

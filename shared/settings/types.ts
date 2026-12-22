@@ -47,6 +47,8 @@ interface Base {
   synonyms: readonly string[];
   /** Needs a confirmation and an audit-log entry when changed. */
   dangerous?: boolean;
+  /** Stored and synced like any setting, but edited elsewhere (e.g. a real device picker), so the settings page skips it. */
+  pageHidden?: boolean;
 }
 
 interface BoolDef extends Base {

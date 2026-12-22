@@ -259,6 +259,7 @@ function CreateChannelDialog({
   const [name, setName] = useState("");
   const [categoryId, setCategoryId] = useState(initialCategory ?? "");
   const [isPrivate, setPrivate] = useState(false);
+  const [isVoice, setVoice] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const clean = name.trim().toLowerCase().replace(/\s+/g, "-").slice(0, 40);
@@ -269,7 +270,7 @@ function CreateChannelDialog({
     setBusy(true);
     setError(null);
     try {
-      await createChannel(clean, { categoryId: categoryId || null, isPrivate });
+      await createChannel(clean, { categoryId: categoryId || null, isPrivate, type: isVoice ? "voice" : "text" });
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : t("guild.shell.error"));
@@ -328,6 +329,18 @@ function CreateChannelDialog({
           <span>
             <span className="font-medium">{t("guild.shell.private")}</span>
             <span className="block text-xs text-zinc-500 dark:text-zinc-400">{t("guild.shell.privateHint")}</span>
+          </span>
+        </label>
+        <label className="mt-3 flex min-h-11 items-start gap-3 text-sm">
+          <input
+            type="checkbox"
+            checked={isVoice}
+            onChange={(e) => setVoice(e.target.checked)}
+            className="mt-1 size-5"
+          />
+          <span>
+            <span className="font-medium">{t("guild.voice.newVoice")}</span>
+            <span className="block text-xs text-zinc-500 dark:text-zinc-400">{t("guild.voice.newVoiceHint")}</span>
           </span>
         </label>
         {error && (

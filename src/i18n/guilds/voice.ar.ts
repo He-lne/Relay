@@ -1,4 +1,6 @@
 export default {
+  "guild.voice.newVoice": "قناة صوتية",
+  "guild.voice.newVoiceHint": "يتحدث الأعضاء هنا بدل الكتابة. الصوت غير مشفّر من طرف إلى طرف.",
   "guild.voice.notice": "الصوت مشفَّر أثناء النقل، وليس مشفَّرًا من طرف إلى طرف.",
   "guild.voice.notConfigured": "الصوت غير مفعَّل على هذا الخادم",
   "guild.voice.bar": "الاتصال الصوتي",

@@ -100,7 +100,9 @@ export function visibleGroups(
   const found = new Set(search(query, t).map((d) => d.key));
   return SECTIONS.map((id) => ({
     id,
-    defs: REGISTRY.filter((d) => d.section === id && found.has(d.key) && (!modifiedOnly || modified.has(d.key))),
+    defs: REGISTRY.filter(
+      (d) => !d.pageHidden && d.section === id && found.has(d.key) && (!modifiedOnly || modified.has(d.key)),
+    ),
   })).filter((g) => g.defs.length > 0);
 }
 
