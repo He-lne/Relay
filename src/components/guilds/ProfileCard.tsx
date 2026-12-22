@@ -173,7 +173,7 @@ function Card({
                   <Spinner className="size-4" /> {t("social.card.loading")}
                 </p>
               ) : profile?.bio ? (
-                <MessageContent text={profile.bio} />
+                <MessageContent text={profile.bio} plainMentions />
               ) : null
             }
             roles={memberRoles}

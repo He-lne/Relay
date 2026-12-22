@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { foldName } from "../shared/profile";
 import { E2E_RE } from "../shared/types";
 import {
   CHANNEL_TYPES,
@@ -225,6 +226,16 @@ export class Guild extends DurableObject<Env> {
     if (target === actor) this.member(actor);
     else this.authorize(actor, "manageRoles", target);
     if (!isMember(this.sql, target)) fail(404, "Not found.");
+    if (nickname !== null) {
+      // The Worker checked usernames and display names (D1); the nickname-vs-nickname race is closed here, where writes
+      // are serialised: two requests that passed the Worker check at once cannot both keep the same folded name.
+      const key = foldName(nickname);
+      for (const r of this.sql
+        .exec("SELECT nickname FROM members WHERE nickname IS NOT NULL AND user_id != ?1", target)
+        .toArray())
+        if (foldName(r.nickname as string) === key)
+          throw new Error("[409|nickname_taken] Someone in this server already uses that name.");
+    }
     this.sql.exec("UPDATE members SET nickname = ?2 WHERE user_id = ?1", target, nickname);
     this.broadcastAll({ type: "member-nick", userId: target, nickname });
   }

@@ -158,6 +158,15 @@ describe("ProfileCard", () => {
     expect(dlg.textContent).toContain("<script>alert(2)</script>");
   });
 
+  it("a bio can never look like a mention of you, a role or @everyone", async () => {
+    const id = "11111111-1111-4111-8111-111111111111";
+    h.request.mockResolvedValue(profile({ bio: `<@${id}> <@&${id}> <#${id}> @everyone` }));
+    await open();
+    const dlg = document.querySelector('[role="dialog"]') as HTMLElement;
+    expect(dlg.querySelector("[data-mention]")).toBeNull();
+    expect(dlg.textContent).toContain("@everyone".replace("@", "@\u200B"));
+  });
+
   it("Escape closes it and focus returns to the opener", async () => {
     h.request.mockResolvedValue(profile());
     const opener = document.createElement("button");

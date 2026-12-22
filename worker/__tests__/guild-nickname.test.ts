@@ -115,6 +115,16 @@ describe("per-server nickname", () => {
     expect((await nick(bob, g, bob.userId, "bobby")).status).toBe(200);
   });
 
+  it("the Guild itself refuses two members the same folded nickname (race past the Worker check)", async () => {
+    const { bob, carol, g } = await setup();
+    const ns = (env as any).GUILD as { get(id: unknown): any; idFromName(n: string): unknown };
+    const stub = ns.get(ns.idFromName(g.guildId));
+    expect(await stub.setNickname(bob.userId, bob.userId, "Zed")).toBeUndefined();
+    const r = await stub.setNickname(carol.userId, carol.userId, "ＺＥＤ");
+    expect(r.__guildError).toEqual([409, "Someone in this server already uses that name.", "nickname_taken"]);
+    expect(await stub.setNickname(bob.userId, bob.userId, "zed")).toBeUndefined(); // your own is yours
+  });
+
   it("rate limits: 10 an hour for yourself", async () => {
     const { bob, g } = await setup();
     for (let i = 0; i < 10; i++) expect((await nick(bob, g, bob.userId, `Name ${i}`)).status).toBe(200);

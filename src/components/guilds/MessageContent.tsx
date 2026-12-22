@@ -59,8 +59,11 @@ function CodeBlock({ code }: { code: string }) {
   );
 }
 
+/** Breaks mention tokens so they render as plain text (a zero-width space after the opening character). */
+const defang = (s: string) => s.replace(/<([@#])/g, "<\u200B$1").replace(/@everyone/g, "@\u200Beveryone");
+
 /** Renders message text as React elements built from the markdown tree. No HTML strings, links are http(s) only. */
-export function MessageContent({ text }: { text: string }) {
+export function MessageContent({ text, plainMentions = false }: { text: string; plainMentions?: boolean }) {
   const t = useDynamicT();
   const users = useGuilds((s) => s.users);
   const roles = useGuilds((s) => s.structure?.roles);
@@ -70,7 +73,11 @@ export function MessageContent({ text }: { text: string }) {
 
   const markdown = (settingsStore().resolved().markdownEnabled?.value ?? true) !== false;
   // Parsed once per text, not on every render (store updates such as typing or reactions re-render rows).
-  const blocks = useMemo(() => (markdown ? parseMarkdown(text) : []), [markdown, text]);
+  // plainMentions (profile bios): a bio is not a message, so it can never look like a mention of you, a role or @everyone.
+  const blocks = useMemo(
+    () => (markdown ? parseMarkdown(plainMentions ? defang(text) : text) : []),
+    [markdown, text, plainMentions],
+  );
 
   if (!markdown) {
     return <p className="text-sm break-words whitespace-pre-wrap">{text}</p>;
