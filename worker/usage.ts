@@ -31,9 +31,24 @@ export async function addUsage(env: Env, delta: UsageDelta): Promise<void> {
     .run();
 }
 
+/**
+ * ONE threshold set for every meter and every place that shows it (admin page, the `egress` field of GET voice/state,
+ * the `voice-egress` event, video admission): warn from 70 % of the day cap, critical from 80 %.
+ * For voice egress "critical" is also where VIDEO stops (new pulls refused, running pulls closed); voice itself
+ * runs to 100 % ("full").
+ */
+export const WARN_AT = 0.7;
+export const CRITICAL_AT = 0.8;
 export type Level = "ok" | "warn" | "critical";
 const level = (used: number, budget: number): Level =>
-  used >= budget * 0.9 ? "critical" : used >= budget * 0.7 ? "warn" : "ok";
+  used >= budget * CRITICAL_AT ? "critical" : used >= budget * WARN_AT ? "warn" : "ok";
+
+export type EgressLevel = Level | "full";
+/** Fraction of the binding voice meter (today vs 25 GB, last 30 days vs 850 GB) to the level clients see. */
+export const egressLevel = (fraction: number): EgressLevel =>
+  fraction >= 1 ? "full" : fraction >= CRITICAL_AT ? "critical" : fraction >= WARN_AT ? "warn" : "ok";
+export const voiceFraction = (dayKb: number, monthKb: number): number =>
+  Math.max(dayKb / DAILY_BUDGET.voiceKb, monthKb / MONTHLY_VOICE_KB);
 
 export async function readUsage(env: Env) {
   const { results } = await env.DB.prepare(
@@ -63,7 +78,14 @@ export async function readUsage(env: Env) {
  * True per meter once today's usage reached the whole day budget (the Guild then refuses new work). `voice` is true
  * when today's voice egress passed its day cap OR the last 30 days passed the month cap.
  */
-export async function exceeded(env: Env): Promise<{ messages: boolean; r2Puts: boolean; voice: boolean }> {
+export async function exceeded(env: Env): Promise<{
+  messages: boolean;
+  r2Puts: boolean;
+  voice: boolean;
+  /** Today's and the last 30 days' voice+video egress in decimal kB (D1 only, not the Guild's unflushed part). */
+  voiceDayKb: number;
+  voiceMonthKb: number;
+}> {
   const since = new Date(Date.now() - 29 * 86_400_000).toISOString().slice(0, 10);
   const { results } = await env.DB.prepare(
     "SELECT day, messages, r2_puts AS r2Puts, voice_kb AS voiceKb FROM usage_daily WHERE day >= ?1",
@@ -73,6 +95,8 @@ export async function exceeded(env: Env): Promise<{ messages: boolean; r2Puts: b
   const row = results.find((r) => r.day === today());
   const month = results.reduce((n, r) => n + r.voiceKb, 0);
   return {
+    voiceDayKb: row?.voiceKb ?? 0,
+    voiceMonthKb: month,
     messages: (row?.messages ?? 0) >= DAILY_BUDGET.messages,
     r2Puts: (row?.r2Puts ?? 0) >= DAILY_BUDGET.r2Puts,
     voice: (row?.voiceKb ?? 0) >= DAILY_BUDGET.voiceKb || month >= MONTHLY_VOICE_KB,

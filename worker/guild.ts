@@ -36,8 +36,9 @@ import {
   viewers,
 } from "./guild-structure";
 import type { Env } from "./env";
-import { addUsage, exceeded } from "./usage";
-import { VoiceHub, type Attachment } from "./guild-voice";
+import { addUsage, DAILY_BUDGET, exceeded, MONTHLY_VOICE_KB } from "./usage";
+import { VIDEO_TICK_MS, VOICE_MEDIA_FRAME_MAX, VoiceHub, type Attachment } from "./guild-voice";
+import { createRealtime, voiceConfigured } from "./realtime";
 
 export { CHANNEL_TYPES };
 export type { ChannelInfo, ChannelType, GuildMessage, NewChannel, SealInput, SealRow, Structure };
@@ -90,11 +91,16 @@ export class Guild extends DurableObject<Env> {
   /** Messages not yet added to the daily meter (flushed every 25 and when a socket closes). */
   private pendingMsgs = 0;
   private pendingPuts = 0;
-  private budget: { at: number; messages: boolean; r2Puts: boolean; voice: boolean } = {
+  private budget = {
     at: 0,
     messages: false,
     r2Puts: false,
     voice: false,
+    /** Voice+video kB (today / last 30 days) as of `at`, including what this object had not flushed yet. */
+    dayKb: 0,
+    monthKb: 0,
+    /** voice.totalKb at `at`: later accrual is added on top, so the cache never lags this object's own usage. */
+    totalAt: 0,
   };
   private voice!: VoiceHub;
 
@@ -135,8 +141,23 @@ export class Guild extends DurableObject<Env> {
         env,
         broadcastTo: (c, e) => this.broadcastTo(c, e),
         sendTo: (u, e) => this.sendTo(u, e),
-        voiceOver: async () => (await this.overBudget()).voice,
+        budget: async (force) => {
+          await this.overBudget(force);
+          return this.voiceBudget();
+        },
         flush: () => this.ctx.waitUntil(this.flushUsage()),
+        flushNow: () => this.flushUsage(),
+        closeTracks: (sessionId, mids) => {
+          if (!voiceConfigured(this.env)) return;
+          this.ctx.waitUntil(
+            createRealtime(this.env)
+              .forceClose(sessionId, mids)
+              .then(
+                () => undefined,
+                () => undefined,
+              ),
+          );
+        },
       });
       // Seats left behind by an eviction or deploy get a grace period, then the alarm drops them.
       if (this.voice.reconcileOnWake()) await this.schedule();
@@ -1088,10 +1109,10 @@ export class Guild extends DurableObject<Env> {
   // ---------- Voice (bookkeeping only; media goes client to SFU) ----------
 
   /** Seat in a voice channel. The Worker created the SFU session first. */
-  voiceJoin(userId: string, channelId: string, sessionId: string) {
+  async voiceJoin(userId: string, channelId: string, sessionId: string) {
     const r = this.voice.join(userId, channelId, sessionId);
     this.ctx.waitUntil(this.armSweep(Date.now() + 5 * 60_000));
-    return r;
+    return { ...r, egress: await this.voice.egress() };
   }
 
   voiceLeave(userId: string): { left: boolean } {
@@ -1102,13 +1123,39 @@ export class Guild extends DurableObject<Env> {
     return this.voice.moderate(actor, target, patch);
   }
 
-  voiceState(userId: string) {
-    return this.voice.state(userId);
+  async voiceState(userId: string) {
+    const state = this.voice.state(userId);
+    return { ...state, egress: await this.voice.egress() };
   }
 
-  async voiceCheckPull(userId: string, channelId: string, sessionId: string, pulls: string[]): Promise<{ ok: true }> {
-    await this.voice.checkPull(userId, channelId, sessionId, pulls);
+  /** Before the SFU call: validates and reserves pulls, checks declared local tracks. */
+  async voiceCheckPull(
+    userId: string,
+    channelId: string,
+    sessionId: string,
+    pulls: { sessionId: string; trackName: string }[],
+    local: string[],
+  ): Promise<{ ok: true }> {
+    const r = await this.voice.checkPull(userId, channelId, sessionId, pulls, local);
+    // A video pull makes the alarm tick every 60 s (the SFU may be sending 2.75 MB/s per 4K viewer).
+    if (r.video) this.ctx.waitUntil(this.armSweep(Date.now() + VIDEO_TICK_MS));
     return { ok: true };
+  }
+
+  /** After the SFU answered a pull: remember mids, drop refused tracks. */
+  voiceBindPulls(
+    userId: string,
+    sessionId: string,
+    bound: { sessionId: string; trackName: string; mid: string }[],
+    failed: { sessionId: string; trackName: string }[],
+  ): { ok: true } {
+    this.voice.bindPulls(userId, sessionId, bound, failed);
+    return { ok: true };
+  }
+
+  /** After the SFU closed tracks the viewer asked to close: stop charging them. */
+  voiceClosePulls(userId: string, sessionId: string, mids: string[]): { closed: number } {
+    return { closed: this.voice.closePulls(userId, sessionId, mids) };
   }
 
   // ---------- Your data: export, leave, delete ----------
@@ -1213,13 +1260,17 @@ export class Guild extends DurableObject<Env> {
   /** Only typing is accepted from clients (relayed, never stored, at most one per 2 s); messages go through HTTP. */
   webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): void {
     const me = (ws.deserializeAttachment() as { userId: string } | null)?.userId;
-    if (!me || typeof raw !== "string" || raw.length > 200) return;
+    // 200 characters for everything, except voice-media (stream descriptors) which has its own cap.
+    if (!me || typeof raw !== "string" || raw.length > VOICE_MEDIA_FRAME_MAX) return;
     let data: { type?: unknown; channelId?: unknown; muted?: unknown; deafened?: unknown };
     try {
       data = JSON.parse(raw);
     } catch {
       return;
     }
+    if (data === null || typeof data !== "object") return;
+    if (data.type === "voice-media") return this.voice.onMedia(ws, data as Record<string, unknown>);
+    if (raw.length > 200) return;
     if (data.type === "voice-self") return this.voice.onSelf(ws, data);
     if (data.type !== "typing" || typeof data.channelId !== "string") return;
     const now = Date.now();
@@ -1259,15 +1310,30 @@ export class Guild extends DurableObject<Env> {
   }
 
   /** The free-plan day budget is a hard stop, not just a warning. Checked against D1 at most once a minute. */
-  private async overBudget(): Promise<{ messages: boolean; r2Puts: boolean; voice: boolean }> {
+  private async overBudget(force = false): Promise<{ messages: boolean; r2Puts: boolean; voice: boolean }> {
     const now = Date.now();
-    if (now - this.budget.at > 60_000) {
+    if (force || now - this.budget.at > 60_000) {
+      const e = await exceeded(this.env).catch(() => null);
+      const pending = this.voice.pendingKb;
       this.budget = {
         at: now,
-        ...(await exceeded(this.env).catch(() => ({ messages: false, r2Puts: false, voice: false }))),
+        messages: e?.messages ?? false,
+        r2Puts: e?.r2Puts ?? false,
+        voice: e?.voice ?? false,
+        dayKb: (e?.voiceDayKb ?? 0) + pending,
+        monthKb: (e?.voiceMonthKb ?? 0) + pending,
+        totalAt: this.voice.totalKb,
       };
     }
     return this.budget;
+  }
+
+  /** Fraction of the binding voice cap used right now (D1 as of the last read plus this object's own accrual since). */
+  private voiceBudget(): { fraction: number; capKb: number } {
+    const extra = Math.max(0, this.voice.totalKb - this.budget.totalAt);
+    const day = (this.budget.dayKb + extra) / DAILY_BUDGET.voiceKb;
+    const month = (this.budget.monthKb + extra) / MONTHLY_VOICE_KB;
+    return month > day ? { fraction: month, capKb: MONTHLY_VOICE_KB } : { fraction: day, capKb: DAILY_BUDGET.voiceKb };
   }
 
   private countMessage(weight = 1): void {
@@ -1466,6 +1532,8 @@ const RPC_METHODS = [
   "voiceModerate",
   "voiceState",
   "voiceCheckPull",
+  "voiceBindPulls",
+  "voiceClosePulls",
 ] as const;
 for (const name of RPC_METHODS) {
   const original = Guild.prototype[name] as (...args: unknown[]) => unknown;
@@ -1473,8 +1541,8 @@ for (const name of RPC_METHODS) {
     try {
       return await original.apply(this, args);
     } catch (err) {
-      const m = err instanceof Error ? err.message.match(/^\[(\d{3})\] (.*)$/) : null;
-      if (m) return { [GUILD_ERROR]: [Number(m[1]), m[2]] };
+      const m = err instanceof Error ? err.message.match(/^\[(\d{3})(?:\|(\w+))?\] (.*)$/) : null;
+      if (m) return { [GUILD_ERROR]: [Number(m[1]), m[3], m[2]] };
       throw err;
     }
   };

@@ -34,7 +34,7 @@ export async function requireMember(env: Env, guildId: string, userId: string): 
 export async function call<T>(fn: () => Promise<T> | T): Promise<T> {
   const result = (await fn()) as unknown;
   const err = (result as Record<string, unknown> | null)?.[GUILD_ERROR];
-  if (Array.isArray(err)) throw new HttpError(err[0] as number, err[1] as string);
+  if (Array.isArray(err)) throw new HttpError(err[0] as number, err[1] as string, err[2] as string | undefined);
   return result as T;
 }
 

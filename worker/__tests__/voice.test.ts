@@ -24,6 +24,7 @@ const inDo = <T>(g: TestGuild, fn: (i: any) => Promise<T> | T): Promise<T> =>
 
 let sfu: { method: string; url: string; body: any }[] = [];
 let sessionCounter = 0;
+let midCounter = 100;
 const realFetch = globalThis.fetch;
 beforeEach(async () => {
   sfu = [];
@@ -35,7 +36,11 @@ beforeEach(async () => {
     sfu.push({ method: init?.method, url: url.replace("https://sfu.test/v1/apps/test-app", ""), body });
     if (url.endsWith("/sessions/new"))
       return new Response(JSON.stringify({ sessionId: `session${String(++sessionCounter).padStart(8, "0")}` }));
-    return new Response(JSON.stringify({ sessionDescription: { type: "answer", sdp: "v=0" }, tracks: [] }));
+    // tracks/new answers every requested track with a fresh mid (like the real SFU); close/renegotiate echo nothing.
+    const tracks = url.endsWith("/tracks/new")
+      ? (body?.tracks ?? []).map((t: any) => ({ ...t, mid: String(++midCounter) }))
+      : [];
+    return new Response(JSON.stringify({ sessionDescription: { type: "answer", sdp: "v=0" }, tracks }));
   });
   await db.batch([
     db.prepare("DELETE FROM rate_limits"),
@@ -354,12 +359,12 @@ describe("tracks proxy", () => {
     const { f, t, a, b } = await two(s);
     const push = await post(s.friend, s.g, a, s.voice, "new", {
       sessionDescription: offer,
-      tracks: [{ location: "local", mid: "0", trackName: "mic", extra: "dropped" }],
+      tracks: [{ location: "local", mid: "0", trackName: "audio", extra: "dropped" }],
     });
     expect(push.status).toBe(200);
     expect(push.body.sessionDescription.type).toBe("answer");
     const pull = await post(s.third, s.g, b, s.voice, "new", {
-      tracks: [{ location: "remote", sessionId: a.sessionId, trackName: "mic" }],
+      tracks: [{ location: "remote", sessionId: a.sessionId, trackName: "audio" }],
       autoDiscover: true,
     });
     expect(pull.status).toBe(200);
@@ -377,7 +382,7 @@ describe("tracks proxy", () => {
     expect(sfu.find((c) => c.url.endsWith(`${a.sessionId}/tracks/new`))!.body.tracks[0]).toEqual({
       location: "local",
       mid: "0",
-      trackName: "mic",
+      trackName: "audio",
     });
     expect(JSON.stringify(sfu)).not.toContain("autoDiscover");
     f.ws.close();
@@ -390,7 +395,7 @@ describe("tracks proxy", () => {
     const other = await addVoice(s.owner, s.g, "Other");
     const o = await connect(s.owner, s.g);
     const c = (await join(s.owner, s.g, other)).body;
-    const pull = (sess: string) => ({ tracks: [{ location: "remote", sessionId: sess, trackName: "mic" }] });
+    const pull = (sess: string) => ({ tracks: [{ location: "remote", sessionId: sess, trackName: "audio" }] });
     expect((await post(s.friend, s.g, { ...a, token: "1.abc" }, s.voice, "new", pull(b.sessionId))).status).toBe(403);
     expect((await post(s.third, s.g, a, s.voice, "new", pull(b.sessionId))).status).toBe(403); // someone else's token
     expect((await post(s.friend, s.g, a, other, "new", pull(c.sessionId))).status).toBe(403); // token bound to channel
@@ -407,7 +412,7 @@ describe("tracks proxy", () => {
       channelId: s.voice,
       sessionId: a.sessionId,
       token: a.token,
-      body: { sessionDescription: { type: "answer", sdp: "x".repeat(25_000) } },
+      body: { sessionDescription: { type: "answer", sdp: "x".repeat(70_000) } },
     });
     expect(big.status).toBe(413);
     expect(sfu.filter((x) => x.url.includes("/tracks/") || x.url.includes("renegotiate"))).toHaveLength(0);
@@ -417,7 +422,7 @@ describe("tracks proxy", () => {
   it("refuses pulls for deafened listeners and from muted speakers; leaving invalidates pulls", async () => {
     const s = await setup();
     const { f, t, a, b } = await two(s);
-    const pull = (sess: string) => ({ tracks: [{ location: "remote", sessionId: sess, trackName: "mic" }] });
+    const pull = (sess: string) => ({ tracks: [{ location: "remote", sessionId: sess, trackName: "audio" }] });
     await api(s.owner, "PATCH", `${base(s.g)}/voice/members/${s.third.userId}`, { srvMuted: true });
     expect((await post(s.friend, s.g, a, s.voice, "new", pull(b.sessionId))).status).toBe(403);
     await api(s.owner, "PATCH", `${base(s.g)}/voice/members/${s.friend.userId}`, { srvDeafened: true });
@@ -485,7 +490,7 @@ describe("egress metering and the budget", () => {
 });
 
 describe("security review fixes", () => {
-  const pull = (sess: string) => ({ tracks: [{ location: "remote", sessionId: sess, trackName: "mic" }] });
+  const pull = (sess: string) => ({ tracks: [{ location: "remote", sessionId: sess, trackName: "audio" }] });
 
   it("a malformed token is a 403, not a server error", async () => {
     const s = await setup();
@@ -537,21 +542,33 @@ describe("security review fixes", () => {
     sock.ws.close();
   });
 
-  it("caps repeated pulls of the same session so real egress cannot outgrow the meter", async () => {
+  it("refuses a second active pull of the same track but allows unlimited watch/unwatch cycles", async () => {
     const s = await setup();
     const f = await connect(s.friend, s.g);
     const t = await connect(s.third, s.g);
     const a = (await join(s.friend, s.g, s.voice)).body;
     const b = (await join(s.third, s.g, s.voice)).body;
-    const go = (n: number) =>
+    const post = (op: string, body: any) =>
       api(s.friend, "POST", `${base(s.g)}/voice/tracks`, {
-        op: "new",
+        op,
         channelId: s.voice,
         sessionId: a.sessionId,
         token: a.token,
-        body: pull(b.sessionId),
-      }).then((r) => r.status);
-    expect([await go(1), await go(2), await go(3), await go(4)]).toEqual([200, 200, 200, 429]);
+        body,
+      });
+    const first = await post("new", pull(b.sessionId));
+    expect(first.status).toBe(200);
+    const again = await post("new", pull(b.sessionId));
+    expect(again.status).toBe(409);
+    expect(again.body.code).toBe("already_pulled");
+    // unwatch (close by mid) and watch again, ten times: never a 429 (close is not limited by the pull limiter)
+    let mid = first.body.tracks[0].mid;
+    for (let n = 0; n < 10; n++) {
+      expect((await post("close", { tracks: [{ mid }] })).status).toBe(200);
+      const r = await post("new", pull(b.sessionId));
+      expect(r.status).toBe(200);
+      mid = r.body.tracks[0].mid;
+    }
     f.ws.close();
     t.ws.close();
   });

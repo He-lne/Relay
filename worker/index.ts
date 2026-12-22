@@ -74,7 +74,8 @@ export default {
       if (request.method !== "GET" && request.method !== "HEAD") assertSameOrigin(request, url);
       return secure(await route(request, env, url));
     } catch (err) {
-      if (err instanceof HttpError) return secure(json({ error: err.message }, err.status));
+      if (err instanceof HttpError)
+        return secure(json(err.code ? { error: err.message, code: err.code } : { error: err.message }, err.status));
       console.error(err);
       return secure(json({ error: "Something went wrong. Please try again." }, 500));
     }

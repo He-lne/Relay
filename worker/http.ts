@@ -2,6 +2,8 @@ export class HttpError extends Error {
   constructor(
     public status: number,
     message: string,
+    /** Optional machine-readable reason, sent as `code` next to `error` (clients branch on it, not on the text). */
+    public code?: string,
   ) {
     super(message);
   }

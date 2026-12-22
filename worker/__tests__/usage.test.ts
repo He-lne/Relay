@@ -28,3 +28,20 @@ describe("usage meter", () => {
     expect((await api(user, "GET", "/api/admin/usage")).status).toBeLessThan(500);
   });
 });
+
+describe("one threshold set", () => {
+  it("warns from 70 % and goes critical from 80 % of the day cap, and egressLevel agrees", async () => {
+    const { egressLevel, WARN_AT, CRITICAL_AT } = await import("../usage");
+    expect([WARN_AT, CRITICAL_AT]).toEqual([0.7, 0.8]);
+    expect([0.5, 0.7, 0.79, 0.8, 0.99, 1].map(egressLevel)).toEqual([
+      "ok",
+      "warn",
+      "warn",
+      "critical",
+      "critical",
+      "full",
+    ]);
+    await addUsage(e, { voiceKb: DAILY_BUDGET.voiceKb * 0.8 });
+    expect((await readUsage(e)).levels.voiceKb).toBe("critical");
+  });
+});

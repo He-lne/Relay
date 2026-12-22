@@ -67,3 +67,17 @@ describe("realtime client (mocked fetch)", () => {
     await expect(rt.newSession()).rejects.toMatchObject({ status: 502 });
   });
 });
+
+describe("forceClose", () => {
+  it("PUTs tracks/close with force and only the mids", async () => {
+    const calls: { url: string; init: RequestInit }[] = [];
+    const rt = createRealtime(env(), async (url: string, init?: RequestInit) => {
+      calls.push({ url, init: init! });
+      return ok({ tracks: [] });
+    });
+    await rt.forceClose("abcdef123456", ["1", "2"]);
+    expect(calls[0].init.method).toBe("PUT");
+    expect(calls[0].url).toMatch(/\/sessions\/abcdef123456\/tracks\/close$/);
+    expect(JSON.parse(calls[0].init.body as string)).toEqual({ tracks: [{ mid: "1" }, { mid: "2" }], force: true });
+  });
+});

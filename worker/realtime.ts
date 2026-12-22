@@ -10,6 +10,9 @@ import { HttpError } from "./http";
  *   POST {base}/sessions/{id}/tracks/new          push (local) and pull (remote) tracks, body has sessionDescription + tracks
  *   PUT  {base}/sessions/{id}/renegotiate         body { sessionDescription: { type: "answer", sdp } }
  *   PUT  {base}/sessions/{id}/tracks/close        body { tracks: [{ mid }], sessionDescription?, force? }
+ * Phase 6 adds no new endpoints: video and screenshare use the same tracks/new, renegotiate and tracks/close calls
+ * (more tracks per call, larger SDP). No per-track bitrate or ingress cap API is known, so the egress meter trusts
+ * declared rates plus viewer anomaly reports (see guild-voice.ts, docs/BLOCKED.md).
  * If a method is wrong the first real deploy answers 405/404 and surfaces as 502 "voice server" errors.
  * Never log SDP or response bodies.
  */
@@ -75,5 +78,12 @@ export function createRealtime(env: Env, fetchImpl: Fetch = (i, init) => fetch(i
     tracks: (sessionId: string, body: unknown) => call("POST", `/sessions/${sessionId}/tracks/new`, body),
     renegotiate: (sessionId: string, body: unknown) => call("PUT", `/sessions/${sessionId}/renegotiate`, body),
     closeTracks: (sessionId: string, body: unknown) => call("PUT", `/sessions/${sessionId}/tracks/close`, body),
+    /**
+     * Server-initiated close of a viewer's pulled tracks by mid, without a client renegotiation (`force: true`).
+     * Used when the meter forces video off, a stream is withdrawn or a viewer's seat ends. UNVERIFIED: that the real
+     * API honours `force` for pulled tracks and closes them without an SDP exchange (docs/BLOCKED.md).
+     */
+    forceClose: (sessionId: string, mids: string[]) =>
+      call("PUT", `/sessions/${sessionId}/tracks/close`, { tracks: mids.map((mid) => ({ mid })), force: true }),
   };
 }

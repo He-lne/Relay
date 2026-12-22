@@ -60,3 +60,7 @@
 - The meter is an upper bound, not a measurement: every participant counts as publisher and receiver, `N x (N-1) x 10.5 kB/s x dt` per interval (10.5 kB/s = 64 kbps Opus plus about 20 kbps RTP/SRTP/UDP/IP overhead). The client must clamp the voice bitrate setting to 64 kbps; the server cannot see the real rate.
 - Over the cap: new joins get 429, pulls get 429, and the 5-minute tick ends open calls (`voice-ended`, reason `limit`).
 - Server mute/deafen are honoured by clients and enforced at the proxy for NEW pulls (a muted publisher cannot be pulled, a deafened user cannot pull). The server does not force-close tracks already flowing (it does not store mids).
+
+## Phase 6 decisions
+
+- New servers give @everyone `video` and `stream` by default (friends-scale app; owners can revoke per role or channel). Egress is bounded by the per-stream meter and the watch-to-pull model, not by permissions.

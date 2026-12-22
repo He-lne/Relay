@@ -36,7 +36,8 @@ export function ensureStructureSchema(sql: SqlStorage): void {
   if (!has) sql.exec("ALTER TABLE channels ADD COLUMN slow_mode INTEGER NOT NULL DEFAULT 0");
 }
 
-export const DEFAULT_EVERYONE_PERMS = P.view | P.send | P.embed | P.attach | P.react | P.invite | P.connect | P.speak;
+export const DEFAULT_EVERYONE_PERMS =
+  P.view | P.send | P.embed | P.attach | P.react | P.invite | P.connect | P.speak | P.video | P.stream;
 
 type Sql = SqlStorage;
 
