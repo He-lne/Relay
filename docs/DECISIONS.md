@@ -51,4 +51,12 @@
 - Mention metadata sent beside ciphertext (who is pinged, never content) so the server can count unread mentions without reading messages.
 
 ## Phase 5 scope
+
 - Voice on the SFU built against a mock; no E2E voice (deferred, stated in UI); in-tab PTT only; 10 participants max per voice channel; join stops at 25 GB/day estimated egress. Why: the real SFU cannot be reached without a Cloudflare login, and a half-working SFrame is worse than an honest "encrypted in transit".
+
+## Realtime egress (Phase 5 server)
+
+- cf-free-tier.md lives outside this repo, so the Relay row is recorded here: Cloudflare Realtime SFU egress, 1000 GB/month free for the whole account (re-verify against current Cloudflare docs before relying on it). Split: Relay 850 GB/month (month-to-date sum of `usage_daily.voice_kb` over the last 30 days), CyberBuns 150 GB/month reserve. Relay also has a 25 GB/day soft cap. Both are decimal (1 GB = 1,000,000 kB).
+- The meter is an upper bound, not a measurement: every participant counts as publisher and receiver, `N x (N-1) x 10.5 kB/s x dt` per interval (10.5 kB/s = 64 kbps Opus plus about 20 kbps RTP/SRTP/UDP/IP overhead). The client must clamp the voice bitrate setting to 64 kbps; the server cannot see the real rate.
+- Over the cap: new joins get 429, pulls get 429, and the 5-minute tick ends open calls (`voice-ended`, reason `limit`).
+- Server mute/deafen are honoured by clients and enforced at the proxy for NEW pulls (a muted publisher cannot be pulled, a deafened user cannot pull). The server does not force-close tracks already flowing (it does not store mids).

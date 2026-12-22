@@ -19,7 +19,16 @@ export default defineConfig(async () => {
           plugins: [
             cloudflareTest({
               wrangler: { configPath: "./wrangler.jsonc" },
-              miniflare: { bindings: { TEST_MIGRATIONS: migrations } },
+              miniflare: {
+                bindings: {
+                  TEST_MIGRATIONS: migrations,
+                  // Voice tests talk to a mocked SFU (see worker/__tests__/voice-helpers.ts).
+                  REALTIME_APP_ID: "test-app",
+                  REALTIME_APP_SECRET: "test-secret",
+                  MODE: "test",
+                  REALTIME_BASE: "https://sfu.test/v1/apps/test-app",
+                },
+              },
             }),
           ],
           test: {

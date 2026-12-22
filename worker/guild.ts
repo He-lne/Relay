@@ -37,6 +37,7 @@ import {
 } from "./guild-structure";
 import type { Env } from "./env";
 import { addUsage, exceeded } from "./usage";
+import { VoiceHub, type Attachment } from "./guild-voice";
 
 export { CHANNEL_TYPES };
 export type { ChannelInfo, ChannelType, GuildMessage, NewChannel, SealInput, SealRow, Structure };
@@ -89,7 +90,13 @@ export class Guild extends DurableObject<Env> {
   /** Messages not yet added to the daily meter (flushed every 25 and when a socket closes). */
   private pendingMsgs = 0;
   private pendingPuts = 0;
-  private budget: { at: number; messages: boolean; r2Puts: boolean } = { at: 0, messages: false, r2Puts: false };
+  private budget: { at: number; messages: boolean; r2Puts: boolean; voice: boolean } = {
+    at: 0,
+    messages: false,
+    r2Puts: false,
+    voice: false,
+  };
+  private voice!: VoiceHub;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -122,6 +129,17 @@ export class Guild extends DurableObject<Env> {
         ) WITHOUT ROWID;
       `);
       ensureStructureSchema(this.sql);
+      this.voice = new VoiceHub({
+        ctx,
+        sql: this.sql,
+        env,
+        broadcastTo: (c, e) => this.broadcastTo(c, e),
+        sendTo: (u, e) => this.sendTo(u, e),
+        voiceOver: async () => (await this.overBudget()).voice,
+        flush: () => this.ctx.waitUntil(this.flushUsage()),
+      });
+      // Seats left behind by an eviction or deploy get a grace period, then the alarm drops them.
+      if (this.voice.reconcileOnWake()) await this.schedule();
     });
   }
 
@@ -162,6 +180,7 @@ export class Guild extends DurableObject<Env> {
     this.sql.exec("DELETE FROM mentions WHERE user_id = ?1", userId);
     // Seals made for them stay out of reach if they come back: a returning member is a joiner (current epoch only).
     this.sql.exec("DELETE FROM channel_keys WHERE recipient = ?1", userId);
+    this.voice.leave(userId, "removed");
     this.closeSockets(userId);
     this.broadcastAll({ type: "member-leave", userId });
   }
@@ -1027,6 +1046,12 @@ export class Guild extends DurableObject<Env> {
       for (const u of old) this.sql.exec("UPDATE uploads SET deleted = 1 WHERE id = ?1", u.id);
     }
     this.sql.exec("DELETE FROM uploads WHERE deleted = 1 AND created_at < ?1", now - DAY_MS);
+    await this.voice.tick();
+    await this.schedule();
+  }
+
+  /** The earliest upload deadline (orphan sweep, tombstone purge), or null. */
+  private uploadDeadline(): number | null {
     const next = this.sql
       .exec(
         "SELECT MIN(CASE WHEN deleted = 1 THEN created_at + ?1 ELSE created_at + ?2 END) AS t FROM uploads WHERE (deleted = 1) OR (done = 0)",
@@ -1034,7 +1059,13 @@ export class Guild extends DurableObject<Env> {
         ORPHAN_MS,
       )
       .one().t as number | null;
-    if (next) await this.ctx.storage.setAlarm(Math.max(next, now) + 1000);
+    return next;
+  }
+
+  /** One scheduler for uploads and voice: the alarm is always the earlier of the two deadlines (none: hibernate). */
+  private async schedule(): Promise<void> {
+    const times = [this.uploadDeadline(), this.voice.nextDeadline()].filter((t): t is number => t !== null);
+    if (times.length) await this.ctx.storage.setAlarm(Math.max(Math.min(...times), Date.now()) + 1000);
   }
 
   private upload(id: string): Row | undefined {
@@ -1050,7 +1081,34 @@ export class Guild extends DurableObject<Env> {
   }
 
   private async armSweep(at: number): Promise<void> {
-    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(at + 1000);
+    const cur = await this.ctx.storage.getAlarm();
+    if (cur === null || cur > at + 1000) await this.ctx.storage.setAlarm(at + 1000);
+  }
+
+  // ---------- Voice (bookkeeping only; media goes client to SFU) ----------
+
+  /** Seat in a voice channel. The Worker created the SFU session first. */
+  voiceJoin(userId: string, channelId: string, sessionId: string) {
+    const r = this.voice.join(userId, channelId, sessionId);
+    this.ctx.waitUntil(this.armSweep(Date.now() + 5 * 60_000));
+    return r;
+  }
+
+  voiceLeave(userId: string): { left: boolean } {
+    return { left: this.voice.leave(userId) !== null };
+  }
+
+  voiceModerate(actor: string, target: string, patch: { srvMuted?: boolean; srvDeafened?: boolean; moveTo?: string }) {
+    return this.voice.moderate(actor, target, patch);
+  }
+
+  voiceState(userId: string) {
+    return this.voice.state(userId);
+  }
+
+  async voiceCheckPull(userId: string, channelId: string, sessionId: string, pulls: string[]): Promise<{ ok: true }> {
+    await this.voice.checkPull(userId, channelId, sessionId, pulls);
+    return { ok: true };
   }
 
   // ---------- Your data: export, leave, delete ----------
@@ -1080,6 +1138,7 @@ export class Guild extends DurableObject<Env> {
    * write. Their reactions, read state and uploads are removed.
    */
   async anonymize(guildId: string, userId: string, nextOwner: string | null): Promise<void> {
+    this.voice.leave(userId, "removed");
     this.closeSockets(userId);
     if (nextOwner && metaGet(this.sql, "owner") === userId) {
       this.sql.exec("UPDATE meta SET v = ?1 WHERE k = 'owner'", nextOwner);
@@ -1145,7 +1204,9 @@ export class Guild extends DurableObject<Env> {
     if (!userId || !isMember(this.sql, userId)) return new Response("Not found", { status: 404 });
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ userId });
+    const sid = crypto.randomUUID();
+    server.serializeAttachment({ userId, sid } satisfies Attachment);
+    this.voice.onSocketOpen(userId, sid);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -1153,12 +1214,13 @@ export class Guild extends DurableObject<Env> {
   webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): void {
     const me = (ws.deserializeAttachment() as { userId: string } | null)?.userId;
     if (!me || typeof raw !== "string" || raw.length > 200) return;
-    let data: { type?: unknown; channelId?: unknown };
+    let data: { type?: unknown; channelId?: unknown; muted?: unknown; deafened?: unknown };
     try {
       data = JSON.parse(raw);
     } catch {
       return;
     }
+    if (data.type === "voice-self") return this.voice.onSelf(ws, data);
     if (data.type !== "typing" || typeof data.channelId !== "string") return;
     const now = Date.now();
     if (now - (this.typingAt.get(me) ?? 0) < 2000) return;
@@ -1169,8 +1231,19 @@ export class Guild extends DurableObject<Env> {
 
   webSocketClose(ws: WebSocket, code: number): void {
     this.ctx.waitUntil(this.flushUsage());
+    this.socketGone(ws);
     // 1005, 1006 and 1015 are reserved: they can be reported but never sent in a close frame.
     ws.close(code === 1005 || code === 1006 || code === 1015 ? 1000 : code);
+  }
+
+  /** Errors (and closes) of a socket: hand its call seat to another socket or start the grace period. */
+  webSocketError(ws: WebSocket): void {
+    this.ctx.waitUntil(this.flushUsage());
+    this.socketGone(ws);
+  }
+
+  private socketGone(ws: WebSocket): void {
+    if (this.voice.onSocketGone(ws)) this.ctx.waitUntil(this.armSweep(Date.now() + 45_000));
   }
 
   private broadcast(event: object, exceptUserId?: string): void {
@@ -1186,10 +1259,13 @@ export class Guild extends DurableObject<Env> {
   }
 
   /** The free-plan day budget is a hard stop, not just a warning. Checked against D1 at most once a minute. */
-  private async overBudget(): Promise<{ messages: boolean; r2Puts: boolean }> {
+  private async overBudget(): Promise<{ messages: boolean; r2Puts: boolean; voice: boolean }> {
     const now = Date.now();
     if (now - this.budget.at > 60_000) {
-      this.budget = { at: now, ...(await exceeded(this.env).catch(() => ({ messages: false, r2Puts: false }))) };
+      this.budget = {
+        at: now,
+        ...(await exceeded(this.env).catch(() => ({ messages: false, r2Puts: false, voice: false }))),
+      };
     }
     return this.budget;
   }
@@ -1202,12 +1278,15 @@ export class Guild extends DurableObject<Env> {
   private async flushUsage(): Promise<void> {
     const messages = this.pendingMsgs;
     const r2Puts = this.pendingPuts;
-    if (!messages && !r2Puts) return;
+    const voiceKb = Math.floor(this.voice.pendingKb);
+    if (!messages && !r2Puts && !voiceKb) return;
     this.pendingMsgs = 0;
     this.pendingPuts = 0;
-    await addUsage(this.env, { messages, r2Puts }).catch(() => {
+    this.voice.pendingKb -= voiceKb;
+    await addUsage(this.env, { messages, r2Puts, voiceKb }).catch(() => {
       this.pendingMsgs += messages;
       this.pendingPuts += r2Puts;
+      this.voice.pendingKb += voiceKb;
     });
   }
 
@@ -1265,7 +1344,21 @@ export class Guild extends DurableObject<Env> {
     }
   }
 
+  private sendTo(userId: string, event: object): void {
+    const text = JSON.stringify(event);
+    for (const ws of this.ctx.getWebSockets()) {
+      if ((ws.deserializeAttachment() as Attachment | null)?.userId !== userId) continue;
+      try {
+        ws.send(text);
+      } catch {
+        /* closing */
+      }
+    }
+  }
+
   private broadcastAll(event: object): void {
+    // Roles, overrides and channels changed: seats must follow the new permissions.
+    if ((event as { type?: string }).type === "structure") this.voice.recheck();
     this.broadcast(event);
   }
 
@@ -1368,6 +1461,11 @@ const RPC_METHODS = [
   "exportFor",
   "anonymize",
   "destroy",
+  "voiceJoin",
+  "voiceLeave",
+  "voiceModerate",
+  "voiceState",
+  "voiceCheckPull",
 ] as const;
 for (const name of RPC_METHODS) {
   const original = Guild.prototype[name] as (...args: unknown[]) => unknown;

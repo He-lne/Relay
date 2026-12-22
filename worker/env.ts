@@ -15,6 +15,15 @@ export interface Env {
   /** Optional web push (set with `wrangler secret put`; generate with scripts/vapid-keys.mjs). */
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
+  /**
+   * Cloudflare Realtime (SFU) app for voice channels (`wrangler secret put`). Without both, voice is off and
+   * joining answers 503.
+   */
+  REALTIME_APP_ID?: string;
+  REALTIME_APP_SECRET?: string;
+  /** Tests only: with MODE === "test", REALTIME_BASE replaces the Cloudflare URL. Never set in production. */
+  MODE?: string;
+  REALTIME_BASE?: string;
   /** Contact URL sent to push services (defaults to the app's address). */
   VAPID_SUBJECT?: string;
 }

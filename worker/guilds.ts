@@ -6,6 +6,7 @@ import { CHANNEL_TYPES } from "./guild";
 import type { Env } from "./env";
 import { call, forgetMember, guildStub, ID, MAX_GUILDS_PER_USER, requireMember, verifiedSeals } from "./guilds-core";
 import { routeMembers } from "./guilds-members";
+import { routeVoice } from "./guilds-voice";
 
 export { forgetMember, MAX_GUILDS_PER_USER };
 
@@ -131,6 +132,8 @@ export async function routeGuilds(request: Request, env: Env, url: URL): Promise
 
   const members = await routeMembers(request, env, url, me);
   if (members) return members;
+  const voice = await routeVoice(request, env, url, me);
+  if (voice) return voice;
 
   const match = p.match(GUILD_RE);
   if (!match) throw new HttpError(404, "Not found.");
