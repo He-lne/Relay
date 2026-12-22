@@ -1,6 +1,6 @@
 import { SELF } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
-import { api, db, newClient, register } from "./helpers";
+import { api, authKeyFor, db, newClient, PASSWORD, register } from "./helpers";
 
 const cipher = (n = 0) => `e2e1.${"A".repeat(16)}.${"B".repeat(22 + n)}`;
 
@@ -124,5 +124,50 @@ describe("guild live events", () => {
     await new Promise((r) => setTimeout(r, 100));
     expect(events.some((e) => e.type === "message" && e.message.authorId === owner.userId)).toBe(true);
     ws.close();
+  });
+});
+
+describe("your data in guilds", () => {
+  it("exports only your own ciphertext, as a record of what you wrote", async () => {
+    const { owner, friend, guildId, channelId } = await setup();
+    const url = `/api/guilds/${guildId}/channels/${channelId}/messages`;
+    const theirs = `e2e1.${"A".repeat(16)}.${"Z".repeat(30)}`;
+    await api(owner, "POST", url, { body: theirs });
+    await api(friend, "POST", url, { body: cipher(4) });
+    const res = await api(friend, "GET", "/api/account/export");
+    expect(res.status).toBe(200);
+    const g = res.body.guilds.find((x: any) => x.id === guildId);
+    expect(g.messages).toHaveLength(1);
+    expect(g.messages[0].ciphertext).toBe(cipher(4));
+    expect(JSON.stringify(res.body)).not.toContain(theirs);
+  });
+
+  it("deleting an account keeps the conversation, anonymizes the author and hands the server over", async () => {
+    const { owner, friend, guildId, channelId } = await setup();
+    const url = `/api/guilds/${guildId}/channels/${channelId}/messages`;
+    const mid = (await api(owner, "POST", url, { body: cipher() })).body.message.id;
+    await api(friend, "POST", `${url}/${mid}/reactions`, { emoji: "👍" });
+    const del = await api(owner, "DELETE", "/api/account", { authKey: await authKeyFor(PASSWORD) });
+    expect(del.status).toBe(200);
+    const msgs = (await api(friend, "GET", url)).body.messages;
+    expect(msgs).toHaveLength(1);
+    expect(msgs[0].authorId).toMatch(/^deleted:/);
+    expect(msgs[0].authorId).not.toBe(owner.userId);
+    const owned = await db
+      .prepare("SELECT owner_id FROM guilds WHERE id = ?1")
+      .bind(guildId)
+      .first<{ owner_id: string }>();
+    expect(owned!.owner_id).toBe(friend.userId);
+  });
+
+  it("deleting the last member deletes the server and its media", async () => {
+    const owner = await register("solo");
+    const guildId = (await api(owner, "POST", "/api/guilds", { name: "Solo" })).body.guild.id;
+    expect((await api(owner, "DELETE", "/api/account", { authKey: await authKeyFor(PASSWORD) })).status).toBe(200);
+    const left = await db
+      .prepare("SELECT COUNT(*) AS n FROM guilds WHERE id = ?1")
+      .bind(guildId)
+      .first<{ n: number }>();
+    expect(left!.n).toBe(0);
   });
 });

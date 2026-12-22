@@ -1,3 +1,4 @@
+import { exportGuilds } from "./guilds";
 import {
   LIMITS,
   type GroupMember,
@@ -621,6 +622,7 @@ export async function exportMyData(request: Request, env: Env): Promise<Response
     exportedAt: new Date().toISOString(),
     profile: profile ? { ...profile, settings: JSON.parse(String(profile.settings ?? "{}")) } : null,
     conversations,
+    guilds: await exportGuilds(env, me.id),
     note: "Photos, videos, voice notes and documents aren't included; open them in the app to save them.",
   };
   return new Response(JSON.stringify(data, null, 2), {

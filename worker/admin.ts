@@ -1,3 +1,4 @@
+import { leaveAllGuilds } from "./guilds";
 import {
   isEncrypted,
   LIMITS,
@@ -446,6 +447,7 @@ async function deleteUser(env: Env, admin: User, id: string): Promise<Response> 
  * administered get a new admin. Used by admins and by "Delete my account".
  */
 export async function removeAccount(env: Env, id: string): Promise<void> {
+  await leaveAllGuilds(env, id);
   await revokeAccess(env, id);
 
   const { results: dms } = await env.DB.prepare(

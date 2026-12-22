@@ -61,10 +61,11 @@ export class Guild extends DurableObject<Env> {
           id TEXT PRIMARY KEY, name TEXT NOT NULL, position INTEGER NOT NULL, created_at INTEGER NOT NULL
         );
         CREATE TABLE IF NOT EXISTS messages (
-          id INTEGER PRIMARY KEY, channel_id TEXT NOT NULL, author_id TEXT NOT NULL, body TEXT NOT NULL,
+          id INTEGER PRIMARY KEY, channel_id TEXT NOT NULL, author INTEGER NOT NULL, body TEXT NOT NULL,
           reply_to INTEGER, created_at INTEGER NOT NULL, edited_at INTEGER
         );
         CREATE INDEX IF NOT EXISTS messages_channel ON messages(channel_id, id);
+        CREATE TABLE IF NOT EXISTS authors (idx INTEGER PRIMARY KEY, user_id TEXT NOT NULL UNIQUE);
         CREATE TABLE IF NOT EXISTS uploads (
           id TEXT PRIMARY KEY, user_id TEXT NOT NULL, bytes INTEGER NOT NULL, chunks INTEGER NOT NULL,
           created_at INTEGER NOT NULL, done INTEGER NOT NULL
@@ -129,9 +130,9 @@ export class Guild extends DurableObject<Env> {
     const now = Date.now();
     const id = this.sql
       .exec(
-        "INSERT INTO messages (channel_id, author_id, body, reply_to, created_at) VALUES (?1, ?2, ?3, ?4, ?5) RETURNING id",
+        "INSERT INTO messages (channel_id, author, body, reply_to, created_at) VALUES (?1, ?2, ?3, ?4, ?5) RETURNING id",
         channelId,
-        userId,
+        this.authorIdx(userId),
         body,
         replyTo,
         now,
@@ -147,7 +148,8 @@ export class Guild extends DurableObject<Env> {
     const n = Math.min(Math.max(1, limit), GUILD_LIMITS.page);
     const rows = this.sql
       .exec(
-        `SELECT m.*, r.data AS reactions FROM messages m LEFT JOIN reactions r ON r.message_id = m.id
+        `SELECT m.*, a.user_id AS author_id, r.data AS reactions FROM messages m
+           JOIN authors a ON a.idx = m.author LEFT JOIN reactions r ON r.message_id = m.id
           WHERE m.channel_id = ?1 AND m.id < ?2 ORDER BY m.id DESC LIMIT ?3`,
         channelId,
         before ?? Number.MAX_SAFE_INTEGER,
@@ -310,6 +312,66 @@ export class Guild extends DurableObject<Env> {
     if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(at + 1000);
   }
 
+  // ---------- Your data: export, leave, delete ----------
+
+  /** Everything this person wrote here (ciphertext) plus their read state. Scans at most 20,000 rows. */
+  exportFor(userId: string): { messages: Omit<GuildMessage, "reactions">[] } {
+    const idx = this.sql.exec("SELECT idx FROM authors WHERE user_id = ?1", userId).toArray()[0]?.idx;
+    if (idx === undefined) return { messages: [] };
+    const rows = this.sql.exec("SELECT * FROM messages WHERE author = ?1 ORDER BY id LIMIT 20000", idx).toArray();
+    return {
+      messages: rows.map((r) => ({
+        id: r.id as number,
+        channelId: r.channel_id as string,
+        authorId: userId,
+        body: r.body as string,
+        replyTo: (r.reply_to as number | null) ?? null,
+        createdAt: r.created_at as number,
+        editedAt: (r.edited_at as number | null) ?? null,
+      })),
+    };
+  }
+
+  /**
+   * The person is gone: their messages stay (the conversation must still read) but point at "deleted:N", with one
+   * write. Their reactions, read state and uploads are removed.
+   */
+  async anonymize(guildId: string, userId: string): Promise<void> {
+    this.sql.exec("UPDATE authors SET user_id = 'deleted:' || idx WHERE user_id = ?1", userId);
+    this.sql.exec("DELETE FROM read_state WHERE user_id = ?1", userId);
+    for (const r of this.sql
+      .exec("SELECT message_id, data FROM reactions WHERE data LIKE ?1", `%${userId}%`)
+      .toArray()) {
+      const data = JSON.parse(r.data as string) as Record<string, string[]>;
+      for (const e of Object.keys(data)) {
+        data[e] = data[e].filter((u) => u !== userId);
+        if (!data[e].length) delete data[e];
+      }
+      if (Object.keys(data).length)
+        this.sql.exec("UPDATE reactions SET data = ?2 WHERE message_id = ?1", r.message_id, JSON.stringify(data));
+      else this.sql.exec("DELETE FROM reactions WHERE message_id = ?1", r.message_id);
+    }
+    for (const u of this.sql.exec("SELECT id FROM uploads WHERE user_id = ?1", userId).toArray()) {
+      await this.dropUpload(guildId, u.id as string);
+    }
+  }
+
+  /** The guild is deleted (last member left): every chunk and the whole database go. */
+  async destroy(guildId: string): Promise<void> {
+    const keys = this.sql
+      .exec("SELECT id, chunks FROM uploads")
+      .toArray()
+      .flatMap((u) => Array.from({ length: u.chunks as number }, (_, n) => `${guildId}/${u.id}/${n}`));
+    for (let i = 0; i < keys.length; i += 1000) await this.env.MEDIA.delete(keys.slice(i, i + 1000));
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+  }
+
+  private authorIdx(userId: string): number {
+    this.sql.exec("INSERT OR IGNORE INTO authors (user_id) VALUES (?1)", userId);
+    return this.sql.exec("SELECT idx FROM authors WHERE user_id = ?1", userId).one().idx as number;
+  }
+
   // ---------- Live events (hibernating sockets) ----------
 
   /** Socket upgrade. The Worker has already authenticated the user and checked membership. */
@@ -364,7 +426,13 @@ export class Guild extends DurableObject<Env> {
   }
 
   private messageRow(channelId: string, id: number): Row | undefined {
-    return this.sql.exec("SELECT * FROM messages WHERE id = ?1 AND channel_id = ?2", id, channelId).toArray()[0];
+    return this.sql
+      .exec(
+        "SELECT m.*, a.user_id AS author_id FROM messages m JOIN authors a ON a.idx = m.author WHERE m.id = ?1 AND m.channel_id = ?2",
+        id,
+        channelId,
+      )
+      .toArray()[0];
   }
 
   private ownMessage(userId: string, channelId: string, id: number): Row {
@@ -420,6 +488,9 @@ const RPC_METHODS = [
   "completeUpload",
   "readableKey",
   "deleteUpload",
+  "exportFor",
+  "anonymize",
+  "destroy",
 ] as const;
 for (const name of RPC_METHODS) {
   const original = Guild.prototype[name] as (...args: unknown[]) => unknown;

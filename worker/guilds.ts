@@ -78,6 +78,10 @@ export async function routeGuilds(request: Request, env: Env, url: URL): Promise
       .bind(me.id)
       .first<{ n: number }>();
     if ((count?.n ?? 0) >= 10) throw new HttpError(400, "You own the maximum number of servers.");
+    const joined = await env.DB.prepare("SELECT COUNT(*) AS n FROM guild_members WHERE user_id = ?1")
+      .bind(me.id)
+      .first<{ n: number }>();
+    if ((joined?.n ?? 0) >= MAX_GUILDS_PER_USER) throw new HttpError(400, "You are in the maximum number of servers.");
     const id = crypto.randomUUID();
     const now = Date.now();
     await env.DB.batch([
@@ -108,6 +112,11 @@ export async function routeGuilds(request: Request, env: Env, url: URL): Promise
       .bind(body.username)
       .first<{ id: string }>();
     if (!user) throw new HttpError(404, "No one has that username.");
+    const there = await env.DB.prepare("SELECT COUNT(*) AS n FROM guild_members WHERE user_id = ?1")
+      .bind(user.id)
+      .first<{ n: number }>();
+    if ((there?.n ?? 0) >= MAX_GUILDS_PER_USER)
+      throw new HttpError(400, "That person is in the maximum number of servers.");
     await env.DB.prepare("INSERT OR IGNORE INTO guild_members (guild_id, user_id, joined_at) VALUES (?1, ?2, ?3)")
       .bind(guildId, user.id, Date.now())
       .run();
@@ -225,4 +234,60 @@ export async function routeGuilds(request: Request, env: Env, url: URL): Promise
     }
   }
   throw new HttpError(404, "Not found.");
+}
+
+/** Most servers one person can be in. Keeps account deletion and export within the 50-subrequest limit. */
+export const MAX_GUILDS_PER_USER = 25;
+
+/**
+ * Account deletion (and admin removal): hand each owned server to its longest-standing other member, or delete it
+ * when nobody else is left; in every server the person's messages stay but are anonymized (one write each).
+ */
+export async function leaveAllGuilds(env: Env, userId: string): Promise<void> {
+  const { results } = await env.DB.prepare(
+    `SELECT g.id, g.owner_id AS ownerId,
+            (SELECT user_id FROM guild_members WHERE guild_id = g.id AND user_id != ?1 ORDER BY joined_at LIMIT 1) AS nextOwner
+       FROM guilds g JOIN guild_members gm ON gm.guild_id = g.id WHERE gm.user_id = ?1 LIMIT ?2`,
+  )
+    .bind(userId, MAX_GUILDS_PER_USER)
+    .all<{ id: string; ownerId: string; nextOwner: string | null }>();
+  for (const g of results) {
+    const stub = guildStub(env, g.id);
+    if (!g.nextOwner) {
+      await call(() => stub.destroy(g.id));
+      await env.DB.prepare("DELETE FROM guilds WHERE id = ?1").bind(g.id).run();
+    } else {
+      await call(() => stub.anonymize(g.id, userId));
+      if (g.ownerId === userId) {
+        await env.DB.prepare("UPDATE guilds SET owner_id = ?1 WHERE id = ?2").bind(g.nextOwner, g.id).run();
+      }
+      await env.DB.prepare("DELETE FROM guild_members WHERE guild_id = ?1 AND user_id = ?2").bind(g.id, userId).run();
+    }
+    forgetMember(g.id, userId);
+  }
+}
+
+/** The person's own ciphertext messages in every server they are in, for "download my data". */
+export async function exportGuilds(env: Env, userId: string) {
+  const { results } = await env.DB.prepare(
+    `SELECT g.id, g.name FROM guilds g JOIN guild_members gm ON gm.guild_id = g.id WHERE gm.user_id = ?1 LIMIT ?2`,
+  )
+    .bind(userId, MAX_GUILDS_PER_USER)
+    .all<{ id: string; name: string }>();
+  const out = [];
+  for (const g of results) {
+    const { messages } = await call(() => guildStub(env, g.id).exportFor(userId));
+    out.push({
+      id: g.id,
+      name: g.name,
+      messages: messages.map((m) => ({
+        id: m.id,
+        channelId: m.channelId,
+        sentAt: new Date(m.createdAt).toISOString(),
+        text: "[end-to-end encrypted]",
+        ciphertext: m.body,
+      })),
+    });
+  }
+  return out;
 }
