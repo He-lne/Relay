@@ -7,7 +7,7 @@ Agents editing the same files must not run together; e2e needs E2E_PORT and --wo
 
 ## Next step
 
-Phase 6 (video and screenshare, docs/MASTER_PLAN.md Phase 6 and section 6 egress table): write docs/PHASE6_PLAN.md, cf-free-tier audit (video egress is the big cost: 1080p60 share 3.6 GB per viewer-hour; enforce caps), build against the mock SFU like Phase 5, gates ONE AT A TIME (parallel editors collide). Phase 5 DONE (voice backend worker/guild-voice.ts + realtime.ts, client src/lib/voice, UI VoiceBar/VoiceParticipants). Unverified against the real SFU: see docs/BLOCKED.md.
+Phase 7 (customization, docs/MASTER_PLAN.md Phase 7 + docs/OPTIONS_CATALOG.md sections 1-4 and 9: profile, appearance/themes + theme builder, text, notifications, per-device/dev options; wire the voice/video controls already built): write docs/PHASE7_PLAN.md, cf-free-tier audit, build, gates ONE AT A TIME (sole editor each), keep relay.md <=60 lines (agents append lines: trim after prettier). Phase 6 DONE.
 
 ## Log
 
@@ -18,3 +18,4 @@ Phase 6 (video and screenshare, docs/MASTER_PLAN.md Phase 6 and section 6 egress
 - 2026-12-22: Phase 3 DONE: roles/permissions/overrides, categories, sealed+signed channel keys with rotation, invites/bans/rules, TOFU pins, servers UI (en/ar/fr), reviews fixed. Main JS 463.4 kB / 135.3 kB gzip.
 - 2026-12-22: Phase 4 DONE: markdown, mentions (+metadata, row-cost metering), reply/edit/delete/react, pins (lazy), local search index, drafts, slow mode, 4 settings; reviews fixed. Main JS 464.6 kB / 135.6 kB gzip.
 - 2026-12-22: Phase 5 DONE: voice seats, Realtime proxy with same-channel pull checks and HMAC token, egress metering and caps, client SFU/audio/PTT, voice settings en/ar/fr; reviews fixed. Main JS 464.7 kB.
+- 2026-12-22: Phase 6 DONE: camera, screenshare (<=4K with confirm), watch-to-pull model, per-stream egress meter, degradation (video cut at 80 %), viewer rate-report quorum, grid/focus/PiP; reviews fixed. Unverified against real SFU/cameras. Main JS 464.9 kB.

@@ -577,6 +577,19 @@ describe("video store", () => {
     expect(voiceSnapshot().streams).toEqual({});
   });
 
+  it("critical egress stops my camera (light off) and share: nobody can pull them", async () => {
+    const t = vtrack();
+    videoDeps.getUserMedia = vi.fn(async () => new FakeMediaStream([t]) as unknown as MediaStream);
+    await startCamera();
+    expect(voiceSnapshot().cameraOn).toBe(true);
+    emit({ type: "voice-egress", level: "critical" });
+    await vi.advanceTimersByTimeAsync(600);
+    expect(t.stop).toHaveBeenCalled();
+    expect(voiceSnapshot().cameraOn).toBe(false);
+    expect(voiceSnapshot().videoError).toBe("guild.video.egress.noVideo");
+    expect(voiceSnapshot().phase).toBe("connected");
+  });
+
   it("uses the egress level from the join response", async () => {
     leaveVoice();
     egressOnJoin = "warn";

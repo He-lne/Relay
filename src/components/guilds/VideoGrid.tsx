@@ -172,7 +172,7 @@ export function VideoStage() {
   const t = useDynamicT();
   const phase = useVoice((s) => s.phase);
   const channelId = useVoice((s) => s.channelId);
-  const channels = useVoice((s) => s.channels);
+  const people = useVoice((s) => (s.channelId ? s.channels[s.channelId] : undefined));
   const watching = useVoice((s) => s.watching);
   const streams = useVoice((s) => s.streams);
   const muted = useVoice((s) => s.streamMuted);
@@ -190,7 +190,7 @@ export function VideoStage() {
 
   if (phase === "idle" || !channelId) return null;
   const tiles: StageTile[] = [];
-  for (const pr of channels[channelId] ?? []) {
+  for (const pr of people ?? []) {
     if (!pr.sessionId || pr.sessionId === me?.sessionId) continue;
     const u = users[pr.userId];
     const name = u?.displayName || u?.username || t("guild.voice.unknownUser");

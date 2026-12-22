@@ -410,6 +410,28 @@ describe("pulls: declared tracks, the active set, close", () => {
     close();
   });
 
+  it("the tick releases a reservation that never got a mid after 10 minutes, and nothing else", async () => {
+    const { s, pub, view, close } = await stage();
+    await declare(pub, [cam()]);
+    const mock = vi.mocked(globalThis.fetch);
+    const impl = mock.getMockImplementation()!;
+    mock.mockImplementation(async (input: any, init?: any) => {
+      const url = typeof input === "string" ? input : input.url;
+      if (url.endsWith("/tracks/new") && init?.body) return new Response("not json");
+      return impl(input, init);
+    });
+    await watch(view, s.g, s.voice, [pub, "cam"]);
+    mock.mockImplementation(impl);
+    await watch(view, s.g, s.voice, [pub, "audio"]); // bound
+    expect(await pullRows(s.g)).toHaveLength(2);
+    await runDurableObjectAlarm(doStub(s.g));
+    expect(await pullRows(s.g)).toHaveLength(2); // too young
+    await inDo(s.g, (i) => i.sql.exec("UPDATE voice_pull SET since = since - 700000"));
+    await runDurableObjectAlarm(doStub(s.g));
+    expect((await pullRows(s.g)).map((r) => r.track_name)).toEqual(["audio"]);
+    close();
+  });
+
   it("a viewer may watch at most 6 videos at once and 30000 kbps declared", async () => {
     const s = await setup();
     const pubs: Seat[] = [];

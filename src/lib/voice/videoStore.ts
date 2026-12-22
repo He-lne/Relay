@@ -14,6 +14,7 @@ import {
   mediaErrorKey,
   newTrackName,
   pullErrorKey,
+  SCREEN_MAX_KBPS,
   sameMedia,
   screenDescriptors,
   screenPlan,
@@ -205,7 +206,7 @@ export async function startCamera(): Promise<void> {
       videoError: declareKey(e),
     });
   }
-  if (cam !== pub || !alive(call.sessionId)) return;
+  if (cam !== pub || !alive(call.sessionId)) return void (alive(call.sessionId) && patch({ cameraBusy: false }));
   track.onended = () => void stopCamera();
   patch({ cameraBusy: false, cameraOn: true, cameraStream: stream, preview: null });
   voiceCore.announce("cameraOn", myUser());
@@ -344,7 +345,12 @@ async function reapply(): Promise<void> {
         const next = await videoDeps.getUserMedia(cameraConstraints(plan, s.deviceId));
         const track = next.getVideoTracks()[0];
         if (track && cam === c) {
-          await sfu.replacePublished(c.name, track);
+          try {
+            await sfu.replacePublished(c.name, track);
+          } catch (e) {
+            stopStream(next); // the old camera keeps running; do not leave the new one lit
+            throw e;
+          }
           c.track.onended = null;
           stopStream(c.stream);
           c.track = track;
@@ -367,7 +373,7 @@ async function reapply(): Promise<void> {
     const p = scr;
     // Live changes never raise a share past 12000 kbps: that needs the confirmation, which only a new share asks for.
     const plan = screenPlan(s, st.egress);
-    const maxKbps = p.confirmed ? plan.maxKbps : Math.min(plan.maxKbps, 12000);
+    const maxKbps = p.confirmed ? plan.maxKbps : Math.min(plan.maxKbps, SCREEN_MAX_KBPS);
     try {
       await p.tracks[0].applyConstraints?.({
         width: { ideal: plan.width },
@@ -393,7 +399,7 @@ const sessionList = (): Participant[] => {
 };
 
 /** Derives what I watch from the explicit clicks, autoWatchStreams and the egress level, and tells the SFU client. */
-export function syncVideo(): void {
+function syncVideo(): void {
   const call = voiceCore.call();
   const sfu = voiceCore.sfu();
   if (!call || !sfu) return;
@@ -433,11 +439,7 @@ export function syncVideo(): void {
   for (const sid of now)
     if (!sharers.has(sid)) voiceCore.announce("shareStarted", list.find((p) => p.sessionId === sid)?.userId);
   for (const sid of sharers)
-    if (!now.has(sid))
-      voiceCore.announce(
-        "shareStopped",
-        voiceCore.snap().channels[call.channelId]?.find((p) => p.sessionId === sid)?.userId ?? undefined,
-      );
+    if (!now.has(sid)) voiceCore.announce("shareStopped", list.find((p) => p.sessionId === sid)?.userId);
   sharers = now;
 }
 
@@ -544,6 +546,12 @@ function onEvent(_guildId: string, e: GuildEvent): void {
     lastWanted = null;
     syncVideo();
     if (e.level === "warn") void reapply();
+    // Nobody can pull video any more: do not keep a camera light on or a screen captured for nobody.
+    if (e.level === "critical" || e.level === "full") {
+      if (cam || scr) patch({ videoError: "guild.video.egress.noVideo" });
+      void stopCamera();
+      void stopShare();
+    }
   }
 }
 

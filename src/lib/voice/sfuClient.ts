@@ -255,6 +255,7 @@ export class SfuClient {
         await pc.setRemoteDescription(res.sessionDescription);
         items.forEach((it, i) => this.published.set(it.trackName, { tx: txs[i], mid: txs[i].mid ?? String(i) }));
       } catch (e) {
+        await this.rollback(pc);
         for (const tx of txs) this.stopTx(tx);
         throw e;
       }
@@ -269,16 +270,21 @@ export class SfuClient {
       for (const [n] of items) this.published.delete(n);
       if (!pc || this.closed || !items.length) return;
       for (const [, p] of items) this.stopTx(p!.tx);
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
-      const res = await this.o.tracks("close", {
-        sessionDescription: { type: "offer", sdp: offer.sdp ?? pc.localDescription?.sdp ?? "" },
-        tracks: items.map(([, p]) => ({ mid: p!.mid })),
-      });
-      this.assertOk(res);
-      if (this.closed) return;
-      if (res.sessionDescription?.type === "answer") await pc.setRemoteDescription(res.sessionDescription);
-      else if (res.sessionDescription?.type === "offer") await this.answer(pc, res.sessionDescription);
+      try {
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        const res = await this.o.tracks("close", {
+          sessionDescription: { type: "offer", sdp: offer.sdp ?? pc.localDescription?.sdp ?? "" },
+          tracks: items.map(([, p]) => ({ mid: p!.mid })),
+        });
+        this.assertOk(res);
+        if (this.closed) return;
+        if (res.sessionDescription?.type === "answer") await pc.setRemoteDescription(res.sessionDescription);
+        else if (res.sessionDescription?.type === "offer") await this.answer(pc, res.sessionDescription);
+      } catch (e) {
+        await this.rollback(pc);
+        throw e;
+      }
     });
   }
 
@@ -315,6 +321,16 @@ export class SfuClient {
       tx.setCodecPreferences(orderCodecs(caps, pref) as RTCRtpCodec[]);
     } catch {
       /* the browser keeps its default order */
+    }
+  }
+
+  /** A refused offer leaves the connection in have-local-offer, where the next pull's remote offer would fail. */
+  private async rollback(pc: RTCPeerConnection): Promise<void> {
+    if (pc.signalingState !== "have-local-offer") return;
+    try {
+      await pc.setLocalDescription({ type: "rollback" });
+    } catch {
+      /* nothing more to undo */
     }
   }
 
@@ -380,6 +396,7 @@ export class SfuClient {
     this.desiredVideo.clear();
     this.pulledVideo.clear();
     this.midToVideo.clear();
+    this.prevBytes.clear();
     this.published.clear();
   }
 
@@ -423,7 +440,10 @@ export class SfuClient {
   private forgetVideo(key: string): void {
     const mid = this.pulledVideo.get(key);
     this.pulledVideo.delete(key);
-    if (mid) this.midToVideo.delete(mid);
+    if (mid) {
+      this.midToVideo.delete(mid);
+      this.prevBytes.delete(mid);
+    }
     this.videoFailures.delete(key);
     this.reporter.forget(key);
     const t = this.desiredVideo.get(key) ?? splitVKey(key);
@@ -474,13 +494,7 @@ export class SfuClient {
       const n = (this.videoFailures.get(item[0]) ?? 0) + 1;
       this.videoFailures.set(item[0], n);
       if (n > this.o.pullRetries) dead.push(item);
-      else {
-        const timer = setTimeout(() => {
-          this.retryTimers.delete(timer);
-          if (this.desiredVideo.has(item[0])) this.enqueue(() => this.reconcile());
-        }, this.o.pullRetryMs * n);
-        this.retryTimers.add(timer);
-      }
+      else this.retryLater(n, () => this.desiredVideo.has(item[0]));
     }
     if (dead.length) fail("unavailable", dead);
   }
@@ -515,10 +529,14 @@ export class SfuClient {
     const n = (this.failures.get(sid) ?? 0) + 1;
     this.failures.set(sid, n);
     if (n > this.o.pullRetries) return;
+    this.retryLater(n, () => this.desired.has(sid));
+  }
+
+  private retryLater(attempt: number, stillWanted: () => boolean): void {
     const timer = setTimeout(() => {
       this.retryTimers.delete(timer);
-      if (this.desired.has(sid)) this.enqueue(() => this.reconcile());
-    }, this.o.pullRetryMs * n);
+      if (stillWanted()) this.enqueue(() => this.reconcile());
+    }, this.o.pullRetryMs * attempt);
     this.retryTimers.add(timer);
   }
 

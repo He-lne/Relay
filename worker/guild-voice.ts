@@ -45,6 +45,8 @@ export const MAX_SHARES = 2;
 export const WARN_PULL_KBPS = 8000;
 /** Admission control: a new pull is refused when the guild's whole rate x this many seconds exceeds what is left. */
 export const ADMISSION_S = 600;
+/** A pull reserved but never bound to an SFU mid is released by the tick after this long. */
+const UNBOUND_PULL_MS = 10 * 60_000;
 /** Viewer rate-reports over 1.5x the declared rate count; two distinct reporters force the stream closed. */
 const ANOMALY_FACTOR = 1.5;
 const REPORTERS_TO_CLOSE = 2;
@@ -632,9 +634,7 @@ export class VoiceHub {
 
   /** Closes every video/share-audio pull (the video budget is spent). Voice is untouched. */
   private closeAllVideo(reason: string): void {
-    const pulls = this.h.sql
-      .exec("SELECT * FROM voice_pull WHERE kind != 'audio' ORDER BY kbps DESC")
-      .toArray() as unknown as PullRow[];
+    const pulls = this.h.sql.exec("SELECT * FROM voice_pull WHERE kind != 'audio'").toArray() as unknown as PullRow[];
     if (!pulls.length) return;
     for (const c of new Set(pulls.map((p) => p.channel_id))) this.accrue(c);
     this.dropPulls(pulls, reason);
@@ -665,6 +665,8 @@ export class VoiceHub {
 
     const { fraction, capKb } = await h.budget();
     this.noteLevel(egressLevel(fraction));
+    // The budget read awaited: the seat may have ended meanwhile, and a reservation for a gone seat would never be released.
+    if (this.row(userId)?.session_id !== sessionId) fail(403, "You are not in this voice channel.", "not_in_call");
     if (fraction >= 1) fail(429, "Voice is paused to stay inside the free plan. Try again later.", "voice_limit");
     if (me.srv_deafened) fail(403, "You are server deafened.", "deafened");
     const bySession = new Map(this.rows(channelId).map((r) => [r.session_id, r]));
@@ -1053,6 +1055,15 @@ export class VoiceHub {
       } else if (r.grace_until !== null) {
         this.h.sql.exec("UPDATE voice SET grace_until = NULL WHERE user_id = ?1", r.user_id);
       }
+    }
+    // A reservation the SFU never answered (timeout, lost response) has no mid, so no unwatch can ever end it: it would
+    // be charged and keep the 60 s alarm running until the viewer leaves. Release it after UNBOUND_PULL_MS.
+    const stale = this.h.sql
+      .exec("SELECT * FROM voice_pull WHERE mid IS NULL AND since < ?1", now - UNBOUND_PULL_MS)
+      .toArray() as unknown as PullRow[];
+    if (stale.length) {
+      for (const c of new Set(stale.map((p) => p.channel_id))) this.accrue(c, now);
+      this.dropPulls(stale, undefined, false);
     }
     for (const c of new Set(this.rows().map((r) => r.channel_id))) this.accrue(c, now);
     // Flush FIRST and wait: the budget read must include what was just accrued, or the check lags a whole tick.

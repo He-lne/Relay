@@ -42,6 +42,13 @@ export function VideoTile(p: VideoTileProps) {
     if (v.srcObject !== p.stream) v.srcObject = p.stream;
     if (p.stream) void v.play?.().catch(() => {});
   }, [p.stream]);
+  // Let go of the decoder when the tile goes away (the tracks themselves belong to the store).
+  useEffect(() => {
+    const v = vid.current;
+    return () => {
+      if (v) v.srcObject = null;
+    };
+  }, []);
   useEffect(() => {
     const on = () => setFs(document.fullscreenElement === box.current);
     document.addEventListener("fullscreenchange", on);

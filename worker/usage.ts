@@ -47,8 +47,6 @@ export type EgressLevel = Level | "full";
 /** Fraction of the binding voice meter (today vs 25 GB, last 30 days vs 850 GB) to the level clients see. */
 export const egressLevel = (fraction: number): EgressLevel =>
   fraction >= 1 ? "full" : fraction >= CRITICAL_AT ? "critical" : fraction >= WARN_AT ? "warn" : "ok";
-export const voiceFraction = (dayKb: number, monthKb: number): number =>
-  Math.max(dayKb / DAILY_BUDGET.voiceKb, monthKb / MONTHLY_VOICE_KB);
 
 export async function readUsage(env: Env) {
   const { results } = await env.DB.prepare(
