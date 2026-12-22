@@ -1,0 +1,110 @@
+import { request } from "../api";
+import type {
+  ChannelInfo,
+  GuildMessage,
+  GuildSummary,
+  InvitePreviewInfo,
+  InviteRow,
+  MemberEntry,
+  MemberUser,
+  SealRow,
+  Structure,
+} from "../../../shared/types/guilds";
+import type { KeyringApi, SealBody } from "./keyring";
+
+const g = (id: string) => `/api/guilds/${id}`;
+const body = (method: string, b: unknown) => ({ method, body: b });
+
+/** Thin typed wrapper over the guild routes. All payloads are ciphertext or structure; nothing here sees plaintext. */
+export const guildApi = {
+  list: () => request<{ guilds: GuildSummary[] }>("/api/guilds").then((r) => r.guilds),
+  create: (b: { id: string; name: string; channel: { id: string; name: string; type: string; seals: SealBody[] } }) =>
+    request<{ guild: GuildSummary }>("/api/guilds", body("POST", b)).then((r) => r.guild),
+  structure: (id: string) => request<{ structure: Structure }>(`${g(id)}/structure`).then((r) => r.structure),
+  patch: (id: string, b: { name?: string; rules?: string }) => request<{ ok: true }>(g(id), body("PATCH", b)),
+  leave: (id: string) => request<{ ok: true }>(`${g(id)}/leave`, { method: "POST" }),
+  transfer: (id: string, userId: string) => request<{ ok: true }>(`${g(id)}/owner`, body("POST", { userId })),
+
+  members: (id: string) => request<{ members: MemberEntry[]; users: MemberUser[] }>(`${g(id)}/members`),
+  kick: (id: string, userId: string) => request<{ ok: true }>(`${g(id)}/members/${userId}`, { method: "DELETE" }),
+  setRole: (id: string, userId: string, roleId: string, add: boolean) =>
+    request<{ ok: true }>(`${g(id)}/members/${userId}/roles/${roleId}`, body("PUT", { add })),
+  ban: (id: string, userId: string) => request<{ ok: true }>(`${g(id)}/bans`, body("POST", { userId })),
+  unban: (id: string, userId: string) => request<{ ok: true }>(`${g(id)}/bans/${userId}`, { method: "DELETE" }),
+  bans: (id: string) => request<{ bans: { userId: string }[] }>(`${g(id)}/bans`).then((r) => r.bans),
+
+  invites: (id: string) => request<{ invites: InviteRow[] }>(`${g(id)}/invites`).then((r) => r.invites),
+  createInvite: (id: string, b: { maxUses?: number; expiresInHours?: number }) =>
+    request<{ invite: { code: string; expiresAt: number; maxUses: number } }>(`${g(id)}/invites`, body("POST", b)).then(
+      (r) => r.invite,
+    ),
+  revokeInvite: (id: string, code: string) => request<{ ok: true }>(`${g(id)}/invites/${code}`, { method: "DELETE" }),
+  preview: (code: string) =>
+    request<{ invite: InvitePreviewInfo }>(`/api/guilds/invite/${code}`).then((r) => r.invite),
+  join: (code: string) =>
+    request<{ guildId: string }>(`/api/guilds/invite/${code}/join`, body("POST", { accept: true })),
+
+  createRole: (id: string, b: { name: string; color?: string | null; perms: number }) =>
+    request<{ role: Structure["roles"][number] }>(`${g(id)}/roles`, body("POST", b)).then((r) => r.role),
+  editRole: (id: string, roleId: string, b: { name?: string; color?: string | null; perms?: number; position?: number }) =>
+    request<{ ok: true }>(`${g(id)}/roles/${roleId}`, body("PATCH", b)),
+  deleteRole: (id: string, roleId: string) => request<{ ok: true }>(`${g(id)}/roles/${roleId}`, { method: "DELETE" }),
+  createCategory: (id: string, name: string) =>
+    request<{ category: Structure["categories"][number] }>(`${g(id)}/categories`, body("POST", { name })).then(
+      (r) => r.category,
+    ),
+
+  createChannel: (
+    id: string,
+    b: {
+      id: string;
+      name: string;
+      type: string;
+      categoryId?: string | null;
+      topic?: string;
+      isPrivate?: boolean;
+      seals: SealBody[];
+    },
+  ) => request<{ channel: ChannelInfo }>(`${g(id)}/channels`, body("POST", b)).then((r) => r.channel),
+  editChannel: (id: string, channelId: string, b: Record<string, unknown>) =>
+    request<{ ok: true }>(`${g(id)}/channels/${channelId}`, body("PATCH", b)),
+  deleteChannel: (id: string, channelId: string) =>
+    request<{ ok: true }>(`${g(id)}/channels/${channelId}`, { method: "DELETE" }),
+  overrides: (id: string, channelId: string) =>
+    request<{ overrides: { kind: "role" | "user"; target: string; allow: number; deny: number }[] }>(
+      `${g(id)}/channels/${channelId}/overrides`,
+    ).then((r) => r.overrides),
+  setOverride: (
+    id: string,
+    channelId: string,
+    b: { kind: "role" | "user"; target: string; allow?: number; deny?: number; clear?: boolean },
+  ) => request<unknown>(`${g(id)}/channels/${channelId}/overrides`, body("PUT", b)),
+
+  messages: (id: string, channelId: string, before?: number | null) =>
+    request<{ messages: GuildMessage[] }>(
+      `${g(id)}/channels/${channelId}/messages${before ? `?before=${before}` : ""}`,
+    ).then((r) => r.messages),
+  send: (id: string, channelId: string, b: { body: string; epoch: number; clientId: string; replyTo?: number | null }) =>
+    request<{ message: GuildMessage }>(`${g(id)}/channels/${channelId}/messages`, body("POST", b)).then((r) => r.message),
+  markRead: (id: string, channelId: string, messageId: number) =>
+    request<{ lastReadId: number }>(`${g(id)}/channels/${channelId}/read`, body("POST", { messageId })),
+
+  // key plumbing, used by the Keyring
+  keys: (id: string, channelId: string) =>
+    request<{ epoch: number; keys: SealRow[] }>(`${g(id)}/channels/${channelId}/keys`),
+  keyless: (id: string, channelId: string) => request<{ users: string[] }>(`${g(id)}/channels/${channelId}/keyless`),
+  viewers: (id: string, channelId: string) => request<{ users: string[] }>(`${g(id)}/channels/${channelId}/viewers`),
+  putKeys: (id: string, channelId: string, epoch: number, seals: SealBody[]) =>
+    request<{ inserted: number }>(`${g(id)}/channels/${channelId}/keys`, body("POST", { epoch, seals })),
+  rotate: (id: string, channelId: string, expectedEpoch: number, seals: SealBody[]) =>
+    request<{ epoch: number }>(`${g(id)}/channels/${channelId}/rotate`, body("POST", { expectedEpoch, seals })),
+} satisfies Record<string, unknown>;
+
+export const keyringApi: KeyringApi = {
+  keys: guildApi.keys,
+  members: guildApi.members,
+  keyless: guildApi.keyless,
+  viewers: guildApi.viewers,
+  putKeys: guildApi.putKeys,
+  rotate: guildApi.rotate,
+};
