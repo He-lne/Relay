@@ -15,7 +15,7 @@
     {
       "binding": "DB",
       "database_name": "relay-chat-db",
-      "database_id": "77a013af-35e5-4921-aa5b-9ffba2b50554",
+      "database_id": "bc411bcd-6dd3-4e92-800e-ae19f45e263a",
       "migrations_dir": "migrations",
     },
   ],
