@@ -34,6 +34,9 @@ export function ensureStructureSchema(sql: SqlStorage): void {
   // Older guilds were created without this column (CREATE TABLE IF NOT EXISTS will not add it).
   const has = sql.exec("SELECT 1 FROM pragma_table_info('channels') WHERE name = 'slow_mode'").toArray().length > 0;
   if (!has) sql.exec("ALTER TABLE channels ADD COLUMN slow_mode INTEGER NOT NULL DEFAULT 0");
+  // Per-server nickname (Phase 7b). Same guarded, idempotent pattern; null = no nickname.
+  const hasNick = sql.exec("SELECT 1 FROM pragma_table_info('members') WHERE name = 'nickname'").toArray().length > 0;
+  if (!hasNick) sql.exec("ALTER TABLE members ADD COLUMN nickname TEXT");
 }
 
 export const DEFAULT_EVERYONE_PERMS =

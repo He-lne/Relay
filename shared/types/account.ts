@@ -25,6 +25,12 @@ export interface Me extends User {
   bio: string;
   settings: Settings;
   statusText: string;
+  /** Extra public profile fields (null = unset). A status past its expiry reads as empty. */
+  pronouns: string | null;
+  statusEmoji: string | null;
+  statusExpiresAt: number | null;
+  bannerColor: string | null;
+  profileAccent: string | null;
   /** Two-step verification is on. */
   twoFactor: boolean;
 }
@@ -56,6 +62,11 @@ export interface Profile extends User {
   lastSeenAt: number | null;
   createdAt: number;
   statusText: string;
+  pronouns: string | null;
+  statusEmoji: string | null;
+  statusExpiresAt: number | null;
+  bannerColor: string | null;
+  profileAccent: string | null;
   /** They turned on Do Not Disturb. */
   dnd: boolean;
 }

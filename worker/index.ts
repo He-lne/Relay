@@ -135,7 +135,8 @@ async function route(request: Request, env: Env, url: URL): Promise<Response> {
     return blockUser(request, env, match[1]);
   if ((match = p.match(new RegExp(`^/api/users/${ID}/unblock$`))) && m === "POST")
     return unblockUser(request, env, match[1]);
-  if ((match = p.match(new RegExp(`^/api/users/${ID}$`))) && m === "GET") return getProfile(request, env, match[1]);
+  if ((match = p.match(new RegExp(`^/api/users/${ID}(?:/profile)?$`))) && m === "GET")
+    return getProfile(request, env, match[1]);
   if ((match = p.match(new RegExp(`^/api/users/${ID}/avatar$`))) && m === "GET")
     return getAvatar(request, env, match[1]);
 

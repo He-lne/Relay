@@ -30,13 +30,16 @@ export async function getProfile(request: Request, env: Env, userId: string): Pr
   // (not strangers, and not someone whose message request you haven't accepted).
   const row = await env.DB.prepare(
     `SELECT id, username, display_name, avatar_version, bio, last_seen_at, created_at, settings, status_text,
+            pronouns, status_emoji, status_expires_at, banner_color, profile_accent,
             (SELECT settings FROM users WHERE id = ?2) AS my_settings,
             (id = ?2 OR EXISTS (
               SELECT 1 FROM room_members a
                 JOIN room_members b ON b.room_id = a.room_id AND b.user_id = ?2
                 JOIN rooms r ON r.id = a.room_id AND r.status = 'accepted'
                WHERE a.user_id = users.id)) AS contact
-       FROM users WHERE id = ?1 AND suspended_at IS NULL`,
+       FROM users WHERE id = ?1 AND suspended_at IS NULL
+        AND (id = ?2 OR NOT EXISTS (SELECT 1 FROM blocks b
+           WHERE (b.blocker_id = ?2 AND b.blocked_id = users.id) OR (b.blocker_id = users.id AND b.blocked_id = ?2)))`,
   )
     .bind(userId, me.id)
     .first<{
@@ -49,10 +52,18 @@ export async function getProfile(request: Request, env: Env, userId: string): Pr
       created_at: number;
       settings: string;
       status_text: string;
+      pronouns: string | null;
+      status_emoji: string | null;
+      status_expires_at: number | null;
+      banner_color: string | null;
+      profile_accent: string | null;
       my_settings: string | null;
       contact: number;
     }>();
+  // Also 404 when either side blocked the other, so a block hides the profile exactly like search does.
   if (!row) throw new HttpError(404, "User not found.");
+  // Expired status is filtered here at read time and never written back.
+  const live = row.status_expires_at === null || row.status_expires_at > Date.now();
   // Hidden if either side chose "Last seen: nobody" (it works both ways, like Telegram).
   const hidden =
     row.id !== me.id &&
@@ -64,7 +75,12 @@ export async function getProfile(request: Request, env: Env, userId: string): Pr
     bio: row.bio,
     lastSeenAt: contact ? row.last_seen_at : null,
     createdAt: row.created_at,
-    statusText: row.status_text ?? "",
+    statusText: live ? (row.status_text ?? "") : "",
+    pronouns: row.pronouns,
+    statusEmoji: live ? row.status_emoji : null,
+    statusExpiresAt: live ? row.status_expires_at : null,
+    bannerColor: row.banner_color,
+    profileAccent: row.profile_accent,
     dnd: parseSettings(row.settings).presence === "dnd",
   };
   return json({ profile });

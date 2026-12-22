@@ -121,7 +121,7 @@ export async function getSessionUser(request: Request, env: Env): Promise<Sessio
 /** The signed-in user's full profile including private settings. */
 export async function loadMe(env: Env, userId: string): Promise<Me> {
   const row = await env.DB.prepare(
-    "SELECT id, username, display_name, role, super_admin, avatar_version, bio, settings, status_text, totp_secret IS NOT NULL AS two_factor FROM users WHERE id = ?1",
+    "SELECT id, username, display_name, role, super_admin, avatar_version, bio, settings, status_text, pronouns, status_emoji, status_expires_at, banner_color, profile_accent, totp_secret IS NOT NULL AS two_factor FROM users WHERE id = ?1",
   )
     .bind(userId)
     .first<{
@@ -134,9 +134,16 @@ export async function loadMe(env: Env, userId: string): Promise<Me> {
       bio: string;
       settings: string;
       status_text: string;
+      pronouns: string | null;
+      status_emoji: string | null;
+      status_expires_at: number | null;
+      banner_color: string | null;
+      profile_accent: string | null;
       two_factor: number;
     }>();
   if (!row) throw new HttpError(401, "Please sign in.");
+  // Expired status is filtered at read time and never written back here.
+  const live = row.status_expires_at === null || row.status_expires_at > Date.now();
   return {
     id: row.id,
     username: row.username,
@@ -146,7 +153,12 @@ export async function loadMe(env: Env, userId: string): Promise<Me> {
     avatarVersion: row.avatar_version,
     bio: row.bio,
     settings: parseSettings(row.settings),
-    statusText: row.status_text ?? "",
+    statusText: live ? (row.status_text ?? "") : "",
+    pronouns: row.pronouns,
+    statusEmoji: live ? row.status_emoji : null,
+    statusExpiresAt: live ? row.status_expires_at : null,
+    bannerColor: row.banner_color,
+    profileAccent: row.profile_accent,
     twoFactor: row.two_factor === 1,
   };
 }

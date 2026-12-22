@@ -217,7 +217,19 @@ export class Guild extends DurableObject<Env> {
     }
   }
 
-  members(actor: string): { userId: string; joinedAt: number; roleIds: string[] }[] {
+  /**
+   * Sets or clears a nickname. Yourself: always. Someone else: manageRoles AND you outrank them (owner exempt).
+   * The Worker has already sanitised the text and run the impersonation check (names live in D1, not here).
+   */
+  setNickname(actor: string, target: string, nickname: string | null): void {
+    if (target === actor) this.member(actor);
+    else this.authorize(actor, "manageRoles", target);
+    if (!isMember(this.sql, target)) fail(404, "Not found.");
+    this.sql.exec("UPDATE members SET nickname = ?2 WHERE user_id = ?1", target, nickname);
+    this.broadcastAll({ type: "member-nick", userId: target, nickname });
+  }
+
+  members(actor: string): { userId: string; joinedAt: number; roleIds: string[]; nickname: string | null }[] {
     this.member(actor);
     const roles = new Map<string, string[]>();
     for (const r of this.sql.exec("SELECT user_id, role_id FROM member_roles").toArray()) {
@@ -226,12 +238,13 @@ export class Guild extends DurableObject<Env> {
       roles.set(r.user_id as string, list);
     }
     return this.sql
-      .exec("SELECT user_id, joined_at FROM members ORDER BY joined_at")
+      .exec("SELECT user_id, joined_at, nickname FROM members ORDER BY joined_at")
       .toArray()
       .map((r) => ({
         userId: r.user_id as string,
         joinedAt: r.joined_at as number,
         roleIds: roles.get(r.user_id as string) ?? [],
+        nickname: (r.nickname as string | null) ?? null,
       }));
   }
 
@@ -1492,6 +1505,7 @@ const RPC_METHODS = [
   "removeMember",
   "authorize",
   "members",
+  "setNickname",
   "structure",
   "listChannels",
   "createChannel",

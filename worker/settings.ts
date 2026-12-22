@@ -1,4 +1,14 @@
-import { canWrite, checkValue, getDef, MAX_BLOB_BYTES, REGISTRY, type Rank, type Values } from "../shared/settings";
+import {
+  canWrite,
+  checkBlobLimits,
+  checkValue,
+  getDef,
+  MAX_BLOB_BYTES,
+  MAX_PER_SCOPE_IDS,
+  REGISTRY,
+  type Rank,
+  type Values,
+} from "../shared/settings";
 import { audit } from "./admin";
 import { rateLimit, requireUser, type SessionUser } from "./auth";
 import type { Env } from "./env";
@@ -51,8 +61,15 @@ async function putMine(request: Request, env: Env): Promise<Response> {
     object({ blob: string(BODY_MAX_CHARS, { raw: true, min: 1 }), version: int(0, Number.MAX_SAFE_INTEGER) }),
     BODY_MAX_CHARS + 200,
   );
-  if (new TextEncoder().encode(body.blob).length > MAX_BLOB_BYTES) {
-    throw new HttpError(413, "Settings are too large.");
+  const fits = checkBlobLimits(body.blob);
+  if (!fits.ok) {
+    throw new HttpError(
+      413,
+      fits.problem === "bytes"
+        ? `Settings are too large (the limit is ${MAX_BLOB_BYTES / 1024} KB).`
+        : `Too many per-server or per-channel overrides (the limit is ${MAX_PER_SCOPE_IDS} each).`,
+      "blob_too_large",
+    );
   }
   const expected = body.version;
   const now = Date.now();

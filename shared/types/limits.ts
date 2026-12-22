@@ -4,7 +4,7 @@ export const LIMITS = {
   usernameMin: 3,
   usernameMax: 20,
   displayNameMax: 40,
-  bioMax: 160,
+  bioMax: 300,
   passwordMin: 8,
   passwordMax: 128,
   messageMax: 4000,

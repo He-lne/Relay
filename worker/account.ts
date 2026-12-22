@@ -13,9 +13,20 @@ import { loadMe, parseSettings, rateLimit, requireUser, type SessionUser } from 
 import { authHashFor, fromB64Url, onlyKeys, parseWrapped, requireAuthKey } from "./authv2";
 import { invalidateUserRooms, lobby, type Env } from "./env";
 import { HttpError, json, readJson } from "./http";
+import { int, object, optionalNullable, readBody, string, type Rule } from "./schema";
 import { readUpload } from "./media";
 import { routeSecurity, signOutOtherDevices } from "./security";
-import { str, validDisplayName } from "./validate";
+import { validDisplayName } from "./validate";
+
+import {
+  cleanHex,
+  cleanLine,
+  cleanMultiline,
+  cleanStatus,
+  isSingleEmoji,
+  PROFILE_LIMITS,
+  PROFILE_PATCHES_PER_HOUR,
+} from "../shared/profile";
 
 const FIFTEEN_MIN = 15 * 60 * 1000;
 
@@ -50,36 +61,108 @@ async function announceProfileChange(env: Env, userId: string): Promise<void> {
   );
 }
 
+/** A value the handler validates itself (the settings patch). */
+const anyValue: Rule<unknown> = { parse: (v) => v };
+const hour = 60 * 60 * 1000;
+
+/** Strict body: unknown fields are rejected; null clears an optional profile field. */
+const profileBody = object({
+  displayName: optionalNullable(string(LIMITS.displayNameMax * 4, { raw: true })),
+  bio: optionalNullable(string(PROFILE_LIMITS.bioMax * 4, { raw: true })),
+  statusText: optionalNullable(string(PROFILE_LIMITS.statusTextMax * 8, { raw: true })),
+  statusEmoji: optionalNullable(string(64, { raw: true })),
+  statusExpiresAt: optionalNullable(int(0, Number.MAX_SAFE_INTEGER)),
+  pronouns: optionalNullable(string(PROFILE_LIMITS.pronounsMax * 4, { raw: true })),
+  bannerColor: optionalNullable(string(16, { raw: true })),
+  profileAccent: optionalNullable(string(16, { raw: true })),
+  settings: optionalNullable(anyValue),
+});
+
+function bad(why: string): never {
+  throw new HttpError(400, why);
+}
+
 async function updateProfile(request: Request, env: Env, me: User): Promise<Response> {
-  const body = await readJson<{ displayName?: unknown; bio?: unknown; settings?: unknown; statusText?: unknown }>(
-    request,
-  );
+  const body = await readBody(request, profileBody, 8_000);
+  const now = Date.now();
   const sets: Frag[] = [];
   const binds: unknown[] = [];
   let publicChange = false;
   let dndChanged = false;
+  const touchesProfile = Object.keys(body).some((k) => k !== "settings");
+  // Only profile edits count against the hourly cap (settings toggles ride the same endpoint).
+  if (touchesProfile) await rateLimit(env, `profile:${me.id}`, PROFILE_PATCHES_PER_HOUR, hour);
 
-  if (body.displayName !== undefined) {
+  if (body.displayName !== undefined && body.displayName !== null) {
     sets.push(frag("display_name = ?"));
-    binds.push(validDisplayName(body.displayName, me.username));
+    binds.push(validDisplayName(cleanLine(body.displayName), me.username));
     publicChange = true;
   }
   if (body.bio !== undefined) {
-    const bio = str(body.bio).trim();
-    if (bio.length > LIMITS.bioMax) throw new HttpError(400, `Bio can be at most ${LIMITS.bioMax} characters.`);
+    const bio = cleanMultiline(body.bio ?? "");
+    if (bio.length > PROFILE_LIMITS.bioMax) bad(`Bio can be at most ${PROFILE_LIMITS.bioMax} characters.`);
     sets.push(frag("bio = ?"));
     binds.push(bio);
   }
+  const statusTouched =
+    body.statusText !== undefined || body.statusEmoji !== undefined || body.statusExpiresAt !== undefined;
   if (body.statusText !== undefined) {
-    const statusText = str(body.statusText).replace(/\s+/g, " ").trim();
-    if ([...statusText].length > LIMITS.statusMax)
-      throw new HttpError(400, `Status can be at most ${LIMITS.statusMax} characters.`);
+    const statusText = cleanStatus(body.statusText ?? "");
+    if ([...statusText].length > PROFILE_LIMITS.statusTextMax)
+      bad(`Status can be at most ${PROFILE_LIMITS.statusTextMax} characters.`);
     sets.push(frag("status_text = ?"));
     binds.push(statusText);
     publicChange = true;
   }
-  if (body.settings !== undefined) {
-    if (!body.settings || typeof body.settings !== "object") throw new HttpError(400, "Invalid settings.");
+  if (body.statusEmoji !== undefined) {
+    const e = body.statusEmoji === null ? "" : body.statusEmoji.normalize("NFC").trim();
+    if (e !== "" && !isSingleEmoji(e)) bad("Status emoji must be exactly one emoji.");
+    sets.push(frag("status_emoji = ?"));
+    binds.push(e === "" ? null : e);
+    publicChange = true;
+  }
+  if (body.statusExpiresAt !== undefined) {
+    const at = body.statusExpiresAt;
+    if (at !== null && (at <= now || at > now + PROFILE_LIMITS.statusMaxMs))
+      bad("Status expiry must be in the future and within 30 days.");
+    sets.push(frag("status_expires_at = ?"));
+    binds.push(at);
+    publicChange = true;
+  }
+  if (!statusTouched) {
+    // Opportunistic cleanup of an expired status, on a write that is happening anyway (never on reads).
+    sets.push(
+      frag(
+        "status_text = CASE WHEN status_expires_at IS NOT NULL AND status_expires_at <= ? THEN '' ELSE status_text END",
+      ),
+      frag(
+        "status_emoji = CASE WHEN status_expires_at IS NOT NULL AND status_expires_at <= ? THEN NULL ELSE status_emoji END",
+      ),
+      frag("status_expires_at = CASE WHEN status_expires_at <= ? THEN NULL ELSE status_expires_at END"),
+    );
+    binds.push(now, now, now);
+  }
+  if (body.pronouns !== undefined) {
+    const p = body.pronouns === null ? "" : cleanLine(body.pronouns);
+    if ([...p].length > PROFILE_LIMITS.pronounsMax)
+      bad(`Pronouns can be at most ${PROFILE_LIMITS.pronounsMax} characters.`);
+    sets.push(frag("pronouns = ?"));
+    binds.push(p === "" ? null : p);
+  }
+  for (const [key, col] of [
+    ["bannerColor", frag("banner_color = ?")],
+    ["profileAccent", frag("profile_accent = ?")],
+  ] as const) {
+    const v = body[key];
+    if (v === undefined) continue;
+    const hex = v === null || v === "" ? null : cleanHex(v);
+    if (v !== null && v !== "" && !hex) bad("Colors must be hex like #aabbcc.");
+    sets.push(col);
+    binds.push(hex);
+  }
+  if (body.settings !== undefined && body.settings !== null) {
+    if (typeof body.settings !== "object" || Array.isArray(body.settings))
+      throw new HttpError(400, "Invalid settings.");
     const current = (await loadMe(env, me.id)).settings;
     const patch = body.settings as Partial<Record<keyof Settings, unknown>>;
     const next: Settings = parseSettings(JSON.stringify({ ...current, ...patch }));
