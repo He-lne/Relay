@@ -49,3 +49,6 @@
 
 - Shipped core: markdown, mentions (+metadata), reply/edit/delete/react UI, pins, drafts, local search, slow mode. Deferred (infrastructure or product rules needed): stickers, GIF picker, polls in servers, embeds, scheduled messages, reminders, disappearing/view-once, custom emoji, syntax highlighting. Why: each needs R2/proxy/cron design that deserves its own audit; claiming them half-done would be worse than listing them.
 - Mention metadata sent beside ciphertext (who is pinged, never content) so the server can count unread mentions without reading messages.
+
+## Phase 5 scope
+- Voice on the SFU built against a mock; no E2E voice (deferred, stated in UI); in-tab PTT only; 10 participants max per voice channel; join stops at 25 GB/day estimated egress. Why: the real SFU cannot be reached without a Cloudflare login, and a half-working SFrame is worse than an honest "encrypted in transit".
