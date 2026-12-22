@@ -5,6 +5,7 @@ import {
   compute,
   canEditRole,
   P,
+  withTimeout,
   type ChannelOverrides,
   type MemberContext,
   type Role,
@@ -110,5 +111,69 @@ describe("role hierarchy", () => {
     expect(canEditRole(ctxM, { ...target, position: 6 }, P.send)).toBe(false); // same level
     expect(canEditRole(ctx({ roles: [mod] }), target, P.send)).toBe(false); // no manageRoles
     expect(canEditRole(ctx({ isOwner: true }), { ...target, position: 99 }, ALL)).toBe(true);
+  });
+});
+
+describe("Phase 8 bits", () => {
+  const names = ["timeout", "viewAudit", "manageWebhooks", "manageInvites", "useCommands"] as const;
+  it("do not overlap any other bit and ALL stays inside 30 bits", async () => {
+    const { P: bits, ALL: all } = await import("../permissions");
+    const values = Object.values(bits);
+    expect(new Set(values).size).toBe(values.length);
+    for (const v of values) expect(v & (v - 1)).toBe(0);
+    expect(all < 2 ** 30).toBe(true);
+    expect(all).toBe(values.reduce((a, b) => a | b, 0));
+    for (const n of names) expect(all & bits[n]).toBe(bits[n]);
+  });
+  it("admin and owner hold every new bit, plain members hold none", () => {
+    const owner = compute(ctx({ isOwner: true }), none);
+    const adm = compute(ctx({ roles: [admin] }), none);
+    for (const n of names) {
+      expect(can(owner, P[n])).toBe(true);
+      expect(can(adm, P[n])).toBe(true);
+      expect(can(compute(ctx(), none), P[n])).toBe(false);
+    }
+  });
+  it("withTimeout strips write bits but keeps view; admins are immune", async () => {
+    const { withTimeout } = await import("../permissions");
+    const perms = P.view | P.send | P.react | P.manageMessages;
+    const t = withTimeout(perms, true);
+    expect(can(t, P.view)).toBe(true);
+    expect(can(t, P.send)).toBe(false);
+    expect(can(t, P.react)).toBe(false);
+    expect(can(t, P.manageMessages)).toBe(true);
+    expect(withTimeout(perms, false)).toBe(perms);
+    expect(withTimeout(ALL, true)).toBe(ALL);
+  });
+});
+
+describe("Phase 8 bits", () => {
+  const names = ["timeout", "viewAudit", "manageWebhooks", "manageInvites", "useCommands"] as const;
+  it("do not overlap any other bit and ALL stays inside 30 bits", () => {
+    const values = Object.values(P);
+    expect(new Set(values).size).toBe(values.length);
+    for (const v of values) expect(v & (v - 1)).toBe(0);
+    expect(ALL < 2 ** 30).toBe(true);
+    expect(ALL).toBe(values.reduce((a, b) => a | b, 0));
+    for (const n of names) expect(ALL & P[n]).toBe(P[n]);
+  });
+  it("admin and owner hold every new bit, plain members hold none", () => {
+    const owner = compute(ctx({ isOwner: true }), none);
+    const adm = compute(ctx({ roles: [admin] }), none);
+    for (const n of names) {
+      expect(can(owner, P[n])).toBe(true);
+      expect(can(adm, P[n])).toBe(true);
+      expect(can(compute(ctx(), none), P[n])).toBe(false);
+    }
+  });
+  it("withTimeout strips write bits but keeps view; admins are immune", () => {
+    const perms = P.view | P.send | P.react | P.manageMessages;
+    const t = withTimeout(perms, true);
+    expect(can(t, P.view)).toBe(true);
+    expect(can(t, P.send)).toBe(false);
+    expect(can(t, P.react)).toBe(false);
+    expect(can(t, P.manageMessages)).toBe(true);
+    expect(withTimeout(perms, false)).toBe(perms);
+    expect(withTimeout(ALL, true)).toBe(ALL);
   });
 });

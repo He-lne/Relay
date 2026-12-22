@@ -16,6 +16,8 @@ export interface IndexStorage {
   /** Visit every message of one server (cursor order is not meaningful). */
   scan(guildId: string, visit: (m: IndexedMessage) => void): Promise<void>;
   count(): Promise<number>;
+  /** Delete these messages of one channel (moderator removals). */
+  remove(guildId: string, channelId: string, ids: number[]): Promise<void>;
   /** Delete the `n` oldest messages by createdAt. */
   evictOldest(n: number): Promise<void>;
   clear(): Promise<void>;
@@ -32,6 +34,9 @@ export class MemoryStorage implements IndexStorage {
   }
   async count() {
     return this.map.size;
+  }
+  async remove(guildId: string, channelId: string, ids: number[]) {
+    for (const id of ids) this.map.delete(`${guildId}\u0000${channelId}\u0000${id}`);
   }
   async evictOldest(n: number) {
     const old = [...this.map.entries()].sort((a, b) => a[1].createdAt - b[1].createdAt).slice(0, n);
@@ -98,6 +103,11 @@ export class IdbStorage implements IndexStorage {
   async count() {
     return wrap((await this.db()).transaction(STORE).objectStore(STORE).count());
   }
+  async remove(guildId: string, channelId: string, ids: number[]) {
+    const tx = (await this.db()).transaction(STORE, "readwrite");
+    for (const id of ids) tx.objectStore(STORE).delete([guildId, channelId, id]);
+    await done(tx);
+  }
   async evictOldest(n: number) {
     const tx = (await this.db()).transaction(STORE, "readwrite");
     const cursor = tx.objectStore(STORE).index("createdAt").openKeyCursor();
@@ -162,6 +172,13 @@ export class SearchIndex {
     return this.storage.scan(guildId, visit);
   }
 
+  /** Forget messages that were deleted or removed, so a search can never show text the server has dropped. */
+  async remove(guildId: string, channelId: string, ids: number[]): Promise<void> {
+    if (!ids.length) return;
+    await this.storage.remove(guildId, channelId, ids);
+    this.size = null;
+  }
+
   async wipe() {
     this.size = 0;
     await this.storage.clear();
@@ -187,6 +204,16 @@ export async function indexMessages(guildId: string, channelId: string, msgs: In
     await runtime().add(guildId, channelId, msgs);
   } catch {
     // private mode or quota: search just has less to look through
+  }
+}
+
+/** Drop deleted or removed messages from the local index. Never throws; works even when indexing is off (harmless). */
+export async function unindexMessages(guildId: string, channelId: string, ids: number[]): Promise<void> {
+  if (typeof indexedDB === "undefined" || !ids.length) return;
+  try {
+    await runtime().remove(guildId, channelId, ids);
+  } catch {
+    // nothing to remove from
   }
 }
 

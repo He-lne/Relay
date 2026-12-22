@@ -28,6 +28,7 @@ import { useT } from "../i18n";
 import { loadSettingsStrings } from "../i18n/settingsStrings";
 import { loadGuildStrings } from "../i18n/guildStrings";
 import { loadSocialStrings } from "../i18n/socialStrings";
+import { loadModStrings } from "../i18n/modStrings";
 import { roomTitle } from "./RoomAvatar";
 import { Sidebar } from "./sidebar/Sidebar";
 import { ChatIcon, KeyIcon, LockIcon, Logo, WrenchIcon, XIcon } from "./ui";
@@ -43,7 +44,12 @@ const SettingsDialog = lazy(async () => {
 });
 /** Servers: the whole area, its code and its strings load together on first open. */
 const GuildShell = lazy(async () => {
-  const [m] = await Promise.all([import("./guilds/GuildShell"), loadGuildStrings(), loadSocialStrings()]);
+  const [m] = await Promise.all([
+    import("./guilds/GuildShell"),
+    loadGuildStrings(),
+    loadSocialStrings(),
+    loadModStrings(),
+  ]);
   return { default: m.GuildShell };
 });
 const CallScreen = lazy(() => import("./CallScreen").then((m) => ({ default: m.CallScreen })));

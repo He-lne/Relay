@@ -32,15 +32,34 @@ function fakeApi(users: MemberUser[]) {
       ),
     }),
     viewers: async () => ({ users: viewers() }),
-    putKeys: async (_g, _c, e, seals) => (store(e, me, seals), { inserted: seals.length }),
-    rotate: async (_g, _c, expected, seals) => {
+    putKeys: async (_g, _c, e, seals, check) => (
+      calls.putKeys.push(check),
+      store(e, me, seals),
+      { inserted: seals.length }
+    ),
+    rotate: async (_g, _c, expected, seals, check) => {
       if (expected !== epoch) throw new Error("conflict");
+      calls.rotate.push(check);
       epoch += 1;
       store(epoch, me, seals);
       return { epoch };
     },
+    reject: async (_g, _c, b) => void calls.reject.push(b),
   });
-  return { api, rows, seed: (e: number, uploader: string, s: SealBody[]) => store(e, uploader, s) };
+  const calls = {
+    putKeys: [] as (string | undefined)[],
+    rotate: [] as (string | undefined)[],
+    reject: [] as unknown[],
+  };
+  return {
+    api,
+    rows,
+    calls,
+    seed: (e: number, uploader: string, s: SealBody[], keyCheck?: string) => {
+      store(e, uploader, s);
+      if (keyCheck) rows.slice(-s.length).forEach((r) => (r.keyCheck = keyCheck));
+    },
+  };
 }
 
 describe("Keyring", () => {
@@ -124,6 +143,108 @@ describe("Keyring", () => {
     (kb as unknown as { users: Map<string, MemberUser> }).users = new Map([["a", imposter.user]]);
     await kb.load(C);
     expect(kb.hasCurrentKey(C)).toBe(false);
+  });
+});
+
+describe("Keyring key check (seal poisoning)", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("sends the key check on share and rotate, and it matches what the creator published", async () => {
+    const [a, b] = await Promise.all([person("a"), person("b")]);
+    const srv = fakeApi([a.user, b.user]);
+    const ka = new Keyring(
+      G,
+      { userId: "a", identity: a.identity },
+      srv.api("a", () => ["a", "b"]),
+    );
+    const made = await ka.newChannelKey(C, [a.user]);
+    expect(made.keyCheck).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    srv.seed(1, "a", made.seals, made.keyCheck);
+    await ka.load(C);
+    await ka.shareWithKeyless(C);
+    expect(srv.calls.putKeys).toEqual([made.keyCheck]);
+    await ka.rotate(C);
+    expect(srv.calls.rotate).toHaveLength(1);
+    expect(srv.calls.rotate[0]).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(srv.calls.rotate[0]).not.toBe(made.keyCheck);
+  });
+
+  it("a seal that fails the check is not installed, is rejected once, and a good re-seal then works", async () => {
+    const [a, b] = await Promise.all([person("a"), person("b")]);
+    const srv = fakeApi([a.user, b.user]);
+    const real = new Keyring(
+      G,
+      { userId: "a", identity: a.identity },
+      srv.api("a", () => ["a", "b"]),
+    );
+    const good = await real.newChannelKey(C, [a.user, b.user]);
+    // The same uploader seals a different key for b: valid signature, wrong key.
+    const garbage = await new Keyring(
+      G,
+      { userId: "a", identity: a.identity },
+      srv.api("a", () => ["a", "b"]),
+    ).newChannelKey(C, [b.user]);
+    srv.seed(1, "a", garbage.seals, good.keyCheck);
+    const kb = new Keyring(
+      G,
+      { userId: "b", identity: b.identity },
+      srv.api("b", () => ["a", "b"]),
+    );
+    await kb.load(C);
+    expect(kb.hasCurrentKey(C)).toBe(false);
+    expect(srv.calls.reject).toEqual([{ epoch: 1, uploader: "a" }]);
+    await kb.load(C);
+    expect(srv.calls.reject).toHaveLength(1);
+    // Someone holding the real key seals it again (as a new row from another uploader).
+    srv.rows.length = 0;
+    srv.seed(1, "a", good.seals, good.keyCheck);
+    const kb2 = new Keyring(
+      G,
+      { userId: "b", identity: b.identity },
+      srv.api("b", () => ["a", "b"]),
+    );
+    await kb2.load(C);
+    expect(kb2.hasCurrentKey(C)).toBe(true);
+  });
+
+  it("old epochs without a check still open (old clients)", async () => {
+    const [a, b] = await Promise.all([person("a"), person("b")]);
+    const srv = fakeApi([a.user, b.user]);
+    const ka = new Keyring(
+      G,
+      { userId: "a", identity: a.identity },
+      srv.api("a", () => ["a", "b"]),
+    );
+    srv.seed(1, "a", (await ka.newChannelKey(C, [a.user, b.user])).seals);
+    const kb = new Keyring(
+      G,
+      { userId: "b", identity: b.identity },
+      srv.api("b", () => ["a", "b"]),
+    );
+    await kb.load(C);
+    expect(kb.hasCurrentKey(C)).toBe(true);
+    expect(srv.calls.reject).toHaveLength(0);
+  });
+
+  it("decryptSnapshot opens a stored row with the key for its epoch (loading the channel first)", async () => {
+    const a = await person("a");
+    const srv = fakeApi([a.user]);
+    const ka = new Keyring(
+      G,
+      { userId: "a", identity: a.identity },
+      srv.api("a", () => ["a"]),
+    );
+    const made = await ka.newChannelKey(C, [a.user]);
+    srv.seed(1, "a", made.seals, made.keyCheck);
+    await ka.load(C);
+    const msg = await ka.encrypt(C, "reported text");
+    const fresh = new Keyring(
+      G,
+      { userId: "a", identity: a.identity },
+      srv.api("a", () => ["a"]),
+    );
+    expect(await fresh.decryptSnapshot(C, { ...msg, authorId: "a" })).toBe("reported text");
+    expect(await fresh.decryptSnapshot(C, { ...msg, epoch: 9, authorId: "a" })).toBeNull();
   });
 });
 

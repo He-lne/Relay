@@ -28,3 +28,9 @@ Stickers, GIF picker, polls in servers, link embeds, scheduled messages, reminde
 ## Deferred (not blocked): Phase 7 extras
 
 Local/custom fonts by name, scheduled themes, per-channel wallpapers, custom server emoji and stickers, slash-command palette, saved replies, translate-on-demand, spellcheck dictionary editor, keyboard shortcut editor, banner images and animated avatars, activity line, birthday, email digest. See DECISIONS "Phase 7 scope".
+
+## Phase 8 backend: not done in the 8a-8e slice
+
+- `manageWebhooks`, `manageInvites`, `useCommands` bits exist but gate nothing yet (8g-8i). No endpoint sets `auditRetentionDays` (8j). `PATCH /roles/everyone` has never been routable (role id must be a uuid).
+- Seal poisoning is detectable and recoverable, not preventable: the key check is public. A malicious keyholder or rotator can still disrupt; the fix is to kick them.
+- Already-subscribed voice tracks of a timed-out member are not force-closed (same limit as Phase 5); new pulls and joins are blocked.

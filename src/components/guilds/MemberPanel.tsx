@@ -1,10 +1,11 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { P } from "../../../shared/permissions";
+import { isTimedOut } from "../../lib/guilds/modActions";
 import type { MemberEntry } from "../../../shared/types/guilds";
 import { useDynamicT } from "../../i18n/core";
 import { loadIdentity } from "../../lib/identity";
 import { guildApi } from "../../lib/guilds/guildApi";
-import { banMember, kickMember, openChannel, refreshStructure, useGuilds } from "../../lib/guilds/guildStore";
+import { liftTimeout, openChannel, refreshStructure, useGuilds } from "../../lib/guilds/guildStore";
 import {
   canActOnMember,
   canAssignRole,
@@ -17,10 +18,18 @@ import { openProfileCard } from "../../lib/guilds/profileCard";
 import { liveStatus, useStatusClock } from "../../lib/profileStatus";
 import { PopMenu, type MenuItem } from "../Dialogs";
 import { AlertIcon, Avatar, MoreIcon, SearchIcon, XIcon } from "../ui";
-import { ConfirmDialog, ErrorLine, errorText } from "./dialogs";
+import { ErrorLine, errorText } from "./dialogs";
 
 const NicknameDialog = lazy(() => import("./NicknameDialog").then((m) => ({ default: m.NicknameDialog })));
+const TimeoutDialog = lazy(() => import("./mod/TimeoutDialog").then((m) => ({ default: m.TimeoutDialog })));
+const KickBanDialog = lazy(() => import("./mod/KickBanDialog").then((m) => ({ default: m.KickBanDialog })));
+const BanList = lazy(() => import("./mod/BanList").then((m) => ({ default: m.BanList })));
+const AuditLog = lazy(() => import("./mod/AuditLog").then((m) => ({ default: m.AuditLog })));
+const ReportQueue = lazy(() => import("./mod/ReportQueue").then((m) => ({ default: m.ReportQueue })));
 const SafetyNumberDialog = lazy(() => import("../SafetyNumberDialog").then((m) => ({ default: m.SafetyNumberDialog })));
+
+const modBtn =
+  "inline-flex min-h-11 items-center rounded-xl bg-zinc-100 px-3 text-sm font-medium hover:bg-zinc-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:bg-zinc-800 dark:hover:bg-zinc-700";
 
 const hasBit = (perms: number, bit: number) => (perms & bit) === bit;
 
@@ -34,11 +43,13 @@ export function MemberPanel({ onClose }: { onClose?: () => void }) {
   const activeChannel = useGuilds((s) => s.activeChannel);
   const ownerId = useGuilds((s) => s.guilds.find((g) => g.id === s.activeGuild)?.ownerId);
   const guildId = useGuilds((s) => s.activeGuild);
+  const reportsOpen = useGuilds((s) => s.reportsOpen);
 
   const [q, setQ] = useState("");
   const [meId, setMeId] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ member: MemberEntry; at: { x: number; y: number } } | null>(null);
-  const [confirm, setConfirm] = useState<{ kind: "kick" | "ban"; userId: string } | null>(null);
+  const [confirm, setConfirm] = useState<{ kind: "kick" | "ban" | "timeout"; userId: string } | null>(null);
+  const [modDlg, setModDlg] = useState<"audit" | "reports" | "bans" | null>(null);
   const [compare, setCompare] = useState<string | null>(null);
   const [nick, setNick] = useState<string | null>(null);
   const [accepted, setAccepted] = useState<Set<string>>(new Set());
@@ -109,6 +120,13 @@ export function MemberPanel({ onClose }: { onClose?: () => void }) {
         });
       }
     }
+    if (above && hasBit(perms, P.timeout)) {
+      const timed = isTimedOut(member.timeoutUntil, Date.now());
+      items.push({
+        label: t(timed ? "guild.mod.timeout.menuLift" : "guild.mod.timeout.menu"),
+        onClick: () => (timed ? void change(() => liftTimeout(id)) : setConfirm({ kind: "timeout", userId: id })),
+      });
+    }
     if (above && hasBit(perms, P.kick))
       items.push({
         label: t("guild.manage.members.kick"),
@@ -176,6 +194,31 @@ export function MemberPanel({ onClose }: { onClose?: () => void }) {
           className="min-h-11 w-full rounded-xl bg-zinc-100 pe-3 ps-9 text-sm outline-none focus:ring-2 focus:ring-accent/40 dark:bg-zinc-800"
         />
       </div>
+      {(hasBit(perms, P.viewAudit) || hasBit(perms, P.manageMessages) || hasBit(perms, P.ban)) && (
+        <div className="flex shrink-0 flex-wrap gap-2 px-4 pb-2" role="group" aria-label={t("guild.mod.tools")}>
+          {hasBit(perms, P.manageMessages) && (
+            <button type="button" onClick={() => setModDlg("reports")} className={modBtn}>
+              {t("guild.mod.tools.reports")}
+              {reportsOpen > 0 && (
+                <span className="ms-1.5 rounded-full bg-red-700 px-1.5 text-xs font-semibold text-white">
+                  <span aria-hidden="true">{reportsOpen}</span>
+                  <span className="sr-only">{t("guild.mod.tools.reportsOpen", { n: reportsOpen })}</span>
+                </span>
+              )}
+            </button>
+          )}
+          {hasBit(perms, P.viewAudit) && (
+            <button type="button" onClick={() => setModDlg("audit")} className={modBtn}>
+              {t("guild.mod.tools.audit")}
+            </button>
+          )}
+          {hasBit(perms, P.ban) && (
+            <button type="button" onClick={() => setModDlg("bans")} className={modBtn}>
+              {t("guild.mod.tools.bans")}
+            </button>
+          )}
+        </div>
+      )}
       <div className="px-4">
         <ErrorLine message={error} />
       </div>
@@ -233,6 +276,11 @@ export function MemberPanel({ onClose }: { onClose?: () => void }) {
                             </span>
                           )}
                         </span>
+                        {isTimedOut(m.timeoutUntil, now) && (
+                          <span className="block text-xs text-amber-700 dark:text-amber-400">
+                            {t("guild.mod.timedOut.tag")}
+                          </span>
+                        )}
                         {changed && (
                           <span className="flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400">
                             <AlertIcon className="size-3.5 shrink-0" />
@@ -267,24 +315,15 @@ export function MemberPanel({ onClose }: { onClose?: () => void }) {
           onClose={() => setMenu(null)}
         />
       )}
-      {confirm && (
-        <ConfirmDialog
-          title={t(confirm.kind === "kick" ? "guild.manage.members.kick" : "guild.manage.members.ban")}
-          body={
-            <>
-              <p>
-                {t(confirm.kind === "kick" ? "guild.manage.members.kickConfirm" : "guild.manage.members.banConfirm", {
-                  name: nameOf(confirm.userId),
-                })}
-              </p>
-              <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">{t("guild.manage.members.rotationNote")}</p>
-            </>
-          }
-          confirm={t(confirm.kind === "kick" ? "guild.manage.members.kick" : "guild.manage.members.ban")}
-          onClose={() => setConfirm(null)}
-          onConfirm={() => (confirm.kind === "kick" ? kickMember(confirm.userId) : banMember(confirm.userId))}
-        />
-      )}
+      <Suspense fallback={null}>
+        {confirm?.kind === "timeout" && <TimeoutDialog userId={confirm.userId} onClose={() => setConfirm(null)} />}
+        {(confirm?.kind === "kick" || confirm?.kind === "ban") && (
+          <KickBanDialog kind={confirm.kind} userId={confirm.userId} onClose={() => setConfirm(null)} />
+        )}
+        {modDlg === "audit" && <AuditLog onClose={() => setModDlg(null)} />}
+        {modDlg === "reports" && <ReportQueue onClose={() => setModDlg(null)} />}
+        {modDlg === "bans" && <BanList onClose={() => setModDlg(null)} />}
+      </Suspense>
       {nick && (
         <Suspense fallback={null}>
           <NicknameDialog userId={nick} self={nick === meId} onClose={() => setNick(null)} />

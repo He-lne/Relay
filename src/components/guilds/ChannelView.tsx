@@ -1,5 +1,16 @@
 import { settingsStore } from "../../lib/settingsStore";
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  lazy,
+  memo,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { isHexColor } from "../../../shared/types";
 import { chatTimeFormat, dayNumber, getTimeZone } from "../../lib/format";
 import { experimentalOn } from "../../lib/experimental";
@@ -9,6 +20,7 @@ import {
   deleteMessage,
   editMessage,
   loadOlder,
+  refreshStructure,
   sendMessage,
   sendTyping,
   setPinned,
@@ -21,11 +33,18 @@ import { createDraftSaver, loadGuildDraft } from "../../lib/guilds/guildDraftsSt
 import { extractMentions } from "../../lib/guilds/markdown";
 import { shownName } from "../../lib/guilds/names";
 import { openProfileCard } from "../../lib/guilds/profileCard";
-import { Avatar, PinIcon, ReplyIcon, SearchIcon, XIcon } from "../ui";
+import { isTimedOut } from "../../lib/guilds/modActions";
+import { Avatar, PinIcon, ReplyIcon, SearchIcon, TrashIcon, XIcon } from "../ui";
 import { MentionPicker, type MentionOption } from "./MentionPicker";
 import { MessageActions } from "./MessageActions";
 import { MessageContent } from "./MessageContent";
 import { PinsPanel } from "./PinsPanel";
+
+const ModDeleteDialog = lazy(() => import("./mod/ModDeleteDialog").then((m) => ({ default: m.ModDeleteDialog })));
+const BulkDeleteDialog = lazy(() => import("./mod/BulkDeleteDialog").then((m) => ({ default: m.BulkDeleteDialog })));
+const ReportDialog = lazy(() => import("./mod/ReportDialog").then((m) => ({ default: m.ReportDialog })));
+const TimeoutBanner = lazy(() => import("./mod/TimeoutBanner").then((m) => ({ default: m.TimeoutBanner })));
+const RemovedNotices = lazy(() => import("./mod/RemovedNotices").then((m) => ({ default: m.RemovedNotices })));
 
 const MAX_BYTES = 16000;
 const TYPING_TTL = 5000;
@@ -73,6 +92,7 @@ interface RowProps {
   canEdit: boolean;
   canDelete: boolean;
   canPin: boolean;
+  canReport: boolean;
   canReact: boolean;
   editing: boolean;
   confirmingDelete: boolean;
@@ -88,6 +108,7 @@ interface RowActions {
   confirmDelete(m: ShownMessage): void;
   cancelDelete(): void;
   pin(m: ShownMessage): void;
+  report(m: ShownMessage): void;
   copy(m: ShownMessage): void;
   jump(id: number): void;
 }
@@ -312,6 +333,8 @@ const MessageRow = memo(function MessageRow(p: RowProps) {
           canEdit={p.canEdit && m.text !== null}
           canDelete={p.canDelete}
           canPin={p.canPin}
+          canReport={p.canReport}
+          onReport={() => actions.report(m)}
           pinned={p.pinned}
           hasText={m.text !== null}
           onReply={() => actions.reply(m)}
@@ -357,6 +380,9 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
   const [active, setActive] = useState(0);
   const [dismissed, setDismissed] = useState<number | null>(null);
   const [confirmEveryone, setConfirmEveryone] = useState(false);
+  const [modDelete, setModDelete] = useState<ShownMessage | null>(null);
+  const [reporting, setReporting] = useState<ShownMessage | null>(null);
+  const [bulk, setBulk] = useState(false);
   const picks = useRef(new Map<string, string>());
   const pendingCaret = useRef<number | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -379,6 +405,9 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
     setShowPins(false);
     setNotice(null);
     setConfirmEveryone(false);
+    setModDelete(null);
+    setReporting(null);
+    setBulk(false);
     picks.current.clear();
     setExhausted(false);
     stick.current = true;
@@ -454,7 +483,10 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
   const slowHint = slow > 0 && !(perms !== null && (can(perms, P.manageMessages) || can(perms, P.manageChannels)));
   const bytes = useMemo(() => new TextEncoder().encode(text).length, [text]);
   const tooLong = bytes > MAX_BYTES;
+  const timeoutUntil = useGuilds((s) => s.structure?.me.timeoutUntil ?? null);
+  const timedOut = isTimedOut(timeoutUntil, Date.now());
   const blocked = waiting || !canSend;
+  const timeoutOver = useCallback(() => void refreshStructure().catch(() => {}), []);
 
   const onScroll = async () => {
     const el = scroller.current;
@@ -598,7 +630,9 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
         setEditingId(null);
         area.current?.focus();
       },
-      askDelete: (m) => setDeletingId(m.id),
+      // Someone else's message: the moderator gets a dialog with an optional reason (the author's own delete stays inline).
+      askDelete: (m) => (m.authorId !== meId && canManage ? setModDelete(m) : setDeletingId(m.id)),
+      report: (m) => setReporting(m),
       confirmDelete: (m) => {
         setDeletingId(null);
         if (channelId)
@@ -624,7 +658,7 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
         el?.focus();
       },
     }),
-    [channelId, t],
+    [channelId, t, meId, canManage],
   );
   useEffect(() => {
     if (!notice) return;
@@ -725,6 +759,7 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
         canEdit={!!meId && m.authorId === meId}
         canDelete={(!!meId && m.authorId === meId) || canManage}
         canPin={canManage}
+        canReport={!!meId && m.authorId !== meId}
         canReact={canReact}
         editing={editingId === m.id}
         confirmingDelete={deletingId === m.id}
@@ -736,9 +771,11 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
 
   const placeholder = waiting
     ? t("guild.chan.placeholderWaiting")
-    : !canSend
-      ? t("guild.chan.placeholderNoSend")
-      : t("guild.chan.placeholder", { name: channel.name });
+    : timedOut
+      ? t("guild.mod.timedOut.placeholder")
+      : !canSend
+        ? t("guild.chan.placeholderNoSend")
+        : t("guild.chan.placeholder", { name: channel.name });
 
   return (
     <section
@@ -796,6 +833,17 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
             <SearchIcon className="size-5" />
           </button>
         )}
+        {canManage && (
+          <button
+            type="button"
+            onClick={() => setBulk(true)}
+            aria-label={t("guild.mod.bulk.open")}
+            title={t("guild.mod.bulk.open")}
+            className={`inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800 ${FOCUS}`}
+          >
+            <TrashIcon className="size-5" />
+          </button>
+        )}
         <button
           type="button"
           onClick={() => setShowPins((v) => !v)}
@@ -842,6 +890,7 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
         {rows}
       </div>
 
+      <RemovedHost channelId={channelId} />
       <div className="px-4 pb-1">
         <p aria-live="polite" className="min-h-5 text-xs text-zinc-500 dark:text-zinc-400">
           {typingLine}
@@ -855,6 +904,11 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
           void submit();
         }}
       >
+        {timedOut && timeoutUntil !== null && (
+          <Suspense fallback={null}>
+            <TimeoutBanner until={timeoutUntil} onExpired={timeoutOver} />
+          </Suspense>
+        )}
         {replyTo && (
           <div className="mb-2 flex items-center gap-2 rounded-lg bg-zinc-100 ps-3 text-sm dark:bg-zinc-800">
             <span className="min-w-0 flex-1 truncate">
@@ -909,7 +963,7 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
             onPick={pickOption}
           />
         )}
-        {(error || tooLong || (!canSend && !waiting)) && (
+        {(error || tooLong || (!canSend && !waiting && !timedOut)) && (
           <p role="alert" className="mb-2 text-sm text-red-700 dark:text-red-400">
             {error ?? (tooLong ? t("guild.chan.tooLong") : t("guild.chan.noPermission"))}
           </p>
@@ -977,6 +1031,50 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
           <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{t("guild.chan.slowMode", { seconds: slow })}</p>
         )}
       </form>
+      <Suspense fallback={null}>
+        {modDelete && channelId && (
+          <ModDeleteDialog
+            channelId={channelId}
+            messageId={modDelete.id}
+            authorName={nameOf(modDelete.authorId)}
+            onClose={() => {
+              setModDelete(null);
+              area.current?.focus();
+            }}
+          />
+        )}
+        {reporting && channelId && (
+          <ReportDialog
+            channelId={channelId}
+            messageId={reporting.id}
+            authorName={nameOf(reporting.authorId)}
+            onClose={() => {
+              setReporting(null);
+              area.current?.focus();
+            }}
+          />
+        )}
+        {bulk && channelId && (
+          <BulkDeleteDialog
+            channelId={channelId}
+            onClose={() => {
+              setBulk(false);
+              area.current?.focus();
+            }}
+          />
+        )}
+      </Suspense>
     </section>
+  );
+}
+
+/** Loads the "removed by moderator" notices only once one exists for this channel. */
+function RemovedHost({ channelId }: { channelId: string | null }) {
+  const any = useGuilds((s) => !!channelId && s.removals.some((r) => r.channelId === channelId));
+  if (!any || !channelId) return null;
+  return (
+    <Suspense fallback={null}>
+      <RemovedNotices channelId={channelId} />
+    </Suspense>
   );
 }

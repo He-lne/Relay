@@ -1,4 +1,5 @@
 import type { GuildMessage } from "../../../shared/types/guilds";
+import type { ModFrame } from "../../../shared/types/moderation";
 import type { Participant } from "../voice/types";
 
 export type GuildEvent =
@@ -21,7 +22,8 @@ export type GuildEvent =
       trackName: string;
       reason: "limit" | "withdrawn" | "permission" | "anomaly";
     }
-  | { type: "voice-egress"; level: "ok" | "warn" | "critical" | "full" };
+  | { type: "voice-egress"; level: "ok" | "warn" | "critical" | "full" }
+  | ModFrame;
 
 /** Frames of `voice-media` (stream descriptors, rate reports). The server accepts up to 600 characters. */
 export type VoiceMediaMessage =

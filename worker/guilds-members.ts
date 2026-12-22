@@ -5,6 +5,7 @@ import { bool, int, object, optional, readBody, string, type Rule } from "./sche
 import { call, forgetMember, guildStub, ID, MAX_GUILDS_PER_USER, MAX_MEMBERS, requireMember } from "./guilds-core";
 import { frag, joinFrags, sql } from "./sql";
 import { cleanLine, foldName, NICKNAME_RATE, PROFILE_LIMITS } from "../shared/profile";
+import { banBody as modBanBody, banRoute, kickRoute, optionalReason } from "./guilds-mod";
 
 /** Invites, joining, leaving, kicking, banning, the member list, rules and ownership. */
 
@@ -23,8 +24,7 @@ const newCode = () =>
 const inviteBody = object({ maxUses: optional(int(1, 100)), expiresInHours: optional(int(1, 720)) });
 const joinBody = object({ accept: optional(bool()) });
 const patchBody = object({ name: optional(string(40, { min: 1 })), rules: optional(string(1000, { raw: true })) });
-const banBody = object({ userId: string(36, { pattern: /^[0-9a-f-]{36}$/ }) });
-const ownerBody = banBody;
+const ownerBody = object({ userId: string(36, { pattern: /^[0-9a-f-]{36}$/ }) });
 const roleToggle = object({ add: bool() });
 /** {nickname: string | null}: the key is required, null clears. */
 const nickBody = object({
@@ -157,33 +157,18 @@ export async function routeMembers(request: Request, env: Env, url: URL, me: Ses
       return json(await call(() => stub.assignRole(me.id, target, roleId, b.add)));
     }
     if (!roleId && m === "DELETE") {
-      await call(() => stub.authorize(me.id, "kick", target));
-      await call(() => stub.removeMember(target));
-      await env.DB.prepare("DELETE FROM guild_members WHERE guild_id = ?1 AND user_id = ?2")
-        .bind(guildId, target)
-        .run();
-      forgetMember(guildId, target);
-      return json({ rotationNeeded: true });
+      return await kickRoute(env, guildId, me, target, await optionalReason(request));
     }
   }
 
   if (rest === "/bans" && m === "POST") {
-    const b = await readBody(request, banBody);
-    await call(() => stub.authorize(me.id, "ban", b.userId));
-    await env.DB.batch([
-      env.DB.prepare(
-        "INSERT OR IGNORE INTO guild_bans (guild_id, user_id, banned_by, created_at) VALUES (?1, ?2, ?3, ?4)",
-      ).bind(guildId, b.userId, me.id, Date.now()),
-      env.DB.prepare("DELETE FROM guild_members WHERE guild_id = ?1 AND user_id = ?2").bind(guildId, b.userId),
-    ]);
-    await call(() => stub.removeMember(b.userId));
-    forgetMember(guildId, b.userId);
-    return json({ rotationNeeded: true });
+    return await banRoute(env, guildId, me, await readBody(request, modBanBody, 2_000));
   }
   if (rest === "/bans" && m === "GET") {
     await call(() => stub.authorize(me.id, "ban"));
     const { results } = await env.DB.prepare(
-      `SELECT b.user_id AS userId, u.username, b.created_at AS createdAt FROM guild_bans b JOIN users u ON u.id = b.user_id WHERE b.guild_id = ?1`,
+      `SELECT b.user_id AS userId, u.username, b.created_at AS createdAt, b.reason, b.banned_by AS bannedBy
+         FROM guild_bans b JOIN users u ON u.id = b.user_id WHERE b.guild_id = ?1 ORDER BY b.created_at DESC LIMIT 200`,
     )
       .bind(guildId)
       .all();
@@ -192,7 +177,10 @@ export async function routeMembers(request: Request, env: Env, url: URL, me: Ses
   const ban = rest.match(BAN_RE);
   if (ban && m === "DELETE") {
     await call(() => stub.authorize(me.id, "ban"));
-    await env.DB.prepare("DELETE FROM guild_bans WHERE guild_id = ?1 AND user_id = ?2").bind(guildId, ban[1]).run();
+    const gone = await env.DB.prepare("DELETE FROM guild_bans WHERE guild_id = ?1 AND user_id = ?2")
+      .bind(guildId, ban[1])
+      .run();
+    if (gone.meta.changes > 0) await call(() => stub.recordUnban(me.id, ban[1]));
     return json({ ok: true });
   }
 

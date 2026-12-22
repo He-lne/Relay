@@ -412,6 +412,9 @@ const fr: Record<string, string> = {
   "settings.confirmEveryoneMention.label": "Confirmer @everyone",
   "settings.confirmEveryoneMention.help":
     "Demande confirmation avant d'envoyer un message qui mentionne tout le monde.",
+  "settings.confirmModActions.label": "Confirmer les actes de modération",
+  "settings.confirmModActions.help":
+    "Demande une seconde confirmation avant d'expulser, de bannir ou de supprimer des messages en masse.",
   "settings.searchIndexEnabled.label": "Rechercher les messages sur cet appareil",
   "settings.searchIndexEnabled.help":
     "Garde une copie privée et consultable des messages de serveur vus, sur cet appareil uniquement. Effacée à la déconnexion.",

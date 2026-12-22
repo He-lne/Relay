@@ -40,6 +40,8 @@ vi.mock("../../../lib/guilds/guildStore", async () => {
     setPinned: h.setPinned,
     togglePin: h.togglePin,
     loadPins: vi.fn(async () => {}),
+    refreshStructure: vi.fn(async () => {}),
+    dismissRemoval: vi.fn(),
     useGuilds: (sel: (s: unknown) => unknown) => useSyncExternalStore(h.sub, () => sel(h.get())),
   };
 });
@@ -66,6 +68,7 @@ const base = (over: Record<string, unknown> = {}) => ({
   messages: { c1: [] },
   waitingForKeys: {},
   typing: {},
+  removals: [],
   ...over,
 });
 const msg = (id: number, text: string | null) => ({
@@ -96,6 +99,11 @@ const btn = (label: string) => host.querySelector<HTMLButtonElement>(`button[ari
 let host: HTMLDivElement;
 let root: Root;
 beforeAll(async () => {
+  await registerStrings({
+    en: () => import("../../../i18n/moderation/en"),
+    ar: () => import("../../../i18n/moderation/ar"),
+    fr: () => import("../../../i18n/moderation/fr"),
+  });
   await registerStrings({
     en: () => import("../../../i18n/guilds/chan.en"),
     ar: () => import("../../../i18n/guilds/chan.ar"),
@@ -239,7 +247,53 @@ describe("ChannelView", () => {
     mount(base({ meId: "someone", messages: { c1: [msg(5, "x")] } }));
     await act(async () => btn("More actions").click());
     const labels = [...host.querySelectorAll("ul button")].map((b) => b.textContent);
-    expect(labels).toEqual(["Copy text"]);
+    expect(labels).toEqual(["Copy text", "Report message"]);
+  });
+
+  it("a timed-out member sees a locked composer, a reason and a countdown, and no permission error", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    try {
+      const until = Date.now() + 90_000;
+      mount(
+        base({
+          structure: {
+            me: { perms: P.view, roleIds: [], isOwner: false, timeoutUntil: until },
+            channels: [{ id: "c1", name: "general", topic: "", type: "text" }],
+          },
+        }),
+      );
+      await act(async () => {
+        await vi.dynamicImportSettled();
+      });
+      const ta = host.querySelector("textarea")!;
+      expect(ta.disabled).toBe(true);
+      expect(ta.placeholder).toBe("You are timed out");
+      expect(host.textContent).toContain("You are timed out until");
+      expect(host.querySelector("[data-testid=timeout-countdown]")!.textContent).toContain("1:30");
+      expect(host.querySelector("[role=alert]")).toBeNull();
+      await act(async () => {
+        vi.advanceTimersByTime(30_000);
+      });
+      expect(host.querySelector("[data-testid=timeout-countdown]")!.textContent).toContain("1:00");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a moderator deleting someone else's message gets a reason dialog; an author's own delete stays inline", async () => {
+    const mod = {
+      me: { perms: P.view | P.send | P.manageMessages, roleIds: [], isOwner: false },
+      channels: [{ id: "c1", name: "general", topic: "", type: "text" }],
+    };
+    mount(base({ meId: "someone", structure: mod, messages: { c1: [msg(5, "x")] } }));
+    await act(async () => btn("More actions").click());
+    const del = [...host.querySelectorAll("ul button")].find((b) => b.textContent === "Delete")!;
+    await act(async () => (del as HTMLButtonElement).click());
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
+    expect(document.body.querySelector("[role=dialog] #mod-del-reason")).not.toBeNull();
+    expect(host.querySelector("[role=alert]")).toBeNull();
   });
 
   it("toggles a reaction with aria-pressed", async () => {

@@ -19,6 +19,8 @@ export interface ChannelInfo {
   mentions: number;
   /** Seconds a person without manage rights must wait between messages (0 = off). */
   slowMode: number;
+  /** True after someone lost access: any viewer may rotate the key once (POST /rotate), then it clears. */
+  rotatePending?: boolean;
 }
 
 /** Who a message pings. Metadata the sender supplies (the server cannot read the ciphertext). */
@@ -40,6 +42,11 @@ export interface SealRow {
   sealed: string;
   uploader: string;
   sig: string;
+  /**
+   * Public HMAC(channelKey, "relay-keycheck" | channelId | epoch), base64url, set by whoever created the epoch.
+   * After opening a seal the client recomputes it; a mismatch means a poisoned seal (call POST /keys/reject).
+   */
+  keyCheck?: string | null;
 }
 
 export interface NewChannel {
@@ -51,10 +58,12 @@ export interface NewChannel {
   topic: string;
   isPrivate: boolean;
   seals: SealInput[];
+  /** Key check of epoch 1 (see SealRow.keyCheck). Optional for old clients; new clients always send it. */
+  keyCheck?: string;
 }
 
 export interface Structure {
-  me: { perms: number; roleIds: string[]; isOwner: boolean };
+  me: { perms: number; roleIds: string[]; isOwner: boolean; timeoutUntil?: number | null };
   channels: ChannelInfo[];
   categories: { id: string; name: string; position: number }[];
   roles: { id: string; name: string; color: string | null; position: number; perms: number }[];
@@ -80,6 +89,8 @@ export interface MemberEntry {
   roleIds: string[];
   /** Per-server nickname (null or absent = none). */
   nickname?: string | null;
+  /** While in the future the member is timed out (read-only); null or absent = not timed out. */
+  timeoutUntil?: number | null;
 }
 
 /** A member's public identity keys (base64url raw), as the server lists them. Clients pin these on first sight. */

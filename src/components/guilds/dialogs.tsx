@@ -10,6 +10,7 @@ import {
   createGuild,
   refreshStructure,
   rotateKeys,
+  rotatePending,
   useGuilds,
 } from "../../lib/guilds/guildStore";
 import {
@@ -753,12 +754,14 @@ function RoleEditor({ role, onBack }: { role: StructRole; onBack: () => void }) 
   const save = async () => {
     if (
       await run(async () => {
-        await guildApi.editRole(guildId, role.id, {
+        const res = await guildApi.editRole(guildId, role.id, {
           ...(isEveryone ? {} : { name: name.trim() }),
           color: color && isHexColor(color) ? color : null,
           perms,
         });
-        await refreshStructure();
+        // Taking away "view" can remove readers from a channel: the server flags it and we issue a fresh key.
+        if (res.rotationNeeded) await rotatePending();
+        else await refreshStructure();
       })
     )
       onBack();
@@ -828,8 +831,9 @@ function RoleEditor({ role, onBack }: { role: StructRole; onBack: () => void }) 
           confirm={t("guild.manage.delete")}
           onClose={() => setConfirmDelete(false)}
           onConfirm={async () => {
-            await guildApi.deleteRole(guildId, role.id);
-            await refreshStructure();
+            const res = await guildApi.deleteRole(guildId, role.id);
+            if (res.rotationNeeded) await rotatePending();
+            else await refreshStructure();
             onBack();
           }}
         />

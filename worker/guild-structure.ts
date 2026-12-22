@@ -1,4 +1,12 @@
-import { can, compute, P, type ChannelOverrides, type MemberContext, type Role } from "../shared/permissions";
+import {
+  can,
+  compute,
+  P,
+  withTimeout,
+  type ChannelOverrides,
+  type MemberContext,
+  type Role,
+} from "../shared/permissions";
 
 /** Helpers the Guild Durable Object uses for roles, overrides and who may see a channel. Plain functions over SQLite. */
 
@@ -37,10 +45,32 @@ export function ensureStructureSchema(sql: SqlStorage): void {
   // Per-server nickname (Phase 7b). Same guarded, idempotent pattern; null = no nickname.
   const hasNick = sql.exec("SELECT 1 FROM pragma_table_info('members') WHERE name = 'nickname'").toArray().length > 0;
   if (!hasNick) sql.exec("ALTER TABLE members ADD COLUMN nickname TEXT");
+  // Phase 8: timeouts live on the member row the permission path already reads (no extra query, no alarm).
+  const hasTimeout =
+    sql.exec("SELECT 1 FROM pragma_table_info('members') WHERE name = 'timeout_until'").toArray().length > 0;
+  if (!hasTimeout) sql.exec("ALTER TABLE members ADD COLUMN timeout_until INTEGER");
+  // Phase 8: a channel whose viewers shrank must get a fresh key; any member may rotate while this is 1.
+  const hasRotate =
+    sql.exec("SELECT 1 FROM pragma_table_info('channels') WHERE name = 'rotate_pending'").toArray().length > 0;
+  if (!hasRotate) sql.exec("ALTER TABLE channels ADD COLUMN rotate_pending INTEGER NOT NULL DEFAULT 0");
+  sql.exec(`
+  CREATE TABLE IF NOT EXISTS key_checks (
+    channel_id TEXT NOT NULL, epoch INTEGER NOT NULL, check_value TEXT NOT NULL, PRIMARY KEY (channel_id, epoch)
+  ) WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS seal_rejects (
+    channel_id TEXT NOT NULL, epoch INTEGER NOT NULL, recipient TEXT NOT NULL, uploader TEXT NOT NULL,
+    PRIMARY KEY (channel_id, epoch, recipient, uploader)
+  ) WITHOUT ROWID;
+  `);
+}
+
+/** The error shape the Guild's RPC wrapper understands: "[status] message". */
+export function fail(status: number, message: string): never {
+  throw new Error(`[${status}] ${message}`);
 }
 
 export const DEFAULT_EVERYONE_PERMS =
-  P.view | P.send | P.embed | P.attach | P.react | P.invite | P.connect | P.speak | P.video | P.stream;
+  P.view | P.send | P.embed | P.attach | P.react | P.invite | P.connect | P.speak | P.video | P.stream | P.useCommands;
 
 type Sql = SqlStorage;
 
@@ -80,14 +110,29 @@ export function overridesFor(sql: Sql, channelId: string): ChannelOverrides {
     }));
 }
 
-/** Server-level permissions for a member (no channel). Non-members have none. */
+/**
+ * The member row's timeout, read in the same query that proves membership: `undefined` = not a member,
+ * `null` = no timeout. Expiry is judged by the caller against the clock; nothing is written when it passes.
+ */
+export function timeoutOf(sql: Sql, userId: string): number | null | undefined {
+  const r = sql.exec("SELECT timeout_until FROM members WHERE user_id = ?1", userId).toArray()[0];
+  return r ? ((r.timeout_until as number | null) ?? null) : undefined;
+}
+
+export const isTimedOut = (until: number | null | undefined, now = Date.now()): boolean =>
+  typeof until === "number" && until > now;
+
+/** Server-level permissions for a member (no channel). Non-members have none. Timed-out members lose write bits. */
 export function serverPerms(sql: Sql, userId: string): number {
-  return isMember(sql, userId) ? compute(memberContext(sql, userId), []) : 0;
+  const until = timeoutOf(sql, userId);
+  if (until === undefined) return 0;
+  return withTimeout(compute(memberContext(sql, userId), []), isTimedOut(until));
 }
 
 export function channelPerms(sql: Sql, userId: string, channelId: string): number {
-  if (!isMember(sql, userId)) return 0;
-  return compute(memberContext(sql, userId), overridesFor(sql, channelId));
+  const until = timeoutOf(sql, userId);
+  if (until === undefined) return 0;
+  return withTimeout(compute(memberContext(sql, userId), overridesFor(sql, channelId)), isTimedOut(until));
 }
 
 /** Everyone who can see the channel right now: exactly the people who need an epoch key. */

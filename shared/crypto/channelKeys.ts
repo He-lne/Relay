@@ -146,3 +146,19 @@ export async function verifySeal(
     return false;
   }
 }
+
+// ---------- Key check (Phase 8c) ----------
+
+/**
+ * Public check value of an epoch key: HMAC-SHA-256(key, "relay-keycheck" | channelId | epoch), base64url (43 chars).
+ * The server stores it per epoch; a recipient recomputes it after opening a seal. A mismatch means a poisoned seal.
+ * It reveals nothing about the key, and it is public, so it detects garbage but does not authenticate the uploader.
+ */
+export async function keyCheck(epochKey: Uint8Array, channelId: string, epoch: number): Promise<string> {
+  const key = await crypto.subtle.importKey("raw", epochKey as BufferSource, { name: "HMAC", hash: "SHA-256" }, false, [
+    "sign",
+  ]);
+  return toB64url(
+    new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(`relay-keycheck|${channelId}|${epoch}`))),
+  );
+}

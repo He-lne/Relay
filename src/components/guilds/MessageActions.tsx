@@ -35,6 +35,8 @@ export interface ActionHandlers {
   canEdit: boolean;
   canDelete: boolean;
   canPin: boolean;
+  /** Someone else's message: offer "Report". */
+  canReport?: boolean;
   pinned: boolean;
   hasText: boolean;
   onReply: () => void;
@@ -43,6 +45,7 @@ export interface ActionHandlers {
   onDelete: () => void;
   onPin: () => void;
   onCopy: () => void;
+  onReport?: () => void;
 }
 
 /** Toolbar for one message. Always in the tab order; shown on hover or focus; tapping a message focuses it, so touch screens get it too. */
@@ -123,6 +126,7 @@ export function MessageActions(p: ActionHandlers) {
           {p.hasText && <Item onClick={pick(p.onCopy)}>{t("guild.chan.copy")}</Item>}
           {p.canEdit && <Item onClick={pick(p.onEdit)}>{t("guild.chan.edit")}</Item>}
           {p.canPin && <Item onClick={pick(p.onPin)}>{p.pinned ? t("guild.chan.unpin") : t("guild.chan.pin")}</Item>}
+          {p.canReport && p.onReport && <Item onClick={pick(p.onReport)}>{t("guild.mod.report.menu")}</Item>}
           {p.canDelete && (
             <Item danger onClick={pick(p.onDelete)}>
               {t("guild.chan.delete")}

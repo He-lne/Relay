@@ -232,6 +232,15 @@ export const REGISTRY: readonly SettingDef[] = [
     synonyms: ["everyone", "here", "mass ping", "confirm"],
   },
   {
+    key: "confirmModActions",
+    type: "bool",
+    default: true,
+    section: "chat",
+    scopes: own,
+    sync: true,
+    synonyms: ["moderation", "kick", "ban", "confirm", "bulk delete"],
+  },
+  {
     key: "searchIndexEnabled",
     type: "bool",
     default: true,

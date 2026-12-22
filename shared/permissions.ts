@@ -26,7 +26,22 @@ export const P = {
   deafenOthers: 1 << 18,
   priority: 1 << 19,
   admin: 1 << 20,
+  // Phase 8 moderation bits (existing roles are unchanged; owners and admins already pass).
+  timeout: 1 << 21,
+  viewAudit: 1 << 22,
+  /** Webhooks and bots (steps 8h/8i, not built yet). */
+  manageWebhooks: 1 << 23,
+  manageInvites: 1 << 24,
+  useCommands: 1 << 25,
 } as const;
+
+/** What a timed-out member loses. `view` stays so they can still read. */
+export const TIMEOUT_STRIPPED =
+  P.send | P.attach | P.embed | P.react | P.mentionAll | P.connect | P.speak | P.video | P.stream | P.invite;
+
+/** Pure: permissions while timed out (admins and owners, who carry the admin bit through `compute`, are immune). */
+export const withTimeout = (perms: number, timedOut: boolean): number =>
+  timedOut && !(perms & P.admin) ? perms & ~TIMEOUT_STRIPPED : perms;
 
 /** Every defined permission. */
 export const ALL = Object.values(P).reduce((a, b) => a | b, 0);

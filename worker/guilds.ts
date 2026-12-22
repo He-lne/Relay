@@ -7,6 +7,8 @@ import type { Env } from "./env";
 import { call, forgetMember, guildStub, ID, MAX_GUILDS_PER_USER, requireMember, verifiedSeals } from "./guilds-core";
 import { routeMembers } from "./guilds-members";
 import { routeVoice } from "./guilds-voice";
+import { routeMod, optionalReason } from "./guilds-mod";
+import { KEY_CHECK_RE } from "./guild-mod";
 
 export { forgetMember, MAX_GUILDS_PER_USER };
 
@@ -24,6 +26,7 @@ const sealRule = object({
   sig: string(200, { raw: true, min: 1 }),
 });
 const sealsRule = array(sealRule, 100);
+const keyCheckRule = optional(string(64, { pattern: KEY_CHECK_RE }));
 const channelBody = object({
   id: uuid,
   name: string(40, { min: 1 }),
@@ -32,6 +35,7 @@ const channelBody = object({
   topic: optional(string(200, { raw: true })),
   isPrivate: optional(bool()),
   seals: sealsRule,
+  keyCheck: keyCheckRule,
 });
 const createGuildBody = object({ id: uuid, name: string(40, { min: 1 }), channel: channelBody });
 const nameBody = object({ name: string(40, { min: 1 }) });
@@ -56,22 +60,22 @@ const readBody_ = object({ messageId: int(1, Number.MAX_SAFE_INTEGER) });
 const roleBody = object({
   name: string(32, { min: 1 }),
   color: optional(string(7, { pattern: /^#[0-9a-fA-F]{6}$/ })),
-  perms: int(0, 2 ** 21),
+  perms: int(0, 2 ** 26),
 });
 const rolePatch = object({
   name: optional(string(32, { min: 1 })),
   color: optional(string(7, { pattern: /^#[0-9a-fA-F]{6}$/ })),
-  perms: optional(int(0, 2 ** 21)),
+  perms: optional(int(0, 2 ** 26)),
 });
 const overrideBody = object({
   kind: oneOf(["role", "user"] as const),
   target: string(36, { min: 1, pattern: /^[0-9a-f-]{36}$|^everyone$/ }),
-  allow: optional(int(0, 2 ** 21)),
-  deny: optional(int(0, 2 ** 21)),
+  allow: optional(int(0, 2 ** 26)),
+  deny: optional(int(0, 2 ** 26)),
   clear: optional(bool()),
 });
-const putKeysBody = object({ epoch: int(1, 1_000_000), seals: sealsRule });
-const rotateBody = object({ expectedEpoch: int(1, 1_000_000), seals: sealsRule });
+const putKeysBody = object({ epoch: int(1, 1_000_000), seals: sealsRule, keyCheck: keyCheckRule });
+const rotateBody = object({ expectedEpoch: int(1, 1_000_000), seals: sealsRule, keyCheck: keyCheckRule });
 
 export async function routeGuilds(request: Request, env: Env, url: URL): Promise<Response | null> {
   const p = url.pathname;
@@ -112,6 +116,7 @@ export async function routeGuilds(request: Request, env: Env, url: URL): Promise
         topic: c.topic ?? "",
         isPrivate: false,
         seals,
+        keyCheck: c.keyCheck,
       }),
     );
     await env.DB.batch([
@@ -134,6 +139,8 @@ export async function routeGuilds(request: Request, env: Env, url: URL): Promise
   if (members) return members;
   const voice = await routeVoice(request, env, url, me);
   if (voice) return voice;
+  const mod = await routeMod(request, env, url, me);
+  if (mod) return mod;
 
   const match = p.match(GUILD_RE);
   if (!match) throw new HttpError(404, "Not found.");
@@ -166,12 +173,10 @@ export async function routeGuilds(request: Request, env: Env, url: URL): Promise
   const roleMatch = rest.match(ROLE_RE);
   if (roleMatch && m === "PATCH") {
     const b = await readBody(request, rolePatch);
-    await call(() => stub.editRole(me.id, roleMatch[1], b));
-    return json({ ok: true });
+    return json({ ok: true, ...(await call(() => stub.editRole(me.id, roleMatch[1], b))) });
   }
   if (roleMatch && m === "DELETE") {
-    await call(() => stub.deleteRole(me.id, roleMatch[1]));
-    return json({ ok: true });
+    return json({ ok: true, ...(await call(() => stub.deleteRole(me.id, roleMatch[1]))) });
   }
 
   // ---- categories, channels ----
@@ -193,6 +198,7 @@ export async function routeGuilds(request: Request, env: Env, url: URL): Promise
           topic: b.topic ?? "",
           isPrivate: b.isPrivate ?? false,
           seals,
+          keyCheck: b.keyCheck,
         }),
       );
       return json({ channel }, 201);
@@ -311,13 +317,13 @@ export async function routeGuilds(request: Request, env: Env, url: URL): Promise
       const b = await readBody(request, putKeysBody, 100_000);
       await rateLimit(env, `guild-keys:${me.id}`, 60, 15 * 60_000);
       const seals = await verifiedSeals(env, guildId, channelId, b.epoch, me.id, b.seals);
-      return json({ inserted: await call(() => stub.putSeals(me.id, channelId, b.epoch, seals)) });
+      return json({ inserted: await call(() => stub.putSeals(me.id, channelId, b.epoch, seals, b.keyCheck)) });
     }
     if (sub === "/rotate" && m === "POST") {
       const b = await readBody(request, rotateBody, 100_000);
       await rateLimit(env, `guild-rotate:${me.id}`, 30, 15 * 60_000);
       const seals = await verifiedSeals(env, guildId, channelId, b.expectedEpoch + 1, me.id, b.seals);
-      return json(await call(() => stub.rotate(me.id, channelId, b.expectedEpoch, seals)));
+      return json(await call(() => stub.rotate(me.id, channelId, b.expectedEpoch, seals, b.keyCheck)));
     }
     if (sub === "/overrides" && m === "GET")
       return json({ overrides: await call(() => stub.overrides(me.id, channelId)) });
@@ -340,7 +346,8 @@ export async function routeGuilds(request: Request, env: Env, url: URL): Promise
         return json({ message: await call(() => stub.edit(me.id, channelId, id, b)) });
       }
       if (!one[2] && m === "DELETE") {
-        await call(() => stub.remove(me.id, channelId, id));
+        const reason = await optionalReason(request);
+        await call(() => stub.remove(me.id, channelId, id, reason));
         return json({ ok: true });
       }
     }

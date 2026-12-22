@@ -95,6 +95,27 @@ describe("snippet", () => {
   });
 });
 
+describe("SearchIndex removal", () => {
+  it("forgets removed messages (moderator delete, bulk delete) so search cannot show them", async () => {
+    const store = new MemoryStorage();
+    const idx = new SearchIndex(store);
+    const msg = (id: number) => ({
+      id,
+      authorId: "u",
+      text: "hello " + id,
+      createdAt: id,
+      mentions: { users: [], roles: [], everyone: false },
+    });
+    await idx.add("g", "c", [msg(1), msg(2), msg(3)]);
+    await idx.add("g", "other", [msg(2)]);
+    await idx.remove("g", "c", [1, 3]);
+    const seen: string[] = [];
+    await idx.scan("g", (m) => seen.push(m.channelId + ":" + m.id));
+    expect(seen.sort()).toEqual(["c:2", "other:2"]);
+    await expect(idx.remove("g", "c", [])).resolves.toBeUndefined();
+  });
+});
+
 describe("SearchIndex", () => {
   const inc = (id: number, createdAt: number, text = "t") => ({ id, authorId: "u1", text, createdAt, mentions: none });
   it("stores, dedupes by key and scans per server", async () => {

@@ -1,0 +1,99 @@
+/**
+ * Phase 8 moderation constants shared by the Guild Durable Object, the Worker routes, the client and the tests.
+ * Audit rows are metadata only: actor, action, target id and a small fixed-shape `meta`. Never content, never keys.
+ */
+
+/** Every audit action. Server, client and tests all use these names. */
+export const AUDIT_ACTIONS = [
+  "member.kick",
+  "member.ban",
+  "member.unban",
+  "member.timeout",
+  "member.untimeout",
+  "message.delete",
+  "message.bulk_delete",
+  "report.handle",
+  "role.update",
+  "role.delete",
+  "override.set",
+] as const;
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
+/** The only keys `meta` may carry, per action. Anything else is rejected before the row is written. */
+export const AUDIT_META_KEYS: Record<AuditAction, readonly string[]> = {
+  "member.kick": ["reason"],
+  "member.ban": ["reason", "purged"],
+  "member.unban": [],
+  "member.timeout": ["minutes", "until", "reason"],
+  "member.untimeout": [],
+  // ch = channel id, mid = message id
+  "message.delete": ["ch", "mid", "reason"],
+  "message.bulk_delete": ["ch", "count", "reason"],
+  "report.handle": ["status", "action", "mid"],
+  "role.update": ["role", "perms"],
+  "role.delete": ["role"],
+  "override.set": ["ch", "kind", "target"],
+};
+
+export const AUDIT_LIMITS = {
+  /** Largest JSON `meta` (bytes). */
+  metaBytes: 200,
+  /** Longest reason text typed by a moderator (kick, ban, timeout, delete). */
+  reason: 120,
+  /** Hard row cap per guild; pruned in batches once the table passes `pruneAt`. */
+  rows: 2000,
+  pruneAt: 2200,
+  pruneBatch: 200,
+  page: 50,
+  retentionDefault: 90,
+  retentionMin: 30,
+  retentionMax: 365,
+} as const;
+
+export const MOD_LIMITS = {
+  /** Timeout length in minutes (1 minute to 28 days). */
+  timeoutMinMinutes: 1,
+  timeoutMaxMinutes: 40320,
+  /** Ban purge choices in hours, and the most messages one purge call deletes. */
+  purgeHours: [0, 1, 24] as readonly number[],
+  purgeMaxMessages: 200,
+  purgeBatch: 50,
+  bulkDeleteMax: 25,
+  bulkDeletePerWindow: 3,
+  bulkDeleteWindowMs: 10 * 60_000,
+  reportOpenMax: 100,
+  reportPerHour: 10,
+  reportNote: 200,
+  /** Largest ciphertext a report snapshot may hold: the send cap (the plan's 8 KB figure was below it). */
+  reportSnapshotChars: 32_100,
+  reportClosedKeepMs: 30 * 86_400_000,
+  reportCleanupBatch: 20,
+} as const;
+
+export const REPORT_REASONS = [
+  "spam",
+  "harassment",
+  "hate",
+  "nsfw",
+  "violence",
+  "self_harm",
+  "illegal",
+  "impersonation",
+  "other",
+  /** Reserved for the moderator client's advisory automod (step 8f). Only holders of manageMessages may file it. */
+  "automod",
+] as const;
+export type ReportReason = (typeof REPORT_REASONS)[number];
+export const REPORT_STATUSES = ["open", "resolved", "dismissed"] as const;
+export type ReportStatus = (typeof REPORT_STATUSES)[number];
+/** What the moderator's client did about it (informational: the client calls the audited endpoints itself). */
+export const REPORT_ACTIONS = ["none", "deleted", "timeout", "kick", "ban", "warned"] as const;
+export type ReportAction = (typeof REPORT_ACTIONS)[number];
+
+/** Strips control characters and surrounding space; the result is at most `AUDIT_LIMITS.reason` characters. */
+export function cleanReason(v: string | undefined | null): string | undefined {
+  if (!v) return undefined;
+  // eslint-disable-next-line no-control-regex
+  const t = v.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ").trim();
+  return t ? t.slice(0, AUDIT_LIMITS.reason) : undefined;
+}

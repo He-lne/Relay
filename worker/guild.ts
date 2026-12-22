@@ -19,6 +19,7 @@ import {
   compute,
   outranks,
   P,
+  withTimeout,
   type ChannelOverrides,
   type MemberContext,
   type PermissionName,
@@ -34,8 +35,33 @@ import {
   role,
   serverPerms,
   ensureStructureSchema,
+  isTimedOut,
+  timeoutOf,
   viewers,
 } from "./guild-structure";
+import { AuditLog } from "./guild-audit";
+import {
+  banMember,
+  bulkDelete,
+  checkBan,
+  createReport,
+  ensureReports,
+  handleReport,
+  keyCheckOf,
+  kickMember,
+  liftTimeout,
+  listReports,
+  markRotatePending,
+  ModState,
+  noteModDelete,
+  recordUnban,
+  rejectedUploader,
+  rejectSeal,
+  setKeyCheck,
+  timeoutMember,
+  type ModHost,
+} from "./guild-mod";
+import type { ReportAction, ReportReason, ReportStatus } from "../shared/moderation";
 import type { Env } from "./env";
 import { addUsage, DAILY_BUDGET, exceeded, MONTHLY_VOICE_KB } from "./usage";
 import { VIDEO_TICK_MS, VOICE_MEDIA_FRAME_MAX, VoiceHub, type Attachment } from "./guild-voice";
@@ -104,6 +130,9 @@ export class Guild extends DurableObject<Env> {
     totalAt: 0,
   };
   private voice!: VoiceHub;
+  private audit!: AuditLog;
+  private modState = new ModState();
+  private host: ModHost | undefined;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -136,6 +165,8 @@ export class Guild extends DurableObject<Env> {
         ) WITHOUT ROWID;
       `);
       ensureStructureSchema(this.sql);
+      ensureReports(this.sql);
+      this.audit = new AuditLog(this.sql);
       this.voice = new VoiceHub({
         ctx,
         sql: this.sql,
@@ -195,7 +226,21 @@ export class Guild extends DurableObject<Env> {
 
   /** The person left, was kicked or banned. Their roles, read state and sockets go; clients rotate channel keys. */
   removeMember(userId: string): void {
+    this.dropMember(userId);
+  }
+
+  /** The unwrapped body (the RPC wrapper turns thrown errors into values, so internal callers use this). */
+  private dropMember(userId: string): void {
     if (metaGet(this.sql, "owner") === userId) fail(400, "The owner cannot leave. Hand the server over first.");
+    // Every channel they could read needs a fresh key (flag first: after the delete they can no longer be asked).
+    markRotatePending(
+      this.sql,
+      this.sql
+        .exec("SELECT id FROM channels")
+        .toArray()
+        .map((c) => c.id as string)
+        .filter((id) => can(channelPerms(this.sql, userId, id), P.view)),
+    );
     this.sql.exec("DELETE FROM members WHERE user_id = ?1", userId);
     this.sql.exec("DELETE FROM member_roles WHERE user_id = ?1", userId);
     this.sql.exec("DELETE FROM read_state WHERE user_id = ?1", userId);
@@ -209,8 +254,13 @@ export class Guild extends DurableObject<Env> {
 
   /** Throws unless `actor` holds `need` at server level, and (when given) outranks `target`. */
   authorize(actor: string, need: PermissionName, target?: string): void {
+    this.check(actor, need, target);
+  }
+
+  private check(actor: string, need: PermissionName, target?: string): void {
     const ctx = this.member(actor);
-    if (!can(compute(ctx, []), P[need])) fail(403, "You don't have permission to do that.");
+    const mine = withTimeout(compute(ctx, []), isTimedOut(timeoutOf(this.sql, actor)));
+    if (!can(mine, P[need])) fail(403, "You don't have permission to do that.");
     if (target) {
       if (!isMember(this.sql, target)) fail(404, "Not found.");
       const other = memberContext(this.sql, target);
@@ -224,7 +274,7 @@ export class Guild extends DurableObject<Env> {
    */
   setNickname(actor: string, target: string, nickname: string | null): void {
     if (target === actor) this.member(actor);
-    else this.authorize(actor, "manageRoles", target);
+    else this.check(actor, "manageRoles", target);
     if (!isMember(this.sql, target)) fail(404, "Not found.");
     if (nickname !== null) {
       // The Worker checked usernames and display names (D1); the nickname-vs-nickname race is closed here, where writes
@@ -240,7 +290,13 @@ export class Guild extends DurableObject<Env> {
     this.broadcastAll({ type: "member-nick", userId: target, nickname });
   }
 
-  members(actor: string): { userId: string; joinedAt: number; roleIds: string[]; nickname: string | null }[] {
+  members(actor: string): {
+    userId: string;
+    joinedAt: number;
+    roleIds: string[];
+    nickname: string | null;
+    timeoutUntil: number | null;
+  }[] {
     this.member(actor);
     const roles = new Map<string, string[]>();
     for (const r of this.sql.exec("SELECT user_id, role_id FROM member_roles").toArray()) {
@@ -249,21 +305,28 @@ export class Guild extends DurableObject<Env> {
       roles.set(r.user_id as string, list);
     }
     return this.sql
-      .exec("SELECT user_id, joined_at, nickname FROM members ORDER BY joined_at")
+      .exec("SELECT user_id, joined_at, nickname, timeout_until FROM members ORDER BY joined_at")
       .toArray()
       .map((r) => ({
         userId: r.user_id as string,
         joinedAt: r.joined_at as number,
         roleIds: roles.get(r.user_id as string) ?? [],
         nickname: (r.nickname as string | null) ?? null,
+        timeoutUntil: isTimedOut(r.timeout_until as number | null) ? (r.timeout_until as number) : null,
       }));
   }
 
   /** Everything the sidebar needs, filtered to what this person may see. */
   async structure(actor: string): Promise<Structure> {
     const ctx = this.member(actor);
+    const until = timeoutOf(this.sql, actor);
     return {
-      me: { perms: compute(ctx, []), roleIds: ctx.roles.map((r) => r.id), isOwner: ctx.isOwner },
+      me: {
+        perms: withTimeout(compute(ctx, []), isTimedOut(until)),
+        roleIds: ctx.roles.map((r) => r.id),
+        isOwner: ctx.isOwner,
+        timeoutUntil: isTimedOut(until) ? (until as number) : null,
+      },
       channels: (await this.listChannels(actor)) as ChannelInfo[],
       categories: this.sql
         .exec("SELECT id, name, position FROM categories ORDER BY position, name")
@@ -288,7 +351,7 @@ export class Guild extends DurableObject<Env> {
     this.member(userId);
     const rows = this.sql
       .exec(
-        `SELECT c.id, c.name, c.position, c.category_id, c.type, c.topic, c.private, c.epoch, c.slow_mode,
+        `SELECT c.id, c.name, c.position, c.category_id, c.type, c.topic, c.private, c.epoch, c.slow_mode, c.rotate_pending,
                 COALESCE(r.last_read_id, 0) AS last_read
            FROM channels c LEFT JOIN read_state r ON r.channel_id = c.id AND r.user_id = ?1
           ORDER BY c.position, c.created_at`,
@@ -330,6 +393,7 @@ export class Guild extends DurableObject<Env> {
           )
           .one().n as number,
         slowMode: r.slow_mode as number,
+        rotatePending: !!r.rotate_pending,
       });
     }
     return out;
@@ -378,6 +442,7 @@ export class Guild extends DurableObject<Env> {
       );
     }
     this.insertSeals(id, 1, seals, true);
+    setKeyCheck(this.sql, id, 1, input.keyCheck);
     this.broadcastAll({ type: "structure" });
     return { id, name, epoch: 1 };
   }
@@ -431,6 +496,9 @@ export class Guild extends DurableObject<Env> {
     this.sql.exec("DELETE FROM messages WHERE channel_id = ?1", channelId);
     this.sql.exec("DELETE FROM overrides WHERE channel_id = ?1", channelId);
     this.sql.exec("DELETE FROM channel_keys WHERE channel_id = ?1", channelId);
+    this.sql.exec("DELETE FROM key_checks WHERE channel_id = ?1", channelId);
+    this.sql.exec("DELETE FROM seal_rejects WHERE channel_id = ?1", channelId);
+    this.sql.exec("DELETE FROM reports WHERE channel_id = ?1", channelId);
     this.sql.exec("DELETE FROM read_state WHERE channel_id = ?1", channelId);
     this.sql.exec("DELETE FROM channels WHERE id = ?1", channelId);
     this.broadcastAll({ type: "structure" });
@@ -477,7 +545,11 @@ export class Guild extends DurableObject<Env> {
     return { id };
   }
 
-  editRole(actor: string, roleId: string, patch: { name?: string; color?: string | null; perms?: number }): void {
+  editRole(
+    actor: string,
+    roleId: string,
+    patch: { name?: string; color?: string | null; perms?: number },
+  ): { rotationNeeded: boolean } {
     const ctx = this.member(actor);
     const target = role(this.sql, roleId);
     if (!target) fail(404, "Not found.");
@@ -495,19 +567,30 @@ export class Guild extends DurableObject<Env> {
       if (patch.color !== null && !/^#[0-9a-f]{6}$/i.test(patch.color)) fail(400, "Invalid colour.");
       this.sql.exec("UPDATE roles SET color = ?2 WHERE id = ?1", roleId, patch.color);
     }
-    if (patch.perms !== undefined) this.sql.exec("UPDATE roles SET perms = ?2 WHERE id = ?1", roleId, perms);
+    let rotationNeeded = false;
+    if (patch.perms !== undefined) {
+      const before = this.viewerMap();
+      this.sql.exec("UPDATE roles SET perms = ?2 WHERE id = ?1", roleId, perms);
+      rotationNeeded = this.flagLostView(before);
+      if (perms !== target!.perms) this.audit.record(actor, "role.update", null, { role: roleId, perms });
+    }
     this.broadcastAll({ type: "structure" });
+    return { rotationNeeded };
   }
 
-  deleteRole(actor: string, roleId: string): void {
+  deleteRole(actor: string, roleId: string): { rotationNeeded: boolean } {
     const ctx = this.member(actor);
     const target = role(this.sql, roleId);
     if (!target || roleId === EVERYONE) fail(404, "Not found.");
     if (!canEditRole(ctx, target!, 0)) fail(403, "You don't have permission to do that.");
+    const before = this.viewerMap();
     this.sql.exec("DELETE FROM member_roles WHERE role_id = ?1", roleId);
     this.sql.exec("DELETE FROM overrides WHERE kind = 'role' AND target = ?1", roleId);
     this.sql.exec("DELETE FROM roles WHERE id = ?1", roleId);
+    const rotationNeeded = this.flagLostView(before);
+    this.audit.record(actor, "role.delete", null, { role: roleId });
     this.broadcastAll({ type: "structure" });
+    return { rotationNeeded };
   }
 
   /** Gives or takes a role. Needs manageRoles, a role below your own, and a target who is below you. */
@@ -522,7 +605,7 @@ export class Guild extends DurableObject<Env> {
     if (add) this.sql.exec("INSERT OR IGNORE INTO member_roles (user_id, role_id) VALUES (?1, ?2)", targetUser, roleId);
     else this.sql.exec("DELETE FROM member_roles WHERE user_id = ?1 AND role_id = ?2", targetUser, roleId);
     this.broadcastAll({ type: "structure" });
-    return { rotationNeeded: this.lostView(before) };
+    return { rotationNeeded: this.flagLostView(before) };
   }
 
   /** Channel permission override for a role or a person. Returns whether anyone lost access (clients rotate). */
@@ -558,8 +641,9 @@ export class Guild extends DurableObject<Env> {
         deny,
       );
     }
+    this.audit.record(actor, "override.set", null, { ch: channelId, kind: o.kind, target: o.target });
     this.broadcastAll({ type: "structure" });
-    return { rotationNeeded: this.lostView(before) };
+    return { rotationNeeded: this.flagLostView(before) };
   }
 
   /**
@@ -600,7 +684,9 @@ export class Guild extends DurableObject<Env> {
     const epoch = this.sql.exec("SELECT epoch FROM channels WHERE id = ?1", channelId).one().epoch as number;
     const keys = this.sql
       .exec(
-        "SELECT epoch, sealed, uploader, sig FROM channel_keys WHERE channel_id = ?1 AND recipient = ?2 ORDER BY epoch",
+        `SELECT k.epoch, k.sealed, k.uploader, k.sig, c.check_value FROM channel_keys k
+           LEFT JOIN key_checks c ON c.channel_id = k.channel_id AND c.epoch = k.epoch
+          WHERE k.channel_id = ?1 AND k.recipient = ?2 ORDER BY k.epoch`,
         channelId,
         userId,
       )
@@ -610,6 +696,7 @@ export class Guild extends DurableObject<Env> {
         sealed: r.sealed as string,
         uploader: r.uploader as string,
         sig: r.sig as string,
+        keyCheck: (r.check_value as string | null) ?? null,
       }));
     return { epoch, keys };
   }
@@ -634,10 +721,13 @@ export class Guild extends DurableObject<Env> {
   }
 
   /** Insert-only: a member who holds the epoch key seals it for people who have none yet. */
-  putSeals(uploader: string, channelId: string, epoch: number, seals: SealInput[]): number {
+  putSeals(uploader: string, channelId: string, epoch: number, seals: SealInput[], keyCheck?: string): number {
     this.viewChannel(uploader, channelId);
     const current = this.sql.exec("SELECT epoch FROM channels WHERE id = ?1", channelId).one().epoch as number;
     if (epoch !== current) fail(409, "That key epoch is not the current one.");
+    // Epochs created with a key check only accept seals that carry the same check (a keyholder knows it).
+    const stored = keyCheckOf(this.sql, channelId, epoch);
+    if (stored !== null && keyCheck !== stored) fail(403, "That key does not match this channel's key check.");
     return this.insertSeals(channelId, epoch, seals, false);
   }
 
@@ -645,9 +735,18 @@ export class Guild extends DurableObject<Env> {
    * Starts a new epoch. Compare-and-set on the epoch number, and every current viewer must get a seal in the same
    * call, so nobody is left without a key and nobody removed gets one.
    */
-  rotate(actor: string, channelId: string, expectedEpoch: number, seals: SealInput[]): { epoch: number } {
-    this.viewChannel(actor, channelId);
-    const row = this.sql.exec("SELECT epoch, rotated_at FROM channels WHERE id = ?1", channelId).one();
+  rotate(
+    actor: string,
+    channelId: string,
+    expectedEpoch: number,
+    seals: SealInput[],
+    keyCheck?: string,
+  ): { epoch: number } {
+    const perms = this.viewChannel(actor, channelId);
+    const row = this.sql.exec("SELECT epoch, rotated_at, rotate_pending FROM channels WHERE id = ?1", channelId).one();
+    // A rotation is only legitimate after someone lost access (flag) or when a channel manager asks for one.
+    if (!row.rotate_pending && !can(perms, P.manageChannels))
+      fail(403, "This channel's key doesn't need to change right now.");
     if (row.epoch !== expectedEpoch) fail(409, "The channel key changed. Reload and try again.");
     if (Date.now() - (row.rotated_at as number) < ROTATE_MIN_MS)
       fail(429, "This channel's key was changed a moment ago.");
@@ -657,7 +756,13 @@ export class Guild extends DurableObject<Env> {
       fail(400, "Seal every current member exactly once.");
     const next = expectedEpoch + 1;
     this.insertSeals(channelId, next, seals, false);
-    this.sql.exec("UPDATE channels SET epoch = ?2, rotated_at = ?3 WHERE id = ?1", channelId, next, Date.now());
+    setKeyCheck(this.sql, channelId, next, keyCheck);
+    this.sql.exec(
+      "UPDATE channels SET epoch = ?2, rotated_at = ?3, rotate_pending = 0 WHERE id = ?1",
+      channelId,
+      next,
+      Date.now(),
+    );
     this.broadcastTo(channelId, { type: "rotated", channelId, epoch: next });
     return { epoch: next };
   }
@@ -668,6 +773,8 @@ export class Guild extends DurableObject<Env> {
     let inserted = 0;
     for (const s of seals) {
       if (!allowed.has(s.recipient)) fail(400, "A key was sealed for someone who cannot see this channel.");
+      // A recipient who proved this uploader's seal bad does not get another from them.
+      if (rejectedUploader(this.sql, channelId, epoch, s.recipient, s.uploader)) continue;
       const r = this.sql.exec(
         "INSERT OR IGNORE INTO channel_keys (channel_id, epoch, recipient, sealed, uploader, sig) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
         channelId,
@@ -901,7 +1008,8 @@ export class Guild extends DurableObject<Env> {
 
   /** Re-encrypted under the channel's current epoch with a fresh nonce; the author only. */
   edit(userId: string, channelId: string, id: number, edit: { body: string; epoch: number }): GuildMessage {
-    this.viewChannel(userId, channelId);
+    // Editing is sending: without `send` (revoked, or timed out) old messages are frozen too.
+    if (!can(this.viewChannel(userId, channelId), P.send)) fail(403, "You can't edit messages in this channel.");
     this.take(userId);
     const row = this.ownMessage(userId, channelId, id);
     if (!E2E_RE.test(edit.body)) fail(400, "Messages must be encrypted.");
@@ -929,7 +1037,7 @@ export class Guild extends DurableObject<Env> {
   }
 
   /** The author, or anyone who can manage messages in the channel. */
-  remove(userId: string, channelId: string, id: number): void {
+  remove(userId: string, channelId: string, id: number, reason?: string): void {
     const perms = this.viewChannel(userId, channelId);
     this.take(userId);
     const row = this.messageRow(channelId, id);
@@ -941,6 +1049,63 @@ export class Guild extends DurableObject<Env> {
     if (this.sql.exec("DELETE FROM pins WHERE channel_id = ?1 AND message_id = ?2", channelId, id).rowsWritten > 0)
       this.broadcastTo(channelId, { type: "pins", channelId, messageId: id, pinned: false });
     this.broadcastTo(channelId, { type: "delete", channelId, id });
+    noteModDelete(this.modHost(), userId, row!.author_id as string, channelId, id, reason);
+  }
+
+  // ---------- Moderation (Phase 8): thin delegates, the logic lives in guild-mod.ts ----------
+
+  /** One page of the audit log. Needs viewAudit. */
+  auditPage(
+    actor: string,
+    q: { before?: number | null; limit?: number; actor?: string | null; action?: string | null },
+  ) {
+    this.check(actor, "viewAudit");
+    return this.audit.page(q);
+  }
+
+  timeoutMember(actor: string, target: string, minutes: number, reason?: string) {
+    return timeoutMember(this.modHost(), actor, target, minutes, reason);
+  }
+
+  liftTimeout(actor: string, target: string) {
+    return liftTimeout(this.modHost(), actor, target);
+  }
+
+  kickMember(actor: string, target: string, reason?: string) {
+    return kickMember(this.modHost(), actor, target, reason);
+  }
+
+  checkBan(actor: string, target: string): void {
+    checkBan(this.modHost(), actor, target);
+  }
+
+  banMember(actor: string, target: string, reason: string | undefined, purgeHours: number) {
+    return banMember(this.modHost(), actor, target, reason, purgeHours);
+  }
+
+  recordUnban(actor: string, target: string): void {
+    recordUnban(this.modHost(), actor, target);
+  }
+
+  bulkDelete(actor: string, channelId: string, ids: number[], reason?: string) {
+    return bulkDelete(this.modHost(), actor, channelId, ids, reason);
+  }
+
+  report(userId: string, channelId: string, messageId: number, input: { reason: ReportReason; note?: string }) {
+    return createReport(this.modHost(), userId, channelId, messageId, input);
+  }
+
+  reports(actor: string, status: ReportStatus | "all", before: number | null, limit: number) {
+    return listReports(this.modHost(), actor, status, before, limit);
+  }
+
+  handleReport(actor: string, id: number, status: ReportStatus, action?: ReportAction) {
+    return handleReport(this.modHost(), actor, id, status, action);
+  }
+
+  /** A recipient's key check failed on the seal they were given: drop it and ask for a new one. */
+  rejectSeal(userId: string, channelId: string, epoch: number, uploader: string): void {
+    rejectSeal(this.modHost(), userId, channelId, epoch, uploader);
   }
 
   /** Toggles the user's reaction. All of a message's reactions live in one JSON row. */
@@ -1411,13 +1576,26 @@ export class Guild extends DurableObject<Env> {
   }
 
   /** Did anyone lose access to a channel since `before`? Then clients must rotate that channel's key. */
-  private lostView(before: Map<string, Set<string>>): boolean {
+  private lostChannels(before: Map<string, Set<string>>): string[] {
     const now = this.viewerMap();
+    const out: string[] = [];
     for (const [channel, users] of before) {
       const after = now.get(channel);
-      for (const u of users) if (!after?.has(u)) return true;
+      for (const u of users) {
+        if (!after?.has(u)) {
+          out.push(channel);
+          break;
+        }
+      }
     }
-    return false;
+    return out;
+  }
+
+  /** Anyone lost a channel since `before`: flag those channels for rotation and say so. */
+  private flagLostView(before: Map<string, Set<string>>): boolean {
+    const lost = this.lostChannels(before);
+    if (lost.length) markRotatePending(this.sql, lost);
+    return lost.length > 0;
   }
 
   /** Sends only to sockets whose owner can see the channel right now (recomputed, never cached in the socket). */
@@ -1432,6 +1610,36 @@ export class Guild extends DurableObject<Env> {
         /* closing */
       }
     }
+  }
+
+  /** The hooks guild-mod.ts needs (the DO's sql handle and a few private helpers). */
+  private modHost(): ModHost {
+    return (this.host ??= {
+      sql: this.sql,
+      audit: this.audit,
+      state: this.modState,
+      member: (u) => this.member(u),
+      viewChannel: (u, c) => this.viewChannel(u, c),
+      authorize: (a, n, t) => this.check(a, n, t),
+      take: (u) => this.take(u),
+      removeMember: (u) => this.dropMember(u),
+      recheckVoice: () => this.voice.recheck(),
+      broadcastAll: (e) => this.broadcast(e),
+      broadcastTo: (c, e) => this.broadcastTo(c, e),
+      sendTo: (u, e) => this.sendTo(u, e),
+      sendWhere: (pred, e) => {
+        const text = JSON.stringify(e);
+        for (const ws of this.ctx.getWebSockets()) {
+          const u = (ws.deserializeAttachment() as Attachment | null)?.userId;
+          if (!u || !pred(u)) continue;
+          try {
+            ws.send(text);
+          } catch {
+            /* closing */
+          }
+        }
+      },
+    });
   }
 
   private sendTo(userId: string, event: object): void {
@@ -1540,6 +1748,18 @@ const RPC_METHODS = [
   "remove",
   "react",
   "markRead",
+  "auditPage",
+  "timeoutMember",
+  "liftTimeout",
+  "kickMember",
+  "checkBan",
+  "banMember",
+  "recordUnban",
+  "bulkDelete",
+  "report",
+  "reports",
+  "handleReport",
+  "rejectSeal",
   "pinMessage",
   "unpinMessage",
   "listPins",

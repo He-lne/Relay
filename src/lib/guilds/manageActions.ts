@@ -18,7 +18,7 @@ export type StructRole = Structure["roles"][number];
 /** Permissions grouped for the editors. Order inside a group is the display order. */
 export const PERMISSION_GROUPS: { id: string; names: PermissionName[] }[] = [
   { id: "general", names: ["view", "send", "embed", "attach", "react", "mentionAll"] },
-  { id: "moderation", names: ["manageMessages", "kick", "ban", "invite"] },
+  { id: "moderation", names: ["manageMessages", "kick", "ban", "timeout", "viewAudit", "invite"] },
   { id: "admin", names: ["manageChannels", "manageRoles", "manageServer", "admin"] },
   { id: "voice", names: ["connect", "speak", "video", "stream", "muteOthers", "deafenOthers", "priority"] },
 ];
@@ -26,7 +26,9 @@ export const PERMISSION_GROUPS: { id: string; names: PermissionName[] }[] = [
 /** The subset that makes sense on a single channel. */
 export const CHANNEL_PERMISSION_GROUPS = PERMISSION_GROUPS.map((g) => ({
   ...g,
-  names: g.names.filter((n) => !["kick", "ban", "invite", "manageRoles", "manageServer", "admin"].includes(n)),
+  names: g.names.filter(
+    (n) => !["kick", "ban", "timeout", "viewAudit", "invite", "manageRoles", "manageServer", "admin"].includes(n),
+  ),
 })).filter((g) => g.names.length > 0);
 
 export const hasPerm = (perms: number, name: PermissionName): boolean => (perms & P[name]) === P[name];

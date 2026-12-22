@@ -404,6 +404,8 @@ const en: Record<string, string> = {
   "settings.markdownEnabled.help": "Show **bold**, _italic_ and `code` in server messages.",
   "settings.confirmEveryoneMention.label": "Confirm @everyone",
   "settings.confirmEveryoneMention.help": "Ask before sending a message that pings everyone in a channel.",
+  "settings.confirmModActions.label": "Confirm moderation actions",
+  "settings.confirmModActions.help": "Ask for a second confirmation before kicking, banning or bulk deleting messages.",
   "settings.searchIndexEnabled.label": "Search messages on this device",
   "settings.searchIndexEnabled.help":
     "Keeps a private, searchable copy of server messages you have seen on this device only. It is erased when you sign out.",

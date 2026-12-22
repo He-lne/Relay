@@ -402,6 +402,8 @@ const ar: Record<string, string> = {
   "settings.markdownEnabled.help": "يعرض **الخط العريض** و_المائل_ و`الشيفرة` في رسائل الخوادم.",
   "settings.confirmEveryoneMention.label": "تأكيد @everyone",
   "settings.confirmEveryoneMention.help": "اطلب التأكيد قبل إرسال رسالة تنبّه الجميع في القناة.",
+  "settings.confirmModActions.label": "تأكيد إجراءات الإشراف",
+  "settings.confirmModActions.help": "اطلب تأكيداً ثانياً قبل الطرد أو الحظر أو الحذف الجماعي للرسائل.",
   "settings.searchIndexEnabled.label": "البحث في الرسائل على هذا الجهاز",
   "settings.searchIndexEnabled.help":
     "يحتفظ بنسخة خاصة قابلة للبحث من رسائل الخوادم التي رأيتها على هذا الجهاز فقط. تُمحى عند تسجيل الخروج.",

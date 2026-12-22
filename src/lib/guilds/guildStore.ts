@@ -8,13 +8,24 @@ import type {
   MessageMentions,
   Structure,
 } from "../../../shared/types/guilds";
+import { can, P } from "../../../shared/permissions";
+import type { Report } from "../../../shared/types/moderation";
 import { loadIdentity } from "../identity";
 import { notifyGuildMessage } from "../notify/dispatch";
 import { shownName } from "./names";
 import { guildApi, keyringApi } from "./guildApi";
 import { Keyring } from "./keyring";
 import { KeyChangedError } from "./pins";
+import { unindexMessages } from "./searchIndex";
 import { connectGuild, type GuildEvent, type VoiceFlags, type VoiceMediaMessage } from "./socket";
+
+/** A message a moderator removed from this person's own history: kept as a notice until dismissed. */
+export interface Removal {
+  channelId: string;
+  id: number;
+  reason: string | null;
+  at: number;
+}
 
 /** A message with its text opened (null while this device has no key for that epoch). */
 export interface ShownMessage extends GuildMessage {
@@ -40,6 +51,10 @@ interface GuildState {
   error: string | null;
   /** Users whose identity key changed since we pinned it. Nothing is sealed to them until accepted. */
   keyChanged: string[];
+  /** Open reports in this server (moderators only; 0 for everyone else). */
+  reportsOpen: number;
+  /** Notices that a moderator removed my message (newest last, at most MAX_REMOVALS). */
+  removals: Removal[];
 }
 
 const initial: GuildState = {
@@ -57,6 +72,8 @@ const initial: GuildState = {
   online: false,
   error: null,
   keyChanged: [],
+  reportsOpen: 0,
+  removals: [],
 };
 
 let state: GuildState = initial;
@@ -91,6 +108,8 @@ const MAX_LIVE_MESSAGES = 500;
 const TYPING_TTL = 5000;
 const SHARE_KEYS_EVERY = 60_000;
 const MARK_READ_EVERY = 3000;
+const MAX_REMOVALS = 20;
+const SEAL_RETRY_MS = 4000;
 
 /** Runs `fn` once per burst of calls (after `wait` ms), never overlapping; a call during a run schedules one more. */
 function coalesced(fn: () => Promise<void>, wait = 300) {
@@ -166,6 +185,7 @@ const rosterSync = coalesced(async () => {
 /** Per-channel state for read receipts and key sharing, so a busy channel is not one request per event. */
 const reads = new Map<string, { sent: number; latest: number; timer?: ReturnType<typeof setTimeout> }>();
 const sharedAt = new Map<string, number>();
+const sealRetry = new Set<string>();
 
 function dropBackgroundWork(): void {
   structureSync.cancel();
@@ -225,6 +245,8 @@ export async function openGuild(guildId: string): Promise<void> {
     typing: {},
     pins: {},
     error: null,
+    reportsOpen: 0,
+    removals: [],
   });
   const found = await loadIdentity();
   if (gen !== generation) return;
@@ -234,6 +256,7 @@ export async function openGuild(guildId: string): Promise<void> {
     const [structure, roster] = await Promise.all([guildApi.structure(guildId), guildApi.members(guildId)]);
     if (gen !== generation) return;
     set({ structure, members: roster.members, users: usersOf(roster) });
+    void loadReportCount(guildId, structure.me.perms, gen);
     const first = structure.channels.find((c) => c.type !== "voice");
     if (first) await openChannel(first.id);
   } catch (e) {
@@ -251,6 +274,17 @@ export async function openGuild(guildId: string): Promise<void> {
       else void resync(guildId);
     },
   });
+}
+
+/** Moderators learn how many reports are open (one tiny request); the `reports-open` frame keeps it current. */
+async function loadReportCount(guildId: string, perms: number | undefined, gen: number): Promise<void> {
+  if (perms === undefined || !can(perms, P.manageMessages)) return;
+  try {
+    const r = await guildApi.reports(guildId, "open", null, 1);
+    if (gen === generation) set({ reportsOpen: r.open });
+  } catch {
+    /* the badge appears with the next frame */
+  }
 }
 
 /** After a reconnect: structure, roster, and the open channel's keys and messages may all have changed. */
@@ -399,7 +433,49 @@ async function onEvent(guildId: string, e: GuildEvent): Promise<void> {
       return;
     }
     case "delete":
+      void unindexMessages(guildId, e.channelId, [e.id]);
       return patchMessages(e.channelId, (list) => list.filter((x) => x.id !== e.id));
+    case "bulk-delete": {
+      const gone = new Set(e.ids);
+      void unindexMessages(guildId, e.channelId, e.ids);
+      return patchMessages(e.channelId, (list) => list.filter((x) => !gone.has(x.id)));
+    }
+    case "message-removed":
+      set({
+        removals: [...state.removals, { channelId: e.channelId, id: e.id, reason: e.reason, at: Date.now() }].slice(
+          -MAX_REMOVALS,
+        ),
+      });
+      return;
+    case "reports-open":
+      return set({ reportsOpen: e.count });
+    case "member-timeout": {
+      const until = typeof e.until === "number" && e.until > Date.now() ? e.until : null;
+      set({
+        members: state.members.map((m) => (m.userId === e.userId ? { ...m, timeoutUntil: until } : m)),
+        ...(e.userId === me?.id && state.structure
+          ? { structure: { ...state.structure, me: { ...state.structure.me, timeoutUntil: until } } }
+          : {}),
+      });
+      // My permissions changed (or changed back): the structure carries the stripped value.
+      if (e.userId === me?.id) structureSync.schedule();
+      return;
+    }
+    case "seal-wanted": {
+      // Someone's seal failed its check. Anyone holding the key seals it again; the person asking tries again shortly.
+      if (e.channelId !== state.activeChannel) return;
+      if (e.userId === me?.id) {
+        if (sealRetry.has(e.channelId)) return;
+        sealRetry.add(e.channelId);
+        setTimeout(() => {
+          sealRetry.delete(e.channelId);
+          if (state.activeGuild === guildId && state.activeChannel === e.channelId) void openChannel(e.channelId);
+        }, SEAL_RETRY_MS);
+        return;
+      }
+      if (ring?.hasCurrentKey(e.channelId)) void shareKeys(e.channelId, true);
+      return;
+    }
     case "reactions":
       return patchMessages(e.channelId, (list) =>
         list.map((x) => (x.id === e.id ? { ...x, reactions: e.reactions as GuildMessage["reactions"] } : x)),
@@ -519,12 +595,36 @@ export async function editMessage(channelId: string, id: number, text: string): 
   patchMessages(channelId, (list) => list.map((x) => (x.id === shown.id ? shown : x)));
 }
 
-export async function deleteMessage(channelId: string, id: number): Promise<void> {
+/** Deletes a message (yours, or anyone's with manage-messages). A moderator may give a short reason, shown to the author. */
+export async function deleteMessage(channelId: string, id: number, reason?: string): Promise<void> {
   const guildId = state.activeGuild;
   if (!guildId) return;
-  await guildApi.remove(guildId, channelId, id);
+  await guildApi.remove(guildId, channelId, id, reason);
+  void unindexMessages(guildId, channelId, [id]);
   patchMessages(channelId, (list) => list.filter((x) => x.id !== id));
 }
+
+/** Moderator bulk delete (at most 25 ids). Returns how many the server deleted. */
+export async function bulkDeleteMessages(channelId: string, ids: number[], reason?: string): Promise<number> {
+  const guildId = state.activeGuild;
+  if (!guildId) return 0;
+  const res = await guildApi.bulkDelete(guildId, channelId, ids, reason);
+  const gone = new Set(ids);
+  void unindexMessages(guildId, channelId, ids);
+  patchMessages(channelId, (list) => list.filter((x) => !gone.has(x.id)));
+  return res.deleted;
+}
+
+export const dismissRemoval = (r: Removal) =>
+  set({ removals: state.removals.filter((x) => !(x.channelId === r.channelId && x.id === r.id)) });
+
+/** A moderator reads a report's ciphertext snapshot with the channel key (null when this device holds no key for that epoch). */
+export async function openReportText(r: Report): Promise<string | null> {
+  return ring ? ring.decryptSnapshot(r.channelId, { ...r.snapshot, authorId: r.author }) : null;
+}
+
+/** Shows or hides the open-report badge after a moderator handled one (the server also sends the count). */
+export const setReportsOpen = (count: number) => set({ reportsOpen: count });
 
 export async function toggleReaction(channelId: string, id: number, emoji: string): Promise<void> {
   const guildId = state.activeGuild;
@@ -601,11 +701,11 @@ export async function createGuild(name: string, firstChannelName = "general"): P
     x25519: found.identity.x25519Public,
     ed25519: found.identity.ed25519Public,
   };
-  const { seals } = await r.newChannelKey(channelId, [self]);
+  const { seals, keyCheck } = await r.newChannelKey(channelId, [self]);
   const guild = await guildApi.create({
     id,
     name,
-    channel: { id: channelId, name: firstChannelName, type: "text", seals },
+    channel: { id: channelId, name: firstChannelName, type: "text", seals, keyCheck },
   });
   set({ guilds: [...state.guilds, guild] });
   return guild.id;
@@ -622,8 +722,8 @@ export async function createChannel(
   const recipients = opts.isPrivate
     ? [state.users[me!.id]].filter(Boolean)
     : Object.values(state.users).filter((u) => u.x25519 && u.ed25519);
-  const { seals } = await ring.newChannelKey(id, recipients);
-  await guildApi.createChannel(guildId, { id, name, type: "text", seals, ...opts });
+  const { seals, keyCheck } = await ring.newChannelKey(id, recipients);
+  await guildApi.createChannel(guildId, { id, name, type: "text", seals, keyCheck, ...opts });
   set({ structure: await guildApi.structure(guildId) });
 }
 
@@ -633,23 +733,55 @@ export async function rotateKeys(channelId: string): Promise<void> {
   set({ waitingForKeys: { ...state.waitingForKeys, [channelId]: false } });
 }
 
-export async function kickMember(userId: string): Promise<void> {
+export async function kickMember(userId: string, reason?: string): Promise<void> {
   const guildId = state.activeGuild;
   if (!guildId) return;
-  await guildApi.kick(guildId, userId);
-  await rotateAll();
+  const res = await guildApi.kick(guildId, userId, reason);
+  if (res.rotationNeeded) await rotatePending();
+  rosterSync.schedule();
 }
 
-export async function banMember(userId: string): Promise<void> {
+/** Bans (with an optional reason and a purge of the last 0/1/24 hours) and rotates keys. Returns the purge result. */
+export async function banMember(userId: string, opts: { reason?: string; purgeHours?: 0 | 1 | 24 } = {}) {
+  const guildId = state.activeGuild;
+  if (!guildId) throw new Error("No server open.");
+  const res = await guildApi.ban(guildId, { userId, ...opts });
+  await rotatePending();
+  rosterSync.schedule();
+  return res;
+}
+
+export async function timeoutMember(userId: string, minutes: number, reason?: string): Promise<number> {
+  const guildId = state.activeGuild;
+  if (!guildId) return 0;
+  const res = await guildApi.timeout(guildId, userId, { minutes, ...(reason ? { reason } : {}) });
+  set({ members: state.members.map((m) => (m.userId === userId ? { ...m, timeoutUntil: res.until } : m)) });
+  return res.until;
+}
+
+export async function liftTimeout(userId: string): Promise<void> {
   const guildId = state.activeGuild;
   if (!guildId) return;
-  await guildApi.ban(guildId, userId);
-  await rotateAll();
+  await guildApi.untimeout(guildId, userId);
+  set({ members: state.members.map((m) => (m.userId === userId ? { ...m, timeoutUntil: null } : m)) });
 }
 
-async function rotateAll(): Promise<void> {
-  for (const c of state.structure?.channels ?? []) {
-    if (c.type === "voice") continue;
+/**
+ * Rotates the key of every channel the server marked `rotatePending` (someone lost access), using the fresh structure.
+ * Called after kick, ban, and role or override edits that return `rotationNeeded`. Channels this device holds no key for are skipped.
+ */
+export async function rotatePending(): Promise<void> {
+  const guildId = state.activeGuild;
+  if (!guildId) return;
+  let structure: Structure;
+  try {
+    structure = await guildApi.structure(guildId);
+  } catch (e) {
+    return fail(e);
+  }
+  if (state.activeGuild === guildId) set({ structure });
+  for (const c of structure.channels) {
+    if (c.type === "voice" || !c.rotatePending) continue;
     try {
       await ring?.load(c.id);
       if (ring?.hasCurrentKey(c.id)) await ring.rotate(c.id);
