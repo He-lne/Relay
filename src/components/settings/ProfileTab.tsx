@@ -191,7 +191,7 @@ export function ProfileTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) 
               type="button"
               onClick={() => fileRef.current?.click()}
               disabled={busy !== null}
-              className="rounded-lg px-2.5 py-1 text-sm font-medium text-accent-fg ring-1 ring-accent/30 transition hover:bg-accent/10 disabled:opacity-50"
+              className="min-h-11 rounded-lg px-3 text-sm font-medium text-accent-fg ring-1 ring-accent/30 transition hover:bg-accent/10 disabled:opacity-50"
             >
               {me.avatarVersion ? t("tab.profile.changePhoto") : t("tab.profile.addPhoto")}
             </button>
@@ -200,7 +200,7 @@ export function ProfileTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) 
                 type="button"
                 onClick={removePicture}
                 disabled={busy !== null}
-                className="rounded-lg px-2.5 py-1 text-sm font-medium text-zinc-500 transition hover:bg-zinc-100 disabled:opacity-50 dark:hover:bg-zinc-800"
+                className="min-h-11 rounded-lg px-3 text-sm font-medium text-zinc-600 transition hover:bg-zinc-100 disabled:opacity-50 dark:text-zinc-300 dark:hover:bg-zinc-800"
               >
                 {t("tab.profile.remove")}
               </button>
@@ -436,7 +436,7 @@ function ColourField({
           <button
             type="button"
             onClick={() => onChange("")}
-            className="min-h-11 shrink-0 rounded-xl px-3 text-sm font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800"
+            className="min-h-11 min-w-11 shrink-0 rounded-xl px-3 text-sm font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800"
           >
             {t("social.profile.none")}
           </button>

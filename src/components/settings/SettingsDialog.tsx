@@ -132,6 +132,14 @@ export function SettingsDialog({
     else onClose();
   });
 
+  // Switching screens on a phone hides the control that had focus: keep focus (and so Escape and Tab) inside the dialog.
+  useEffect(() => {
+    const root = dialog.ref.current;
+    const active = document.activeElement;
+    const lost = !active || active === document.body || active.getClientRects().length === 0;
+    if (root && lost) root.focus({ preventScroll: true });
+  }, [section]); // eslint-disable-line react-hooks/exhaustive-deps
+
   async function signOut() {
     setConfirmLogout((await hasAnySecretKeys()) ? t("settings.signOutKeys") : t("settings.signOutSimple"));
   }

@@ -1,4 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyEvent,
+  type ReactNode,
+} from "react";
 import { LIMITS, type Room, type User } from "../../shared/types";
 import { api, ApiError } from "../lib/api";
 import { useT } from "../i18n";
@@ -106,6 +114,39 @@ export function PopMenu({
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   useEscape(onClose);
+  const listRef = useRef<HTMLUListElement>(null);
+  const focused = useRef(false);
+
+  // Keyboard: focus enters the menu, arrows move, Tab leaves, and focus goes back to what opened it.
+  useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    return () => {
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, []);
+  useEffect(() => {
+    if (focused.current || (!compact && !pos)) return;
+    focused.current = true;
+    listRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true });
+  }, [compact, pos]);
+  const onListKey = (e: ReactKeyEvent) => {
+    if (e.key === "Tab") return onClose();
+    const items = [...(listRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    const next =
+      e.key === "ArrowDown"
+        ? (at + 1) % items.length
+        : e.key === "ArrowUp"
+          ? (at - 1 + items.length) % items.length
+          : e.key === "Home"
+            ? 0
+            : e.key === "End"
+              ? items.length - 1
+              : -1;
+    if (next < 0) return;
+    e.preventDefault();
+    items[next]?.focus();
+  };
 
   useLayoutEffect(() => {
     if (compact || !ref.current) return;
@@ -119,7 +160,7 @@ export function PopMenu({
   }, [at, compact]);
 
   const list = (
-    <ul className="py-1 text-sm" role="menu">
+    <ul ref={listRef} onKeyDown={onListKey} className="py-1 text-sm" role="menu">
       {items.map((item) => (
         <li key={item.label}>
           <button
@@ -128,7 +169,7 @@ export function PopMenu({
               onClose();
               item.onClick();
             }}
-            className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-start transition hover:bg-zinc-100 md:px-3 md:py-2.5 dark:hover:bg-zinc-700/60 ${
+            className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-4 py-3 text-start transition hover:bg-zinc-100 md:px-3 md:py-2.5 dark:hover:bg-zinc-700/60 ${
               item.danger ? "text-red-600 dark:text-red-400" : ""
             }`}
           >

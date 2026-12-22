@@ -6,12 +6,12 @@ import { Switch } from "../Switch";
 import { translate } from "../../i18n";
 
 export const inputClass =
-  "w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-sm outline-none transition " +
+  "min-h-11 w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-sm outline-none transition " +
   "placeholder:text-zinc-500 focus:border-accent dark:placeholder:text-zinc-400 focus:ring-4 focus:ring-accent/15 " +
   "dark:border-zinc-700 dark:bg-zinc-800";
 
 export const primaryButton =
-  "flex items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-accent-ink " +
+  "flex min-h-11 items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-accent-ink " +
   "shadow-sm transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50";
 
 export type Status = { kind: "error" | "success"; text: string } | null;

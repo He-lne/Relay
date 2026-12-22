@@ -3,8 +3,19 @@ import { useEffect, useRef, type KeyboardEvent } from "react";
 const FOCUSABLE =
   'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex="-1"])';
 
+/** In a radio group only the checked radio (or the first, when none is checked) is reachable with Tab. */
+const tabbableRadio = (el: HTMLElement, root: HTMLElement) => {
+  if (!(el instanceof HTMLInputElement) || el.type !== "radio" || !el.name) return true;
+  const group = [...root.querySelectorAll<HTMLInputElement>('input[type="radio"]')].filter(
+    (r) => r.name === el.name && r.form === el.form && !r.disabled && r.getClientRects().length > 0,
+  );
+  return el === (group.find((r) => r.checked) ?? group[0]);
+};
+
 const focusables = (root: HTMLElement) =>
-  [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.getClientRects().length > 0);
+  [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+    (el) => el.getClientRects().length > 0 && tabbableRadio(el, root),
+  );
 
 /**
  * Keyboard behaviour every modal needs: focus moves in on open (unless a field already took it), Tab stays inside,

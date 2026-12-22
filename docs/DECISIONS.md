@@ -69,3 +69,9 @@
 
 - Shipped: theme builder + accessibility options, profile fields and per-server nickname, notification levels for servers, region and device options. Deferred (listed in BLOCKED.md): local fonts, scheduled themes, per-channel wallpapers, custom emoji/stickers, slash commands, saved replies, translate, shortcut editor, banner images/animated avatars (R2 asset cost needs an audit), activity line, birthday, email digest. Why: only settings with real behaviour ship; each deferred item needs infrastructure or its own audit.
 - 2026-12-22: size gate now measures main + static imports (514.0/153.0 kB baseline, budget 520/155); the old main-only number moved with chunk splitting, no real growth in Phase 7.
+
+## Phase 7 UI and accessibility gate (2026-12-22)
+
+- Fixed: focus trap skipped unchecked radios wrongly (Shift+Tab escaped dialogs with radio groups, e.g. notification dialog); PopMenu had no keyboard entry, arrows, or focus return (nickname/notify dialogs lost their opener); phone Settings lost focus when stepping back to the list (Escape then did nothing); profile photo buttons, settings inputs and the primary button were under 44 px; "None" colour button was 37 px wide.
+- Deferred: a real screen-reader pass (NVDA/VoiceOver) was not possible here; the e2e audit (e2e/a11y.ts) checks names, 44 px targets, AA contrast on flat backgrounds, overflow, and focus trapping only. Gradient/image backgrounds are not contrast-judged.
+- Deferred: the member-panel and chat toolbars were not audited in this gate (outside the Phase 7 surfaces).
