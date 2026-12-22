@@ -1,12 +1,20 @@
 import { registerStrings } from "./core";
 
 /** Strings for the servers UI. Three packs so separate areas can be edited independently; fetched when the first server opens. */
-const pack = (name: "shell" | "chan" | "manage") => ({
-  en: () => import(`./guilds/${name}.en`),
-  ar: () => import(`./guilds/${name}.ar`),
-  fr: () => import(`./guilds/${name}.fr`),
-});
+const shell = {
+  en: () => import("./guilds/shell.en"),
+  ar: () => import("./guilds/shell.ar"),
+  fr: () => import("./guilds/shell.fr"),
+};
+const chan = {
+  en: () => import("./guilds/chan.en"),
+  ar: () => import("./guilds/chan.ar"),
+  fr: () => import("./guilds/chan.fr"),
+};
+const manage = {
+  en: () => import("./guilds/manage.en"),
+  ar: () => import("./guilds/manage.ar"),
+  fr: () => import("./guilds/manage.fr"),
+};
 export const loadGuildStrings = () =>
-  Promise.all([registerStrings(pack("shell")), registerStrings(pack("chan")), registerStrings(pack("manage"))]).then(
-    () => {},
-  );
+  Promise.all([registerStrings(shell), registerStrings(chan), registerStrings(manage)]).then(() => {});
