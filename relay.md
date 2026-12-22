@@ -57,3 +57,4 @@ Full improvement plan: `docs/MASTER_PLAN.md` (Discord-class, encrypted, SFU voic
 Options catalog (every setting, by role): `docs/OPTIONS_CATALOG.md`. Every feature must add its settings registry entries.
 Node (installed 2026-12-21, deps done): run commands as `nix --extra-experimental-features 'nix-command flakes' shell nixpkgs#nodejs_22 -c <cmd>` (no system changes).
 Baseline 2026-12-21: `npm run typecheck` and `npm run build` pass (main bundle 496 kB, 146 kB gzip); no tests, no linter yet (Phase 0).
+Phase 3 slice F shell done: src/components/guilds/{GuildShell,GuildRail,ChannelTree,GuildQuickSwitcher}.tsx lazy via ChatLayout (Sidebar new-chat menu > Servers; ?guild-join=code). Helpers: src/lib/guilds/shellActions.ts. Main bundle 463.5 kB.

@@ -93,6 +93,8 @@ const fr: Dict = {
   "sidebar.menu.savedHint": "Notes, liens et fichiers pour vous-même",
   "sidebar.menu.find": "Trouver un ami",
   "sidebar.menu.findHint": "Recherche par nom d'utilisateur",
+  "sidebar.menu.servers": "Serveurs",
+  "sidebar.menu.serversHint": "Communautés avec salons et rôles",
   "sidebar.dismissAnnouncement": "Masquer l'annonce",
   "sidebar.search.placeholder": "Rechercher des conversations et des personnes",
   "sidebar.search.title": "Rechercher (Ctrl+K)",

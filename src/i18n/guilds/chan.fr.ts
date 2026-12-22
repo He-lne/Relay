@@ -1,1 +1,29 @@
-export default {} as Record<string, string>;
+export default {
+  "guild.chan.back": "Retour aux salons",
+  "guild.chan.noChannel": "Choisissez un salon pour commencer à discuter.",
+  "guild.chan.messages": "Messages dans #{name}",
+  "guild.chan.loadingOlder": "Chargement des anciens messages",
+  "guild.chan.loadOlder": "Charger les anciens messages",
+  "guild.chan.start": "C'est le début de #{name}. Dites bonjour.",
+  "guild.chan.today": "Aujourd'hui",
+  "guild.chan.yesterday": "Hier",
+  "guild.chan.edited": "(modifié)",
+  "guild.chan.unknownUser": "Membre inconnu",
+  "guild.chan.cantDecrypt":
+    "Impossible de déchiffrer ce message. Vous avez rejoint après son envoi, ou cet appareil attend encore la clé.",
+  "guild.chan.waitingTitle": "En attente des clés",
+  "guild.chan.waitingBody":
+    "Ce salon est chiffré de bout en bout et cet appareil n'en a pas encore la clé. Un membre en ligne vous la transmettra automatiquement. Gardez Relay ouvert et le salon se débloquera tout seul.",
+  "guild.chan.composerLabel": "Message dans #{name}",
+  "guild.chan.placeholder": "Message dans #{name}",
+  "guild.chan.placeholderWaiting": "En attente des clés...",
+  "guild.chan.placeholderNoSend": "Vous n'avez pas la permission d'écrire ici",
+  "guild.chan.send": "Envoyer le message",
+  "guild.chan.tooLong": "Ce message est trop long. La limite est de 16 000 octets.",
+  "guild.chan.sendFailed": "Message non envoyé : {reason}",
+  "guild.chan.sendFailedGeneric": "Message non envoyé. Réessayez.",
+  "guild.chan.noPermission": "Vous n'avez pas la permission d'envoyer des messages dans ce salon.",
+  "guild.chan.typingOne": "{a} écrit...",
+  "guild.chan.typingTwo": "{a} et {b} écrivent...",
+  "guild.chan.typingMany": "Plusieurs personnes écrivent...",
+} as Record<string, string>;

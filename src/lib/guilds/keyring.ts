@@ -64,7 +64,13 @@ export class Keyring {
       } catch {
         continue; // a changed key: do not trust what they sealed until the change is accepted
       }
-      const ctx = { guildId: this.guildId, channelId, epoch: row.epoch, recipientId: this.me.userId, sealed: row.sealed };
+      const ctx = {
+        guildId: this.guildId,
+        channelId,
+        epoch: row.epoch,
+        recipientId: this.me.userId,
+        sealed: row.sealed,
+      };
       if (!(await verifySeal(fromB64url(pinned.ed25519), row.sig, ctx))) continue;
       try {
         const key = await openEpochKey(
@@ -89,7 +95,11 @@ export class Keyring {
     return this.current.get(channelId);
   }
 
-  async encrypt(channelId: string, text: string, kind = "text"): Promise<{ body: string; epoch: number; clientId: string }> {
+  async encrypt(
+    channelId: string,
+    text: string,
+    kind = "text",
+  ): Promise<{ body: string; epoch: number; clientId: string }> {
     const epoch = this.current.get(channelId);
     const key = epoch === undefined ? undefined : this.keys.get(this.slot(channelId, epoch));
     if (epoch === undefined || !key) throw new Error("Waiting for the channel key.");
@@ -106,7 +116,11 @@ export class Keyring {
   }
 
   /** The text, or null when this person holds no key for the message's epoch (joined later, or waiting for keys). */
-  async decrypt(channelId: string, m: Pick<GuildMessage, "body" | "epoch" | "authorId" | "clientId">, kind = "text"): Promise<string | null> {
+  async decrypt(
+    channelId: string,
+    m: Pick<GuildMessage, "body" | "epoch" | "authorId" | "clientId">,
+    kind = "text",
+  ): Promise<string | null> {
     const key = this.keys.get(this.slot(channelId, m.epoch));
     if (!key) return null;
     try {
@@ -182,7 +196,13 @@ export class Keyring {
       recipientId: user.id,
       recipientPub: fromB64url(pinned.x25519),
     });
-    const sig = await signSeal(this.me.identity.ed25519Private, { guildId: this.guildId, channelId, epoch, recipientId: user.id, sealed });
+    const sig = await signSeal(this.me.identity.ed25519Private, {
+      guildId: this.guildId,
+      channelId,
+      epoch,
+      recipientId: user.id,
+      sealed,
+    });
     return { recipient: user.id, sealed, sig };
   }
 

@@ -7,4 +7,6 @@ const pack = (name: "shell" | "chan" | "manage") => ({
   fr: () => import(`./guilds/${name}.fr`),
 });
 export const loadGuildStrings = () =>
-  Promise.all([registerStrings(pack("shell")), registerStrings(pack("chan")), registerStrings(pack("manage"))]).then(() => {});
+  Promise.all([registerStrings(pack("shell")), registerStrings(pack("chan")), registerStrings(pack("manage"))]).then(
+    () => {},
+  );

@@ -39,15 +39,17 @@ export const guildApi = {
       (r) => r.invite,
     ),
   revokeInvite: (id: string, code: string) => request<{ ok: true }>(`${g(id)}/invites/${code}`, { method: "DELETE" }),
-  preview: (code: string) =>
-    request<{ invite: InvitePreviewInfo }>(`/api/guilds/invite/${code}`).then((r) => r.invite),
+  preview: (code: string) => request<{ invite: InvitePreviewInfo }>(`/api/guilds/invite/${code}`).then((r) => r.invite),
   join: (code: string) =>
     request<{ guildId: string }>(`/api/guilds/invite/${code}/join`, body("POST", { accept: true })),
 
   createRole: (id: string, b: { name: string; color?: string | null; perms: number }) =>
     request<{ role: Structure["roles"][number] }>(`${g(id)}/roles`, body("POST", b)).then((r) => r.role),
-  editRole: (id: string, roleId: string, b: { name?: string; color?: string | null; perms?: number; position?: number }) =>
-    request<{ ok: true }>(`${g(id)}/roles/${roleId}`, body("PATCH", b)),
+  editRole: (
+    id: string,
+    roleId: string,
+    b: { name?: string; color?: string | null; perms?: number; position?: number },
+  ) => request<{ ok: true }>(`${g(id)}/roles/${roleId}`, body("PATCH", b)),
   deleteRole: (id: string, roleId: string) => request<{ ok: true }>(`${g(id)}/roles/${roleId}`, { method: "DELETE" }),
   createCategory: (id: string, name: string) =>
     request<{ category: Structure["categories"][number] }>(`${g(id)}/categories`, body("POST", { name })).then(
@@ -84,8 +86,14 @@ export const guildApi = {
     request<{ messages: GuildMessage[] }>(
       `${g(id)}/channels/${channelId}/messages${before ? `?before=${before}` : ""}`,
     ).then((r) => r.messages),
-  send: (id: string, channelId: string, b: { body: string; epoch: number; clientId: string; replyTo?: number | null }) =>
-    request<{ message: GuildMessage }>(`${g(id)}/channels/${channelId}/messages`, body("POST", b)).then((r) => r.message),
+  send: (
+    id: string,
+    channelId: string,
+    b: { body: string; epoch: number; clientId: string; replyTo?: number | null },
+  ) =>
+    request<{ message: GuildMessage }>(`${g(id)}/channels/${channelId}/messages`, body("POST", b)).then(
+      (r) => r.message,
+    ),
   markRead: (id: string, channelId: string, messageId: number) =>
     request<{ lastReadId: number }>(`${g(id)}/channels/${channelId}/read`, body("POST", { messageId })),
 

@@ -99,6 +99,8 @@ const ar: Dict = {
   "sidebar.menu.savedHint": "ملاحظات وروابط وملفات لنفسك",
   "sidebar.menu.find": "ابحث عن صديق",
   "sidebar.menu.findHint": "ابحث باسم المستخدم",
+  "sidebar.menu.servers": "الخوادم",
+  "sidebar.menu.serversHint": "مجتمعات بقنوات وأدوار",
   "sidebar.dismissAnnouncement": "إخفاء الإعلان",
   "sidebar.search.placeholder": "ابحث في المحادثات والأشخاص",
   "sidebar.search.title": "بحث (Ctrl+K)",

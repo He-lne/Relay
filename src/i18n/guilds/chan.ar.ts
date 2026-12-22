@@ -1,1 +1,29 @@
-export default {} as Record<string, string>;
+export default {
+  "guild.chan.back": "العودة إلى القنوات",
+  "guild.chan.noChannel": "اختر قناة لبدء المحادثة.",
+  "guild.chan.messages": "الرسائل في #{name}",
+  "guild.chan.loadingOlder": "جارٍ تحميل الرسائل الأقدم",
+  "guild.chan.loadOlder": "تحميل الرسائل الأقدم",
+  "guild.chan.start": "هذه بداية #{name}. ابدأ بالتحية.",
+  "guild.chan.today": "اليوم",
+  "guild.chan.yesterday": "أمس",
+  "guild.chan.edited": "(معدّلة)",
+  "guild.chan.unknownUser": "عضو غير معروف",
+  "guild.chan.cantDecrypt":
+    "تعذّر فك تشفير هذه الرسالة. إما أنك انضممت بعد إرسالها، أو أن هذا الجهاز ما زال ينتظر المفتاح.",
+  "guild.chan.waitingTitle": "في انتظار المفاتيح",
+  "guild.chan.waitingBody":
+    "هذه القناة مشفّرة من طرف إلى طرف، وليس لدى هذا الجهاز مفتاحها بعد. سيشاركه معك أحد الأعضاء المتصلين تلقائيًا. أبقِ Relay مفتوحًا وسيُفتح كل شيء من تلقاء نفسه.",
+  "guild.chan.composerLabel": "رسالة في #{name}",
+  "guild.chan.placeholder": "رسالة في #{name}",
+  "guild.chan.placeholderWaiting": "في انتظار المفاتيح...",
+  "guild.chan.placeholderNoSend": "ليست لديك صلاحية إرسال الرسائل هنا",
+  "guild.chan.send": "إرسال الرسالة",
+  "guild.chan.tooLong": "الرسالة طويلة جدًا. الحد الأقصى 16000 بايت.",
+  "guild.chan.sendFailed": "لم تُرسل الرسالة: {reason}",
+  "guild.chan.sendFailedGeneric": "لم تُرسل الرسالة. حاول مرة أخرى.",
+  "guild.chan.noPermission": "ليست لديك صلاحية إرسال الرسائل في هذه القناة.",
+  "guild.chan.typingOne": "{a} يكتب...",
+  "guild.chan.typingTwo": "{a} و{b} يكتبان...",
+  "guild.chan.typingMany": "عدة أشخاص يكتبون...",
+} as Record<string, string>;

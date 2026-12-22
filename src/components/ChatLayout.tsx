@@ -26,6 +26,7 @@ import { QuickSwitcher } from "./QuickSwitcher";
 import { shouldRefreshRooms } from "../lib/roomsSync";
 import { useT } from "../i18n";
 import { loadSettingsStrings } from "../i18n/settingsStrings";
+import { loadGuildStrings } from "../i18n/guildStrings";
 import { roomTitle } from "./RoomAvatar";
 import { Sidebar } from "./sidebar/Sidebar";
 import { ChatIcon, KeyIcon, LockIcon, Logo, WrenchIcon, XIcon } from "./ui";
@@ -38,6 +39,11 @@ const AdminPanel = lazy(() => import("./admin/AdminPanel").then((m) => ({ defaul
 const SettingsDialog = lazy(async () => {
   const [m] = await Promise.all([import("./settings/SettingsDialog"), loadSettingsStrings()]);
   return { default: m.SettingsDialog };
+});
+/** Servers: the whole area, its code and its strings load together on first open. */
+const GuildShell = lazy(async () => {
+  const [m] = await Promise.all([import("./guilds/GuildShell"), loadGuildStrings()]);
+  return { default: m.GuildShell };
 });
 const CallScreen = lazy(() => import("./CallScreen").then((m) => ({ default: m.CallScreen })));
 
@@ -61,6 +67,8 @@ export function ChatLayout({
   const [roomsLoaded, setRoomsLoaded] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [adminOpen, setAdminOpen] = useState(false);
+  const [serversOpen, setServersOpen] = useState(() => new URL(location.href).searchParams.has("guild-join"));
+  const [guildJoin, setGuildJoin] = useState(() => new URL(location.href).searchParams.get("guild-join"));
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [newGroupOpen, setNewGroupOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<Room | null>(null);
@@ -435,6 +443,33 @@ export function ChatLayout({
     return <MaintenanceScreen onLogout={onLogout} onRetry={refreshSite} />;
   }
 
+  if (serversOpen) {
+    const exitServers = () => {
+      const url = new URL(location.href);
+      if (url.searchParams.has("guild-join")) {
+        url.searchParams.delete("guild-join");
+        history.replaceState(null, "", url.pathname + url.search + url.hash);
+      }
+      setSwitcherOpen(false);
+      setGuildJoin(null);
+      setServersOpen(false);
+    };
+    return (
+      <>
+        <Suspense
+          fallback={
+            <div className="flex h-dvh items-center justify-center">
+              <Logo size={40} />
+            </div>
+          }
+        >
+          <GuildShell me={me} onExit={exitServers} joinCode={guildJoin} />
+        </Suspense>
+        {callScreen}
+      </>
+    );
+  }
+
   if (adminOpen && me.role === "admin") {
     return (
       <>
@@ -476,6 +511,7 @@ export function ChatLayout({
           onNewGroup={() => setNewGroupOpen(true)}
           onOpenAdmin={me.role === "admin" ? () => setAdminOpen(true) : undefined}
           onOpenSettings={() => setSettingsOpen(true)}
+          onOpenServers={() => setServersOpen(true)}
           onPrefs={onPrefs}
           onDelete={setConfirmDelete}
           callPill={!active && callMinimized ? <CallPill peer={callPeer} /> : null}

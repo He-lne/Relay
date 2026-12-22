@@ -1,0 +1,274 @@
+import { useCallback, useEffect, useState } from "react";
+import { useDynamicT } from "../../i18n/core";
+import { initGuilds, leaveGuild, openChannel, openGuild, useGuilds } from "../../lib/guilds/guildStore";
+import { ChannelTree } from "./ChannelTree";
+import { ChannelView } from "./ChannelView";
+import {
+  ChannelPermissionsDialog,
+  CreateGuildDialog,
+  GuildSettingsDialog,
+  InviteGuildDialog,
+  JoinGuildDialog,
+} from "./dialogs";
+import { GuildQuickSwitcher } from "./GuildQuickSwitcher";
+import { GuildRail } from "./GuildRail";
+import { MemberPanel } from "./MemberPanel";
+import { useDialog } from "../useDialog";
+import { PlusIcon, Spinner, UserPlusIcon, XIcon } from "../ui";
+
+type Dlg =
+  | { k: "create" }
+  | { k: "join"; code?: string }
+  | { k: "invite" }
+  | { k: "settings" }
+  | { k: "leave" }
+  | { k: "perms"; channelId: string }
+  | { k: "switcher" };
+
+/**
+ * The whole servers area: rail + channel tree | channel | members. On phones the tree is the first screen and a
+ * channel replaces it (ChannelView's back button returns). Loaded lazily; "Direct messages" calls onExit.
+ */
+export function GuildShell({
+  me,
+  onExit,
+  joinCode,
+}: {
+  me: { id: string };
+  onExit: () => void;
+  joinCode?: string | null;
+}) {
+  const t = useDynamicT();
+  const guilds = useGuilds((s) => s.guilds);
+  const activeGuild = useGuilds((s) => s.activeGuild);
+  const activeChannel = useGuilds((s) => s.activeChannel);
+  const structure = useGuilds((s) => s.structure);
+  const error = useGuilds((s) => s.error);
+  const [ready, setReady] = useState(false);
+  const [view, setView] = useState<"tree" | "channel">("tree");
+  const [members, setMembers] = useState(false);
+  const [dlg, setDlg] = useState<Dlg | null>(joinCode ? { k: "join", code: joinCode } : null);
+
+  useEffect(() => {
+    let live = true;
+    void initGuilds(me.id).then(() => live && setReady(true));
+    return () => {
+      live = false;
+    };
+  }, [me.id]);
+
+  // Open the first server once the list arrives.
+  useEffect(() => {
+    if (ready && !activeGuild && guilds.length > 0 && !joinCode) void openGuild(guilds[0].id);
+  }, [ready, activeGuild, guilds, joinCode]);
+
+  // Ctrl/Cmd+K: jump to a channel.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setDlg((d) => (d?.k === "switcher" ? null : d ? d : structure ? { k: "switcher" } : d));
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [structure]);
+
+  const pickChannel = useCallback((id: string) => {
+    void openChannel(id);
+    setView("channel");
+  }, []);
+  const pickGuild = useCallback((id: string) => {
+    setView("tree");
+    void openGuild(id);
+  }, []);
+  const close = () => setDlg(null);
+  const entered = (id: string) => {
+    close();
+    pickGuild(id);
+  };
+
+  const guild = guilds.find((g) => g.id === activeGuild);
+
+  return (
+    <div className="flex h-dvh overflow-hidden bg-zinc-100 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+      <div className={`${view === "channel" ? "hidden md:flex" : "flex"} w-full shrink-0 md:w-auto`}>
+        <GuildRail
+          guilds={guilds}
+          activeId={activeGuild}
+          onSelect={pickGuild}
+          onAdd={() => setDlg({ k: "create" })}
+          onDms={onExit}
+        />
+        <div className="flex min-w-0 flex-1 md:w-64 md:flex-none lg:w-72">
+          {guild ? (
+            <ChannelTree
+              guildName={guild.name}
+              structure={structure}
+              activeChannel={activeChannel}
+              membersOpen={members}
+              onSelect={pickChannel}
+              onToggleMembers={() => setMembers((m) => !m)}
+              onInvite={() => setDlg({ k: "invite" })}
+              onSettings={() => setDlg({ k: "settings" })}
+              onLeave={() => setDlg({ k: "leave" })}
+              onChannelPerms={(channelId) => setDlg({ k: "perms", channelId })}
+            />
+          ) : (
+            <Welcome loading={!ready} onCreate={() => setDlg({ k: "create" })} onJoin={() => setDlg({ k: "join" })} />
+          )}
+        </div>
+      </div>
+
+      <main className={`min-w-0 flex-1 flex-col ${view === "channel" ? "flex" : "hidden md:flex"}`}>
+        {error && (
+          <p role="alert" className="bg-red-50 px-4 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
+            {error}
+          </p>
+        )}
+        {activeChannel ? (
+          <div className="flex min-h-0 flex-1 flex-col bg-white dark:bg-zinc-900">
+            <ChannelView onBack={() => setView("tree")} />
+          </div>
+        ) : (
+          <div className="flex flex-1 items-center justify-center bg-white p-8 text-center text-sm text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400">
+            {guild ? t("guild.shell.selectChannel") : t("guild.shell.noServer")}
+          </div>
+        )}
+      </main>
+
+      {members && activeGuild && (
+        <aside
+          aria-label={t("guild.shell.members")}
+          className="safe-top fixed inset-0 z-30 flex flex-col bg-white lg:static lg:z-auto lg:w-64 lg:shrink-0 lg:border-s lg:border-zinc-200 dark:bg-zinc-900 lg:dark:border-zinc-800"
+        >
+          <button
+            onClick={() => setMembers(false)}
+            aria-label={t("guild.shell.hideMembers")}
+            className="m-2 inline-flex size-11 items-center justify-center self-end rounded-lg hover:bg-zinc-100 lg:hidden dark:hover:bg-zinc-800"
+          >
+            <XIcon className="size-5" />
+          </button>
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <MemberPanel onClose={() => setMembers(false)} />
+          </div>
+        </aside>
+      )}
+
+      {dlg?.k === "create" && <CreateGuildDialog onClose={close} onCreated={entered} />}
+      {dlg?.k === "join" && <JoinGuildDialog code={dlg.code} onClose={close} onJoined={entered} />}
+      {dlg?.k === "invite" && <InviteGuildDialog onClose={close} />}
+      {dlg?.k === "settings" && <GuildSettingsDialog onClose={close} />}
+      {dlg?.k === "perms" && <ChannelPermissionsDialog channelId={dlg.channelId} onClose={close} />}
+      {dlg?.k === "switcher" && structure && (
+        <GuildQuickSwitcher channels={structure.channels} onPick={pickChannel} onClose={close} />
+      )}
+      {dlg?.k === "leave" && guild && (
+        <LeaveDialog
+          name={guild.name}
+          onClose={close}
+          onConfirm={async () => {
+            await leaveGuild(guild.id);
+            close();
+            setView("tree");
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function Welcome({ loading, onCreate, onJoin }: { loading: boolean; onCreate: () => void; onJoin: () => void }) {
+  const t = useDynamicT();
+  return (
+    <div className="safe-top flex min-w-0 flex-1 flex-col items-center justify-center gap-3 bg-white p-6 text-center dark:bg-zinc-900">
+      {loading ? (
+        <p role="status" className="flex items-center gap-2 text-sm text-zinc-500">
+          <Spinner className="size-4" /> {t("guild.shell.loading")}
+        </p>
+      ) : (
+        <>
+          <h2 className="text-lg font-semibold">{t("guild.shell.welcome.title")}</h2>
+          <p className="max-w-xs text-sm text-zinc-500 dark:text-zinc-400">{t("guild.shell.welcome.body")}</p>
+          <button
+            onClick={onCreate}
+            className="flex min-h-11 items-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-accent-ink"
+          >
+            <PlusIcon className="size-4" /> {t("guild.shell.create")}
+          </button>
+          <button
+            onClick={onJoin}
+            className="flex min-h-11 items-center gap-2 rounded-xl px-4 text-sm font-medium ring-1 ring-zinc-300 dark:ring-zinc-700"
+          >
+            <UserPlusIcon className="size-4" /> {t("guild.shell.join")}
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
+function LeaveDialog({
+  name,
+  onClose,
+  onConfirm,
+}: {
+  name: string;
+  onClose: () => void;
+  onConfirm: () => Promise<void>;
+}) {
+  const t = useDynamicT();
+  const dialog = useDialog(onClose);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div
+      className="fade-in fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/50 p-3 backdrop-blur-sm"
+      onClick={onClose}
+    >
+      <div
+        {...dialog}
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="gs-leave"
+        onClick={(e) => e.stopPropagation()}
+        className="pop-in w-full max-w-sm rounded-3xl bg-white p-5 shadow-2xl ring-1 ring-zinc-900/10 dark:bg-zinc-900 dark:ring-white/10"
+      >
+        <h2 id="gs-leave" className="text-lg font-semibold">
+          {t("guild.shell.leave.title", { name })}
+        </h2>
+        <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">{t("guild.shell.leave.body")}</p>
+        {error && (
+          <p role="alert" className="mt-3 text-sm text-red-600 dark:text-red-400">
+            {error}
+          </p>
+        )}
+        <div className="mt-5 flex justify-end gap-2">
+          <button
+            onClick={onClose}
+            className="min-h-11 rounded-xl px-4 text-sm font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800"
+          >
+            {t("guild.shell.cancel")}
+          </button>
+          <button
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await onConfirm();
+              } catch (e) {
+                setError(e instanceof Error ? e.message : t("guild.shell.error"));
+                setBusy(false);
+              }
+            }}
+            className="min-h-11 rounded-xl bg-red-600 px-4 text-sm font-semibold text-white disabled:opacity-50"
+          >
+            {t("guild.shell.menu.leave")}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default GuildShell;

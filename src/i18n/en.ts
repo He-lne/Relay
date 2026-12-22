@@ -90,6 +90,8 @@ export const en = {
   "sidebar.menu.savedHint": "Notes, links and files for yourself",
   "sidebar.menu.find": "Find a friend",
   "sidebar.menu.findHint": "Search by username",
+  "sidebar.menu.servers": "Servers",
+  "sidebar.menu.serversHint": "Communities with channels and roles",
   "sidebar.dismissAnnouncement": "Dismiss announcement",
   "sidebar.search.placeholder": "Search chats and people",
   "sidebar.search.title": "Search (Ctrl+K)",

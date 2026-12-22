@@ -13,6 +13,7 @@ F. **UI** (lazy chunk `GuildShell`, main bundle untouched): server rail, channel
 G. **Settings registry** (OPTIONS_CATALOG 6 server owner/admin + 3 reading): server scope: `rulesText`, `defaultNotifyLevel`, `slowMode`, `showEditedMarker`, `jumpToFirstUnread`, `quickSwitcherKey`; each wired to behaviour or not added.
 
 ## Free-tier cost (Relay column)
+
 - Permission eval: in-memory per request in the DO (roles loaded from SQLite, cached in DO memory; invalidated on structure writes). 0 extra rows.
 - Messages stay at 2 rows; epoch column is inside the message row.
 - Channel keys: one row per member per rotation (30 members x rare rotations = tiny).
@@ -21,6 +22,7 @@ G. **Settings registry** (OPTIONS_CATALOG 6 server owner/admin + 3 reading): ser
 - Guild socket: hibernating; presence comes from the existing Lobby socket, no new per-user DO.
 
 ## Gates
+
 check + e2e (1440/390 x light/dark), code-slop, ui-slop, a11y, security-auditor, pen-test (IDOR across channels/guilds, override bypass, key endpoints), semgrep, differential, sharp-edges, supply-chain (no new deps), performance, verification-before-completion.
 
 ## Auditor corrections (applied)

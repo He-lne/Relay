@@ -58,7 +58,7 @@ const set = (patch: Partial<GuildState>) => {
 };
 
 export const getGuildState = () => state;
-export const useGuilds = <T,>(select: (s: GuildState) => T): T =>
+export const useGuilds = <T>(select: (s: GuildState) => T): T =>
   useSyncExternalStore(
     (cb) => (listeners.add(cb), () => listeners.delete(cb)),
     () => select(state),
@@ -91,15 +91,21 @@ export function resetGuilds(): void {
 
 async function open(m: ShownMessage[] | GuildMessage[], channelId: string): Promise<ShownMessage[]> {
   const r = ring;
-  return Promise.all(
-    m.map(async (x) => ({ ...x, text: r ? await r.decrypt(channelId, x) : null })),
-  );
+  return Promise.all(m.map(async (x) => ({ ...x, text: r ? await r.decrypt(channelId, x) : null })));
 }
 
 export async function openGuild(guildId: string): Promise<void> {
   const gen = ++generation;
   socket?.close();
-  set({ activeGuild: guildId, activeChannel: null, structure: null, members: [], messages: {}, waitingForKeys: {}, error: null });
+  set({
+    activeGuild: guildId,
+    activeChannel: null,
+    structure: null,
+    members: [],
+    messages: {},
+    waitingForKeys: {},
+    error: null,
+  });
   const found = await loadIdentity();
   if (!found || !me) return fail(new Error("Unlock your account to open servers."));
   ring = new Keyring(guildId, { userId: me.id, identity: found.identity }, keyringApi);
@@ -151,7 +157,10 @@ async function loadMessages(channelId: string): Promise<void> {
   if (!guildId) return;
   const gen = generation;
   const raw = await guildApi.messages(guildId, channelId);
-  const shown = await open([...raw].sort((a, b) => a.id - b.id), channelId);
+  const shown = await open(
+    [...raw].sort((a, b) => a.id - b.id),
+    channelId,
+  );
   if (gen !== generation) return;
   set({ messages: { ...state.messages, [channelId]: shown } });
   const last = shown[shown.length - 1];
@@ -164,7 +173,10 @@ export async function loadOlder(channelId: string): Promise<boolean> {
   if (!guildId || !have.length) return false;
   const raw = await guildApi.messages(guildId, channelId, have[0].id);
   if (!raw.length) return false;
-  const older = await open([...raw].sort((a, b) => a.id - b.id), channelId);
+  const older = await open(
+    [...raw].sort((a, b) => a.id - b.id),
+    channelId,
+  );
   set({ messages: { ...state.messages, [channelId]: [...older, ...have] } });
   return true;
 }
@@ -223,14 +235,21 @@ async function onEvent(guildId: string, e: GuildEvent): Promise<void> {
       return;
     }
     case "delete":
-      set({ messages: { ...state.messages, [e.channelId]: (state.messages[e.channelId] ?? []).filter((x) => x.id !== e.id) } });
+      set({
+        messages: {
+          ...state.messages,
+          [e.channelId]: (state.messages[e.channelId] ?? []).filter((x) => x.id !== e.id),
+        },
+      });
       return;
     case "reactions": {
       const list = state.messages[e.channelId] ?? [];
       set({
         messages: {
           ...state.messages,
-          [e.channelId]: list.map((x) => (x.id === e.id ? { ...x, reactions: e.reactions as GuildMessage["reactions"] } : x)),
+          [e.channelId]: list.map((x) =>
+            x.id === e.id ? { ...x, reactions: e.reactions as GuildMessage["reactions"] } : x,
+          ),
         },
       });
       return;
@@ -249,7 +268,9 @@ function bumpUnread(channelId: string): void {
   set({
     structure: {
       ...state.structure,
-      channels: state.structure.channels.map((c: ChannelInfo) => (c.id === channelId ? { ...c, unread: c.unread + 1 } : c)),
+      channels: state.structure.channels.map((c: ChannelInfo) =>
+        c.id === channelId ? { ...c, unread: c.unread + 1 } : c,
+      ),
     },
   });
 }
@@ -282,12 +303,19 @@ export async function createGuild(name: string, firstChannelName = "general"): P
     ed25519: found.identity.ed25519Public,
   };
   const { seals } = await r.newChannelKey(channelId, [self]);
-  const guild = await guildApi.create({ id, name, channel: { id: channelId, name: firstChannelName, type: "text", seals } });
+  const guild = await guildApi.create({
+    id,
+    name,
+    channel: { id: channelId, name: firstChannelName, type: "text", seals },
+  });
   set({ guilds: [...state.guilds, guild] });
   return guild.id;
 }
 
-export async function createChannel(name: string, opts: { categoryId?: string | null; isPrivate?: boolean; topic?: string } = {}): Promise<void> {
+export async function createChannel(
+  name: string,
+  opts: { categoryId?: string | null; isPrivate?: boolean; topic?: string } = {},
+): Promise<void> {
   const guildId = state.activeGuild;
   if (!guildId || !ring) return;
   const id = crypto.randomUUID();

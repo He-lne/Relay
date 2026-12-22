@@ -19,7 +19,9 @@ function fakeApi(users: MemberUser[]) {
   const rows: SealRow[] = [];
   let epoch = 1;
   const store = (e: number, uploader: string, seals: SealBody[]) =>
-    seals.forEach((s) => rows.push({ epoch: e, sealed: s.sealed, uploader, sig: s.sig, ...{ recipient: s.recipient } }));
+    seals.forEach((s) =>
+      rows.push({ epoch: e, sealed: s.sealed, uploader, sig: s.sig, ...{ recipient: s.recipient } }),
+    );
   const api = (me: string, viewers: () => string[]): KeyringApi => ({
     keys: async () => ({
       epoch,
@@ -27,7 +29,9 @@ function fakeApi(users: MemberUser[]) {
     }),
     members: async () => ({ members: [], users }),
     keyless: async () => ({
-      users: viewers().filter((v) => !rows.some((r) => (r as SealRow & { recipient: string }).recipient === v && r.epoch === epoch)),
+      users: viewers().filter(
+        (v) => !rows.some((r) => (r as SealRow & { recipient: string }).recipient === v && r.epoch === epoch),
+      ),
     }),
     viewers: async () => ({ users: viewers() }),
     putKeys: async (_g, _c, e, seals) => (store(e, me, seals), { inserted: seals.length }),
@@ -47,14 +51,22 @@ describe("Keyring", () => {
   it("shares the key with a newcomer who can then read", async () => {
     const [a, b] = await Promise.all([person("a"), person("b")]);
     const srv = fakeApi([a.user, b.user]);
-    const ka = new Keyring(G, { userId: "a", identity: a.identity }, srv.api("a", () => ["a", "b"]));
+    const ka = new Keyring(
+      G,
+      { userId: "a", identity: a.identity },
+      srv.api("a", () => ["a", "b"]),
+    );
     const { seals } = await ka.newChannelKey(C, [a.user]);
     srv.seed(1, "a", seals);
     await ka.load(C);
     const msg = await ka.encrypt(C, "hello");
     expect(await ka.shareWithKeyless(C)).toBe(1);
 
-    const kb = new Keyring(G, { userId: "b", identity: b.identity }, srv.api("b", () => ["a", "b"]));
+    const kb = new Keyring(
+      G,
+      { userId: "b", identity: b.identity },
+      srv.api("b", () => ["a", "b"]),
+    );
     await kb.load(C);
     expect(kb.hasCurrentKey(C)).toBe(true);
     expect(await kb.decrypt(C, { ...msg, authorId: "a" })).toBe("hello");
@@ -63,7 +75,11 @@ describe("Keyring", () => {
   it("rejects a message replayed as another author", async () => {
     const a = await person("a");
     const srv = fakeApi([a.user]);
-    const ka = new Keyring(G, { userId: "a", identity: a.identity }, srv.api("a", () => ["a"]));
+    const ka = new Keyring(
+      G,
+      { userId: "a", identity: a.identity },
+      srv.api("a", () => ["a"]),
+    );
     srv.seed(1, "a", (await ka.newChannelKey(C, [a.user])).seals);
     await ka.load(C);
     const msg = await ka.encrypt(C, "x");
@@ -73,12 +89,20 @@ describe("Keyring", () => {
   it("rotation excludes a removed member", async () => {
     const [a, b] = await Promise.all([person("a"), person("b")]);
     const srv = fakeApi([a.user, b.user]);
-    const ka = new Keyring(G, { userId: "a", identity: a.identity }, srv.api("a", () => ["a"]));
+    const ka = new Keyring(
+      G,
+      { userId: "a", identity: a.identity },
+      srv.api("a", () => ["a"]),
+    );
     srv.seed(1, "a", (await ka.newChannelKey(C, [a.user, b.user])).seals);
     await ka.load(C);
     expect(await ka.rotate(C)).toBe(2);
     const msg = await ka.encrypt(C, "secret");
-    const kb = new Keyring(G, { userId: "b", identity: b.identity }, srv.api("b", () => ["a"]));
+    const kb = new Keyring(
+      G,
+      { userId: "b", identity: b.identity },
+      srv.api("b", () => ["a"]),
+    );
     await kb.load(C);
     expect(await kb.decrypt(C, { ...msg, authorId: "a" })).toBeNull();
   });
@@ -86,11 +110,19 @@ describe("Keyring", () => {
   it("ignores seals from an uploader whose key changed", async () => {
     const [a, b] = await Promise.all([person("a"), person("b")]);
     const srv = fakeApi([a.user, b.user]);
-    const ka = new Keyring(G, { userId: "a", identity: a.identity }, srv.api("a", () => ["a", "b"]));
+    const ka = new Keyring(
+      G,
+      { userId: "a", identity: a.identity },
+      srv.api("a", () => ["a", "b"]),
+    );
     srv.seed(1, "a", (await ka.newChannelKey(C, [a.user, b.user])).seals);
     trust(a.user);
     const imposter = await person("a");
-    const kb = new Keyring(G, { userId: "b", identity: b.identity }, srv.api("b", () => ["a", "b"]));
+    const kb = new Keyring(
+      G,
+      { userId: "b", identity: b.identity },
+      srv.api("b", () => ["a", "b"]),
+    );
     (kb as unknown as { users: Map<string, MemberUser> }).users = new Map([["a", imposter.user]]);
     await kb.load(C);
     expect(kb.hasCurrentKey(C)).toBe(false);
@@ -107,4 +139,3 @@ describe("pins", () => {
     expect(() => trust(y.user)).toThrow(KeyChangedError);
   });
 });
-

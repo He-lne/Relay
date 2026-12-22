@@ -24,6 +24,7 @@ import {
   BellOffIcon,
   BookmarkIcon,
   ChatIcon,
+  GlobeIcon,
   Logo,
   MegaphoneIcon,
   PencilIcon,
@@ -62,6 +63,8 @@ interface Props extends ChatActions {
   onNewGroup: () => void;
   onOpenAdmin?: () => void;
   onOpenSettings: () => void;
+  /** Opens the servers area (lazy). */
+  onOpenServers?: () => void;
   /** A minimized call, shown in the header when no chat is open. */
   callPill?: ReactNode;
 }
@@ -80,6 +83,7 @@ export function Sidebar({
   onNewGroup,
   onOpenAdmin,
   onOpenSettings,
+  onOpenServers,
   onPrefs,
   onDelete,
   callPill,
@@ -304,6 +308,16 @@ export function Sidebar({
                     hint: t("sidebar.menu.findHint"),
                     onClick: () => searchRef.current?.focus(),
                   },
+                  ...(onOpenServers
+                    ? [
+                        {
+                          icon: <GlobeIcon />,
+                          label: t("sidebar.menu.servers"),
+                          hint: t("sidebar.menu.serversHint"),
+                          onClick: onOpenServers,
+                        },
+                      ]
+                    : []),
                 ],
               });
             }}

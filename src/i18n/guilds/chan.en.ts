@@ -1,1 +1,29 @@
-export default {} as Record<string, string>;
+export default {
+  "guild.chan.back": "Back to channels",
+  "guild.chan.noChannel": "Pick a channel to start talking.",
+  "guild.chan.messages": "Messages in #{name}",
+  "guild.chan.loadingOlder": "Loading older messages",
+  "guild.chan.loadOlder": "Load older messages",
+  "guild.chan.start": "This is the start of #{name}. Say hello.",
+  "guild.chan.today": "Today",
+  "guild.chan.yesterday": "Yesterday",
+  "guild.chan.edited": "(edited)",
+  "guild.chan.unknownUser": "Unknown member",
+  "guild.chan.cantDecrypt":
+    "Can't decrypt this message. You joined after it was sent, or this device is still waiting for the key.",
+  "guild.chan.waitingTitle": "Waiting for keys",
+  "guild.chan.waitingBody":
+    "This channel is end-to-end encrypted and this device doesn't have its key yet. A member who is online will share it with you automatically. Keep Relay open and this will unlock on its own.",
+  "guild.chan.composerLabel": "Message #{name}",
+  "guild.chan.placeholder": "Message #{name}",
+  "guild.chan.placeholderWaiting": "Waiting for keys...",
+  "guild.chan.placeholderNoSend": "You don't have permission to send messages here",
+  "guild.chan.send": "Send message",
+  "guild.chan.tooLong": "That message is too long. The limit is 16,000 bytes.",
+  "guild.chan.sendFailed": "Message not sent: {reason}",
+  "guild.chan.sendFailedGeneric": "Message not sent. Try again.",
+  "guild.chan.noPermission": "You don't have permission to send messages in this channel.",
+  "guild.chan.typingOne": "{a} is typing...",
+  "guild.chan.typingTwo": "{a} and {b} are typing...",
+  "guild.chan.typingMany": "Several people are typing...",
+} as Record<string, string>;
