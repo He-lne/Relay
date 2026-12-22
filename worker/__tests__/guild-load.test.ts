@@ -36,7 +36,12 @@ describe("guild write budget", () => {
       let sent = 0;
       for (let u = 0; u < users; u++) {
         for (let i = 0; i < perUser; i++) {
-          await instance.send(`u${u}`, channel, { body: cipher(sent), epoch: 1, clientId: "abcdefgh", replyTo: null });
+          await instance.send(`u${u}`, channel, {
+            body: cipher(sent),
+            epoch: 1,
+            clientId: `client-${sent}`,
+            replyTo: null,
+          });
           sent++;
         }
       }
@@ -68,7 +73,7 @@ describe("guild write budget", () => {
       });
       for (let u = 1; u <= 30; u++) await instance.addMember(`u${u}`);
       const role = await instance.createRole("u0", { name: "Crew", color: null, perms: 3 });
-      await instance.send("u0", channel, { body: cipher(0), epoch: 1, clientId: "abcdefgh", replyTo: null }); // warm author row
+      await instance.send("u0", channel, { body: cipher(0), epoch: 1, clientId: `warm-0000`, replyTo: null }); // warm author row
       const real = instance.sql.exec.bind(instance.sql);
       const cursors: { rowsWritten: number }[] = [];
       instance.sql.exec = (...a: unknown[]) => {

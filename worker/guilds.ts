@@ -1,5 +1,5 @@
 import { HEX_COLOR_RE } from "../shared/types/colors";
-import { HttpError, json } from "./http";
+import { HttpError, json, readJson } from "./http";
 import { rateLimit, requireUser } from "./auth";
 import { MEDIA_LIMITS } from "./guild";
 import { bool, int, object, oneOf, optional, readBody, string, array, uuid } from "./schema";
@@ -261,6 +261,13 @@ export async function routeGuilds(request: Request, env: Env, url: URL): Promise
     throw new HttpError(404, "Not found.");
   }
 
+  // Mirrored notification settings (Phase 9): the server cannot read the settings blob, so the app keeps these in sync.
+  if (rest === "/push-prefs" && m === "GET") return json({ prefs: await call(() => stub.getPushPrefs(me.id)) });
+  if (rest === "/push-prefs" && m === "PUT") {
+    const raw = await readJson<unknown>(request, 4096);
+    return json({ prefs: await call(() => stub.setPushPrefs(me.id, raw)) });
+  }
+
   const ch = rest.match(CHANNEL_RE);
   if (ch) {
     const channelId = ch[1];
@@ -279,6 +286,8 @@ export async function routeGuilds(request: Request, env: Env, url: URL): Promise
     }
     if (sub === "/messages" && m === "GET") {
       const before = url.searchParams.get("before");
+      const after = url.searchParams.get("after");
+      if (after !== null && !/^\d{1,15}$/.test(after)) throw new HttpError(400, "Invalid cursor.");
       const limit = Number(url.searchParams.get("limit") ?? 50);
       return json({
         messages: await call(() =>
@@ -287,6 +296,7 @@ export async function routeGuilds(request: Request, env: Env, url: URL): Promise
             channelId,
             before && /^\d{1,15}$/.test(before) ? Number(before) : null,
             Number.isFinite(limit) ? limit : 50,
+            after === null ? null : Number(after),
           ),
         ),
       });

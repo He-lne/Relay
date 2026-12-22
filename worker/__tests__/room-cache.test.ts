@@ -58,7 +58,8 @@ describe("per-send cache in the chat room", () => {
       db.prepare = (q: string) => (statements.push(q.replace(/\s+/g, " ").slice(0, 40)), prepare(q));
     });
     expect(await send(wm, "second")).toBe("ok");
-    const reads = statements.filter((s) => /^\s*SELECT/i.test(s));
+    // The push device lookup for an offline recipient is a read by design (one query per send, only when someone is offline).
+    const reads = statements.filter((s) => /^\s*SELECT/i.test(s) && !/userId, endpoint, p256/.test(s));
     expect(reads).toEqual([]);
   });
 

@@ -1,15 +1,7 @@
 import { useEffect, useState } from "react";
 import { type Me } from "../../../shared/types";
-import {
-  canInstall,
-  disablePush,
-  enablePush,
-  install,
-  isInstalled,
-  onInstallChange,
-  pushStatus,
-  type PushStatus,
-} from "../../lib/pwa";
+import { disablePush, enablePush, pushStatus, type PushStatus } from "../../lib/pwa";
+import { canInstall, install, isInstalled, onInstallChange } from "../../lib/pwaInstall";
 import { playMessageSound } from "../../lib/sound";
 import { useDynamicT } from "../../i18n";
 import { DownloadIcon } from "../ui";

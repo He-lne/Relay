@@ -2,10 +2,22 @@ import { scriptUrl } from "./trustedTypes";
 import { api, ApiError } from "./api";
 
 /*
- * Installable app (PWA) + push notifications.
+ * Installable app (PWA) + push notifications (install UI: pwaInstall.ts, updates: swUpdate.ts).
  * The service worker (public/sw.js) shows notifications when the app is closed and
  * opens the right chat when one is tapped. Pushes carry no message content.
  */
+
+// Chromium fires beforeinstallprompt once, early. Keep it until the lazy install module has loaded and taken it.
+let earlyInstall: Event | null = null;
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  earlyInstall = e;
+});
+export const takeEarlyInstall = () => {
+  const e = earlyInstall;
+  earlyInstall = null;
+  return e;
+};
 
 let registration: Promise<ServiceWorkerRegistration | null> | null = null;
 
@@ -13,7 +25,11 @@ export function registerServiceWorker(): Promise<ServiceWorkerRegistration | nul
   registration ??= (async () => {
     if (!("serviceWorker" in navigator) || !window.isSecureContext) return null;
     try {
-      return await navigator.serviceWorker.register(scriptUrl("/sw.js"), { scope: "/" });
+      const reg = await navigator.serviceWorker.register(scriptUrl("/sw.js"), { scope: "/" });
+      // Lazy: update checks/toast state and install-prompt capture stay out of the initial bundle.
+      void import("./swUpdate").then((m) => m.initSwUpdate(reg));
+      void import("./pwaInstall");
+      return reg;
     } catch {
       return null;
     }
@@ -64,49 +80,4 @@ export async function disablePush(): Promise<PushStatus> {
     await sub.unsubscribe().catch(() => {});
   }
   return "off";
-}
-
-// ---------- "Install app" ----------
-
-interface InstallPromptEvent extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
-}
-
-let deferredInstall: InstallPromptEvent | null = null;
-const listeners = new Set<() => void>();
-
-window.addEventListener("beforeinstallprompt", (e) => {
-  e.preventDefault();
-  deferredInstall = e as InstallPromptEvent;
-  listeners.forEach((l) => l());
-});
-window.addEventListener("appinstalled", () => {
-  deferredInstall = null;
-  listeners.forEach((l) => l());
-});
-
-export function canInstall(): boolean {
-  return deferredInstall !== null;
-}
-
-export function isInstalled(): boolean {
-  return (
-    window.matchMedia("(display-mode: standalone)").matches ||
-    (navigator as Navigator & { standalone?: boolean }).standalone === true
-  );
-}
-
-export function onInstallChange(fn: () => void): () => void {
-  listeners.add(fn);
-  return () => listeners.delete(fn);
-}
-
-export async function install(): Promise<boolean> {
-  if (!deferredInstall) return false;
-  await deferredInstall.prompt();
-  const { outcome } = await deferredInstall.userChoice;
-  deferredInstall = null;
-  listeners.forEach((l) => l());
-  return outcome === "accepted";
 }

@@ -48,3 +48,9 @@ Local/custom fonts by name, scheduled themes, per-channel wallpapers, custom ser
 - Bot features beyond slash commands: reading messages (impossible, E2E), attachments, embeds, buttons, modals, option autocomplete.
 - Webhook/bot "last used" time, avatar upload, per-command permissions.
 - Production measurement of gateway wall time on the free tier.
+
+## Phase 9 backend: needs real services
+
+- CPU per push measured only locally (0.16 ms, workerd test runtime). Re-measure on the first deploy with `wrangler tail` CPU time for a message with 25 devices; if over about 0.4 ms each, lower `PUSH_FANOUT_CAP` in `shared/push.ts` and default more servers to mentions-only.
+- No real push service is contacted by tests (fetch is mocked). Real delivery, 410 clean-up and `Retry-After` behaviour need V2 on real devices after VAPID secrets are set (`node scripts/vapid-keys.mjs`, `wrangler secret put`). Migration 0021 must be applied remotely (`npm run db:migrate:remote`) before deploying this code.
+- Admin usage page does not show the new `pushSent/pushDropped/pushDead` fields yet (they are in `readUsage().today/days`); UI is a client task.

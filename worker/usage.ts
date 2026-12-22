@@ -1,4 +1,5 @@
 import { BOT_LIMITS } from "../shared/bots";
+import { PUSH_DAILY_SOFT_CAP } from "../shared/push";
 import { dayKey, daysAgoKey } from "../shared/day";
 import type { Env } from "./env";
 import { readSiteSettings } from "./features";
@@ -22,6 +23,9 @@ export interface UsageDelta {
   uploadBytes?: number;
   voiceKb?: number;
   plainPosts?: number;
+  pushSent?: number;
+  pushDropped?: number;
+  pushDead?: number;
 }
 
 const today = () => dayKey();
@@ -29,9 +33,11 @@ const today = () => dayKey();
 /** One D1 row write. Callers batch (the Guild flushes every 25 messages) so this is never per message. */
 export async function addUsage(env: Env, delta: UsageDelta): Promise<void> {
   await env.DB.prepare(
-    `INSERT INTO usage_daily (day, messages, r2_puts, upload_bytes, voice_kb, plain_posts) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+    `INSERT INTO usage_daily (day, messages, r2_puts, upload_bytes, voice_kb, plain_posts, push_sent, push_dropped, push_dead)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
      ON CONFLICT(day) DO UPDATE SET messages = messages + ?2, r2_puts = r2_puts + ?3, upload_bytes = upload_bytes + ?4,
-       voice_kb = voice_kb + ?5, plain_posts = plain_posts + ?6`,
+       voice_kb = voice_kb + ?5, plain_posts = plain_posts + ?6, push_sent = push_sent + ?7,
+       push_dropped = push_dropped + ?8, push_dead = push_dead + ?9`,
   )
     .bind(
       today(),
@@ -40,8 +46,33 @@ export async function addUsage(env: Env, delta: UsageDelta): Promise<void> {
       delta.uploadBytes ?? 0,
       Math.round(delta.voiceKb ?? 0),
       delta.plainPosts ?? 0,
+      delta.pushSent ?? 0,
+      delta.pushDropped ?? 0,
+      delta.pushDead ?? 0,
     )
     .run();
+}
+
+/**
+ * Push counters of this isolate that are not in D1 yet. Callers add to them after every send; they are written at
+ * most once a minute or every 25 counts, so pushing never costs a D1 write per message (R12). A lost isolate loses
+ * a few counts.
+ */
+const pushPending = { sent: 0, dropped: 0, dead: 0, at: Date.now() };
+export function notePush(env: Env, c: { sent: number; dropped: number; dead: number }): Promise<void> {
+  pushPending.sent += c.sent;
+  pushPending.dropped += c.dropped;
+  pushPending.dead += c.dead;
+  const total = pushPending.sent + pushPending.dropped + pushPending.dead;
+  if (total === 0 || (total < 25 && Date.now() - pushPending.at < 60_000)) return Promise.resolve();
+  const d = { pushSent: pushPending.sent, pushDropped: pushPending.dropped, pushDead: pushPending.dead };
+  pushPending.sent = pushPending.dropped = pushPending.dead = 0;
+  pushPending.at = Date.now();
+  return addUsage(env, d).catch(() => {
+    pushPending.sent += d.pushSent;
+    pushPending.dropped += d.pushDropped;
+    pushPending.dead += d.pushDead;
+  });
 }
 
 /**
@@ -63,14 +94,26 @@ export const egressLevel = (fraction: number): EgressLevel =>
 
 export async function readUsage(env: Env) {
   const { results } = await env.DB.prepare(
-    "SELECT day, messages, r2_puts AS r2Puts, upload_bytes AS uploadBytes, voice_kb AS voiceKb FROM usage_daily ORDER BY day DESC LIMIT 7",
-  ).all<{ day: string; messages: number; r2Puts: number; uploadBytes: number; voiceKb: number }>();
+    "SELECT day, messages, r2_puts AS r2Puts, upload_bytes AS uploadBytes, voice_kb AS voiceKb, push_sent AS pushSent, push_dropped AS pushDropped, push_dead AS pushDead FROM usage_daily ORDER BY day DESC LIMIT 7",
+  ).all<{
+    day: string;
+    messages: number;
+    r2Puts: number;
+    uploadBytes: number;
+    voiceKb: number;
+    pushSent: number;
+    pushDropped: number;
+    pushDead: number;
+  }>();
   const now = results.find((r) => r.day === today()) ?? {
     day: today(),
     messages: 0,
     r2Puts: 0,
     uploadBytes: 0,
     voiceKb: 0,
+    pushSent: 0,
+    pushDropped: 0,
+    pushDead: 0,
   };
   return {
     budget: DAILY_BUDGET,
@@ -117,6 +160,8 @@ export async function exceeded(
   plain: boolean;
   /** The app owner switched webhooks and bots off (site setting "bots"). */
   botsOff: boolean;
+  /** Today's push sends reached the site-wide soft cap: mentions only (R12). */
+  pushCapped: boolean;
   /** Today's and the last 30 days' voice+video egress in decimal kB (D1 only, not the Guild's unflushed part). */
   voiceDayKb: number;
   voiceMonthKb: number;
@@ -125,10 +170,10 @@ export async function exceeded(
   // bots switch comes from the cached site settings (no query of its own).
   const [row, before, site] = await Promise.all([
     env.DB.prepare(
-      "SELECT messages, r2_puts AS r2Puts, voice_kb AS voiceKb, plain_posts AS plain FROM usage_daily WHERE day = ?1",
+      "SELECT messages, r2_puts AS r2Puts, voice_kb AS voiceKb, plain_posts AS plain, push_sent AS pushSent FROM usage_daily WHERE day = ?1",
     )
       .bind(today())
-      .first<{ messages: number; r2Puts: number; voiceKb: number; plain: number }>(),
+      .first<{ messages: number; r2Puts: number; voiceKb: number; plain: number; pushSent: number }>(),
     priorVoiceKb(env, fresh),
     readSiteSettings(env, fresh),
   ]);
@@ -140,6 +185,7 @@ export async function exceeded(
     r2Puts: (row?.r2Puts ?? 0) >= DAILY_BUDGET.r2Puts,
     plain: (row?.plain ?? 0) >= DAILY_BUDGET.plainPosts,
     botsOff: !site.bots,
+    pushCapped: (row?.pushSent ?? 0) + pushPending.sent >= PUSH_DAILY_SOFT_CAP,
     voice: (row?.voiceKb ?? 0) >= DAILY_BUDGET.voiceKb || month >= MONTHLY_VOICE_KB,
   };
 }

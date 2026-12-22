@@ -11,7 +11,7 @@ export default defineConfig(async () => {
           test: {
             name: "client",
             environment: "happy-dom",
-            include: ["src/**/*.test.{ts,tsx}", "shared/**/*.test.ts"],
+            include: ["src/**/*.test.{ts,tsx}", "shared/**/*.test.ts", "scripts/**/*.test.ts"],
           },
         },
         {
@@ -26,6 +26,10 @@ export default defineConfig(async () => {
                   REALTIME_APP_ID: "test-app",
                   REALTIME_APP_SECRET: "test-secret",
                   MODE: "test",
+                  // Throwaway push keys for tests only (generated with scripts/vapid-keys.mjs, protect nothing).
+                  VAPID_PUBLIC_KEY:
+                    "BPAGCCC381bQHnhvkk-Vf9ZOSDakN9jnkAEz88Kcmd0PFHJjvojK5GiGI9BDRwv4CTlop1N0zes_BsqCpsm6s6M",
+                  VAPID_PRIVATE_KEY: "OyoddHCs7VAaJoJFttTpNO1If5FKiceKIsrohnV_bOk",
                   REALTIME_BASE: "https://sfu.test/v1/apps/test-app",
                 },
               },

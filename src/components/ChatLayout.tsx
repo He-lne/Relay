@@ -84,7 +84,14 @@ export function ChatLayout({
   const [toast, setToast] = useState<string | null>(null);
   /** "New sign-in to your account" alerts from the server. */
   const [alert, setAlert] = useState<{ title: string; text: string } | null>(null);
-  const [switcherOpen, setSwitcherOpen] = useState(false);
+  // The installed app's "New message" shortcut opens as /?action=switch.
+  const [switcherOpen, setSwitcherOpen] = useState(() => {
+    const url = new URL(location.href);
+    if (url.searchParams.get("action") !== "switch") return false;
+    url.searchParams.delete("action");
+    history.replaceState(null, "", url.pathname + url.search + url.hash);
+    return true;
+  });
   const [inviteCode, setInviteCode] = useState<string | null>(readInviteFromUrl);
   const [profileLink, setProfileLink] = useState<string | null>(readProfileFromUrl);
   /** Message to scroll to when a chat opens from search. */

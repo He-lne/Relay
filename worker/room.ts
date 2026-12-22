@@ -16,7 +16,9 @@ import {
 } from "../shared/types";
 import { lobby, type Env } from "./env";
 import { loadMessage, quoteBody } from "./messages";
-import { pushConfigured, pushTo } from "./push";
+import { pushTopic } from "../shared/push";
+import { pushConfigured, pushToUsers } from "./push";
+import { notePush } from "./usage";
 
 /** Per-connection state. Survives hibernation via serializeAttachment. */
 interface Attachment {
@@ -864,7 +866,26 @@ export class ChatRoom extends DurableObject<Env> {
         .map((p) => p.user_id);
       const online = new Set(await hub.onlineAmong(recipients));
       const offline = recipients.filter((id) => !online.has(id));
-      if (offline.length) this.ctx.waitUntil(pushTo(this.env, offline));
+      if (offline.length) {
+        const mentionedOffline = offline.filter((id) => mentioned.has(id));
+        const plain = offline.filter((id) => !mentioned.has(id));
+        const send = async (ids: string[], k: "dm" | "mention") => {
+          if (!ids.length) return;
+          const stats = await pushToUsers(
+            this.env,
+            ids,
+            { v: 1, k, c: att.roomId, n: 1 },
+            {
+              urgency: "high",
+              topic: await pushTopic(att.roomId),
+            },
+          );
+          await notePush(this.env, stats);
+        };
+        this.ctx.waitUntil(
+          Promise.all([send(plain, "dm"), send(mentionedOffline, "mention")]).catch((e) => console.error("push", e)),
+        );
+      }
     }
   }
 

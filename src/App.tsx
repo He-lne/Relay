@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import type { Me } from "../shared/types";
 import { AuthScreen } from "./components/AuthScreen";
 import { ChatLayout } from "./components/ChatLayout";
@@ -13,10 +13,25 @@ import { clearPasscode, LOCK_EVENT, passcodeFor } from "./lib/passcode";
 import { disablePush, registerServiceWorker } from "./lib/pwa";
 import { applyAppearance } from "./lib/theme";
 
+const PwaHost = lazy(() => import("./components/PwaHost"));
+
 export default function App() {
+  const [ready, setReady] = useState(false);
+  return (
+    <>
+      <AppShell onReady={setReady} />
+      <Suspense fallback={null}>
+        <PwaHost showInstall={ready} />
+      </Suspense>
+    </>
+  );
+}
+
+function AppShell({ onReady }: { onReady: (ready: boolean) => void }) {
   const [me, setMe] = useState<Me | null>(null);
   const [loading, setLoading] = useState(true);
   const [locked, setLocked] = useState(false);
+  useEffect(() => onReady(!!me && !locked), [me, locked, onReady]);
 
   const updateMe = useCallback((next: Me) => {
     setMe(next);

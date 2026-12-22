@@ -92,6 +92,8 @@ import type { Env } from "./env";
 import { addUsage, DAILY_BUDGET, exceeded, MONTHLY_VOICE_KB } from "./usage";
 import { VIDEO_TICK_MS, VOICE_MEDIA_FRAME_MAX, VoiceHub, type Attachment } from "./guild-voice";
 import { createRealtime, voiceConfigured } from "./realtime";
+import { dropPrefs, ensurePushSchema, getPrefs, GuildPush, savePrefs } from "./guild-push";
+import { DEFAULT_PUSH_PREFS, type PushPrefs } from "../shared/push";
 
 export { CHANNEL_TYPES };
 export type { ChannelInfo, ChannelType, GuildMessage, NewChannel, SealInput, SealRow, Structure };
@@ -151,6 +153,7 @@ export class Guild extends DurableObject<Env> {
     voice: false,
     plain: false,
     botsOff: false,
+    pushCapped: false,
     /** Voice+video kB (today / last 30 days) as of `at`, including what this object had not flushed yet. */
     dayKb: 0,
     monthKb: 0,
@@ -200,6 +203,19 @@ export class Guild extends DurableObject<Env> {
       ensureStructureSchema(this.sql);
       ensureReports(this.sql);
       ensureBotSchema(this.sql);
+      ensurePushSchema(this.sql);
+      this.push = new GuildPush(this.sql, this.env, {
+        guildId: () => metaGet(this.sql, "guild"),
+        online: () => {
+          const ids = new Set<string>();
+          for (const ws of this.ctx.getWebSockets()) {
+            const a = ws.deserializeAttachment() as { userId?: string; botId?: string } | null;
+            if (a?.userId && !a.botId) ids.add(a.userId);
+          }
+          return ids;
+        },
+        capped: async () => (await this.overBudget()).pushCapped,
+      });
       this.audit = new AuditLog(this.sql);
       this.voice = new VoiceHub({
         ctx,
@@ -298,6 +314,7 @@ export class Guild extends DurableObject<Env> {
     this.sql.exec("DELETE FROM member_roles WHERE user_id = ?1", userId);
     this.sql.exec("DELETE FROM read_state WHERE user_id = ?1", userId);
     this.sql.exec("DELETE FROM mentions WHERE user_id = ?1", userId);
+    dropPrefs(this.sql, userId);
     // Seals made for them stay out of reach if they come back: a returning member is a joiner (current epoch only).
     this.sql.exec("DELETE FROM channel_keys WHERE recipient = ?1", userId);
     this.voice.leave(userId, "removed");
@@ -916,6 +933,63 @@ export class Guild extends DurableObject<Env> {
       const wait = Math.ceil((last + slow * 1000 - Date.now()) / 1000);
       if (wait > 0) fail(429, `Slow mode is on. Wait ${wait}s before sending again.`);
     }
+    // A retry of a send that already went through (an outbox replay, a lost response) returns the stored message:
+    // one row, no second broadcast. Parallel duplicates share one promise (the budget check below yields).
+    const dupKey = `${channelId}:${userId}:${msg.clientId}`;
+    const running = this.sending.get(dupKey);
+    if (running) return running;
+    const stored = this.findSent(userId, channelId, msg.clientId);
+    if (stored) return stored;
+    const first = this.sendNew(userId, channelId, perms, slow, msg);
+    this.sending.set(dupKey, first);
+    try {
+      return await first;
+    } finally {
+      this.sending.delete(dupKey);
+    }
+  }
+
+  private push!: GuildPush;
+
+  /** The person's mirrored push preferences for this server (or the defaults). */
+  getPushPrefs(userId: string): PushPrefs & { saved: boolean } {
+    if (!isMember(this.sql, userId)) fail(404, "Not found.");
+    const p = getPrefs(this.sql, userId);
+    return { ...(p ?? DEFAULT_PUSH_PREFS), saved: !!p };
+  }
+
+  setPushPrefs(userId: string, raw: unknown): PushPrefs {
+    if (!isMember(this.sql, userId)) fail(404, "Not found.");
+    const p = savePrefs(this.sql, userId, raw);
+    if (!p) fail(400, "Invalid notification settings.");
+    return p;
+  }
+
+  private readonly sending = new Map<string, Promise<GuildMessage>>();
+
+  /** The caller's own recent message with this clientId (last 50 of the channel: a retry comes right after). */
+  private findSent(userId: string, channelId: string, clientId: string): GuildMessage | null {
+    const rows = this.sql
+      .exec(
+        `SELECT m.*, a.user_id AS author_id, r.data AS reactions
+           FROM (SELECT * FROM messages WHERE channel_id = ?1 ORDER BY id DESC LIMIT 50) m
+           JOIN authors a ON a.idx = m.author LEFT JOIN reactions r ON r.message_id = m.id
+          WHERE m.client_id = ?2 AND a.user_id = ?3 LIMIT 1`,
+        channelId,
+        clientId,
+        userId,
+      )
+      .toArray();
+    return rows.length ? this.withMentions(channelId, rows)[0] : null;
+  }
+
+  private async sendNew(
+    userId: string,
+    channelId: string,
+    perms: number,
+    slow: number,
+    msg: { body: string; epoch: number; clientId: string; replyTo: number | null; mentions?: MessageMentions },
+  ): Promise<GuildMessage> {
     const mentions = this.checkMentions(userId, channelId, perms, msg.mentions);
     // Server-enforced automod (metadata only): send rate and how many people one message names.
     automodGate(
@@ -983,12 +1057,33 @@ export class Guild extends DurableObject<Env> {
     // Mention rows are writes too: weigh them in the daily meter so pings cannot burn the free row budget.
     this.countMessage(1 + Math.ceil(keys.length / 2));
     this.broadcastTo(channelId, { type: "message", message });
+    this.ctx.waitUntil(this.push.dispatch(userId, channelId, mentions));
     return message;
   }
 
-  list(userId: string, channelId: string, before: number | null, limit: number): GuildMessage[] {
+  list(
+    userId: string,
+    channelId: string,
+    before: number | null,
+    limit: number,
+    after: number | null = null,
+  ): GuildMessage[] {
     this.viewChannel(userId, channelId);
     const n = Math.min(Math.max(1, limit), GUILD_LIMITS.page);
+    if (after !== null) {
+      // Catch-up after a cursor: the oldest messages newer than `after`, oldest first.
+      const newer = this.sql
+        .exec(
+          `SELECT m.*, a.user_id AS author_id, r.data AS reactions FROM messages m
+             JOIN authors a ON a.idx = m.author LEFT JOIN reactions r ON r.message_id = m.id
+            WHERE m.channel_id = ?1 AND m.id > ?2 ORDER BY m.id ASC LIMIT ?3`,
+          channelId,
+          after,
+          n,
+        )
+        .toArray();
+      return this.withMentions(channelId, newer);
+    }
     const rows = this.sql
       .exec(
         `SELECT m.*, a.user_id AS author_id, r.data AS reactions FROM messages m
@@ -1652,6 +1747,7 @@ export class Guild extends DurableObject<Env> {
     this.sql.exec("UPDATE authors SET user_id = 'deleted:' || idx WHERE user_id = ?1", userId);
     this.sql.exec("DELETE FROM read_state WHERE user_id = ?1", userId);
     this.sql.exec("DELETE FROM mentions WHERE user_id = ?1", userId);
+    dropPrefs(this.sql, userId);
     for (const r of this.sql
       .exec("SELECT message_id, data FROM reactions WHERE instr(data, ?1) > 0", userId)
       .toArray()) {
@@ -1808,9 +1904,14 @@ export class Guild extends DurableObject<Env> {
   }
 
   /** The free-plan day budget is a hard stop, not just a warning. Checked against D1 at most once a minute. */
-  private async overBudget(
-    force = false,
-  ): Promise<{ messages: boolean; r2Puts: boolean; voice: boolean; plain: boolean; botsOff: boolean }> {
+  private async overBudget(force = false): Promise<{
+    messages: boolean;
+    r2Puts: boolean;
+    voice: boolean;
+    plain: boolean;
+    botsOff: boolean;
+    pushCapped: boolean;
+  }> {
     const now = Date.now();
     if (force || now - this.budget.at > 60_000) {
       const e = await exceeded(this.env, force).catch(() => null);
@@ -1822,6 +1923,7 @@ export class Guild extends DurableObject<Env> {
         voice: e?.voice ?? false,
         plain: e?.plain ?? false,
         botsOff: e?.botsOff ?? false,
+        pushCapped: e?.pushCapped ?? false,
         dayKb: (e?.voiceDayKb ?? 0) + pending,
         monthKb: (e?.voiceMonthKb ?? 0) + pending,
         totalAt: this.voice.totalKb,
@@ -2071,6 +2173,8 @@ const RPC_METHODS = [
   "rotate",
   "send",
   "list",
+  "getPushPrefs",
+  "setPushPrefs",
   "edit",
   "remove",
   "react",

@@ -45,7 +45,7 @@ import {
   setStar,
   updateRoom,
 } from "./features";
-import { routePush } from "./push";
+import { prunePush, routePush } from "./push";
 import { routeSettings } from "./settings";
 import { acceptSecret, deleteChat, getSecretInfo, openSaved, startSecret, updatePrefs } from "./secret";
 import { createReport, getGroupPhoto, listBans, searchEverywhere, setGroupPhoto, unban } from "./moderation";
@@ -59,7 +59,7 @@ const ID = "([0-9a-f-]{36})";
 
 export default {
   /** Every 15 minutes: remove disappearing messages whose timer ran out, plus housekeeping. */
-  async scheduled(_controller, env, ctx): Promise<void> {
+  async scheduled(controller, env, ctx): Promise<void> {
     ctx.waitUntil(expireMessages(env).then((n) => void (n && console.warn("[cron] expired messages:", n))));
     // Rate-limit rows are keyed by attacker-chosen names: drop windows that ended long ago.
     ctx.waitUntil(
@@ -67,6 +67,10 @@ export default {
         .bind(Date.now() - 24 * 60 * 60 * 1000)
         .run(),
     );
+    // Once a day (the 03:00 UTC run, no extra trigger): forget push devices not seen for 45 days.
+    const at = new Date(controller.scheduledTime);
+    if (at.getUTCHours() === 3 && at.getUTCMinutes() < 15)
+      ctx.waitUntil(prunePush(env).then((n) => void (n && console.warn("[cron] pruned push devices:", n))));
   },
 
   async fetch(request, env): Promise<Response> {
