@@ -5,13 +5,7 @@ import { useDynamicT } from "../../i18n/core";
 import { initGuilds, leaveGuild, openChannel, openGuild, resetGuilds, useGuilds } from "../../lib/guilds/guildStore";
 import { ChannelTree } from "./ChannelTree";
 import { ChannelView } from "./ChannelView";
-import {
-  ChannelPermissionsDialog,
-  CreateGuildDialog,
-  GuildSettingsDialog,
-  InviteGuildDialog,
-  JoinGuildDialog,
-} from "./dialogs";
+import { ChannelPermissionsDialog, CreateGuildDialog, GuildSettingsDialog, JoinGuildDialog } from "./dialogs";
 import { GuildQuickSwitcher } from "./GuildQuickSwitcher";
 import { GuildRail } from "./GuildRail";
 import { MemberPanel } from "./MemberPanel";
@@ -24,6 +18,7 @@ import { VoiceBar, VoiceRuntime } from "./VoiceBar";
 const SearchPanel = lazy(() => import("./SearchPanel"));
 const ProfileCardHost = lazy(() => import("./ProfileCard").then((m) => ({ default: m.ProfileCardHost })));
 const NicknameDialog = lazy(() => import("./NicknameDialog").then((m) => ({ default: m.NicknameDialog })));
+const InviteManager = lazy(() => import("./mod/InviteManager").then((m) => ({ default: m.InviteManager })));
 const NotifyDialog = lazy(() => import("./NotifyDialog").then((m) => ({ default: m.NotifyDialog })));
 
 type Dlg =
@@ -222,7 +217,11 @@ export function GuildShell({
       )}
       {dlg?.k === "create" && <CreateGuildDialog onClose={close} onCreated={entered} />}
       {dlg?.k === "join" && <JoinGuildDialog code={dlg.code} onClose={close} onJoined={entered} />}
-      {dlg?.k === "invite" && <InviteGuildDialog onClose={close} />}
+      {dlg?.k === "invite" && (
+        <Suspense fallback={null}>
+          <InviteManager onClose={close} />
+        </Suspense>
+      )}
       {dlg?.k === "settings" && <GuildSettingsDialog onClose={close} />}
       {dlg?.k === "perms" && <ChannelPermissionsDialog channelId={dlg.channelId} onClose={close} />}
       {dlg?.k === "switcher" && structure && (

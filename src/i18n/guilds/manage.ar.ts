@@ -138,7 +138,7 @@ const strings: Record<string, string> = {
   [p + "perm.manageWebhooks"]: "إدارة الويب هوك",
   [p + "perm.manageWebhooks.desc"]: "إنشاء وحذف الويب هوك والبوتات (غير متاح بعد).",
   [p + "perm.manageInvites"]: "إدارة الدعوات",
-  [p + "perm.manageInvites.desc"]: "عرض كل روابط الدعوة وإلغاؤها (غير متاح بعد).",
+  [p + "perm.manageInvites.desc"]: "عرض كل روابط الدعوة وإلغاؤها، وإلغاؤها كلها دفعة واحدة، وإيقاف الدعوات مؤقتاً.",
   [p + "perm.useCommands"]: "استخدام الأوامر",
   [p + "perm.useCommands.desc"]: "تشغيل أوامر البوتات (غير متاح بعد).",
   [p + "perm.admin"]: "مسؤول",

@@ -258,3 +258,19 @@ describe("quiet hours cost", () => {
     expect(Intl.DateTimeFormat).toBe(real);
   });
 });
+
+describe("server default level (set by the server's managers)", () => {
+  it("applies only when the person chose nothing at any scope", () => {
+    expect(effectiveLevel(global(), undefined, undefined, "mentions")).toBe("mentions");
+    expect(effectiveLevel(global({ level: "all" }), undefined, undefined, "nothing")).toBe("all"); // own global choice wins
+    expect(effectiveLevel(global(), { level: "all" }, undefined, "nothing")).toBe("all");
+    expect(effectiveLevel(global(), { level: "inherit" }, { level: "inherit" }, "nothing")).toBe("nothing");
+    expect(effectiveLevel(global())).toBe("all");
+  });
+  it("decide() uses it: a quiet default silences a plain message but not a mention", () => {
+    const quiet = input({ serverDefault: "mentions" });
+    expect(decide(quiet).notify).toBe(false);
+    expect(decide({ ...quiet, pings: { ...none, user: true } }).notify).toBe(true);
+    expect(decide({ ...quiet, serverDefault: "nothing", pings: { ...none, user: true } }).notify).toBe(false);
+  });
+});

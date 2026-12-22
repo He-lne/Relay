@@ -1,3 +1,4 @@
+import { AUTOMOD_LIMITS } from "../shared/automod";
 import {
   cleanReason,
   MOD_LIMITS,
@@ -272,6 +273,15 @@ export function createReport(
     .exec("SELECT COUNT(*) AS n FROM reports WHERE reporter = ?1 AND at > ?2", reporter, now - 3_600_000)
     .one().n as number;
   if (hour >= MOD_LIMITS.reportPerHour) fail(429, "You've sent too many reports this hour. Try again later.");
+  if (input.reason === "automod") {
+    // Auto-reports from moderators' clients: one per message, and a per-server hourly cap (no write amplification).
+    if (h.sql.exec("SELECT 1 FROM reports WHERE message_id = ?1 AND reason = 'automod'", messageId).toArray().length)
+      fail(409, "This message was already reported by automod.");
+    const auto = h.sql
+      .exec("SELECT COUNT(*) AS n FROM reports WHERE reason = 'automod' AND at > ?1", now - 3_600_000)
+      .one().n as number;
+    if (auto >= AUTOMOD_LIMITS.autoReportPerHour) fail(429, "Automod has filed enough reports this hour.");
+  }
   if (openCount(h) >= MOD_LIMITS.reportOpenMax)
     fail(429, "This server has too many open reports. Moderators need to clear some before more can be filed.");
   const id = h.sql

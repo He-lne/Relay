@@ -82,14 +82,15 @@ describe("removed members", () => {
 describe("invite abuse", () => {
   it("a server holds a limited number of live invites", async () => {
     const owner = await registerMember("owner");
-    const [a, b] = [await registerMember("alice1"), await registerMember("bobby2")];
+    const people = await Promise.all(["alice1", "bobby2", "carol3", "dave4", "erin5"].map(registerMember));
     const g = await makeGuild(owner);
-    for (const m of [a, b]) await addToGuild(owner, m, g);
+    for (const m of people) await addToGuild(owner, m, g);
     await db.batch([db.prepare("DELETE FROM guild_invites"), db.prepare("DELETE FROM rate_limits")]);
     let made = 0;
     let capped = 0;
-    for (const who of [owner, a, b]) {
-      for (let i = 0; i < 20; i++) {
+    // Each member may hold 10 live invites, the server 50: six people try 10 each.
+    for (const who of [owner, ...people]) {
+      for (let i = 0; i < 10; i++) {
         const status = (await api(who, "POST", `${base(g)}/invites`, {})).status;
         if (status === 201) made++;
         if (status === 400) capped++;

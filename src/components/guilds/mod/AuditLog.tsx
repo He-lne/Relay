@@ -34,7 +34,8 @@ export function AuditLog({ onClose }: { onClose: () => void }) {
   const { busy, error, run } = useRun();
 
   const nameOf = useCallback(
-    (id: string | null) => (id ? shownName(users[id], t("guild.mod.audit.unknown")) : ""),
+    (id: string | null) =>
+      id === "automod" ? t("guild.mod.audit.byAutomod") : id ? shownName(users[id], t("guild.mod.audit.unknown")) : "",
     [users, t],
   );
 
@@ -58,6 +59,21 @@ export function AuditLog({ onClose }: { onClose: () => void }) {
     if (typeof m.minutes === "number") parts.push(t("guild.mod.audit.minutes", { n: m.minutes }));
     if (typeof m.count === "number") parts.push(t("guild.mod.audit.count", { n: m.count }));
     if (typeof m.purged === "number" && m.purged > 0) parts.push(t("guild.mod.audit.purged", { n: m.purged }));
+    if (typeof m.secs === "number") parts.push(t("guild.mod.audit.slow", { n: m.secs }));
+    if (typeof m.max === "number" && typeof m.hours === "number")
+      parts.push(t("guild.mod.audit.invite", { max: m.max, hours: m.hours }));
+    if (e.action === "invites.pause" && typeof m.on === "number")
+      parts.push(t(m.on ? "guild.mod.audit.invitesPaused" : "guild.mod.audit.invitesResumed"));
+    if (m.key === "defaultNotifyLevel" || m.key === "auditRetentionDays")
+      parts.push(
+        t("guild.mod.audit.setting", {
+          key: t(m.key === "auditRetentionDays" ? "guild.mod.defaults.retention" : "guild.mod.defaults.notify"),
+          value: m.key === "defaultNotifyLevel" ? t(`guild.mod.defaults.notify.${m.value}`) : String(m.value ?? ""),
+        }),
+      );
+    else if (typeof m.key === "string")
+      parts.push(t("guild.mod.audit.setting", { key: m.key, value: String(m.value ?? "") }));
+    if (typeof m.words === "number") parts.push(t("guild.mod.audit.entries", { n: m.words }));
     if (typeof m.status === "string") parts.push(t(`guild.mod.queue.status.${m.status}`));
     if (typeof m.reason === "string" && m.reason) parts.push(t("guild.mod.audit.reason", { reason: m.reason }));
     return parts.join(" · ");

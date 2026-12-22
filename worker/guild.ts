@@ -40,6 +40,8 @@ import {
   viewers,
 } from "./guild-structure";
 import { AuditLog } from "./guild-audit";
+import { automodForStructure, automodGate, AutomodState, setAutomod } from "./guild-automod";
+import { recordInvite, serverSettings, setServerSettings } from "./guild-settings";
 import {
   banMember,
   bulkDelete,
@@ -61,7 +63,7 @@ import {
   timeoutMember,
   type ModHost,
 } from "./guild-mod";
-import type { ReportAction, ReportReason, ReportStatus } from "../shared/moderation";
+import type { AuditAction, ReportAction, ReportReason, ReportStatus } from "../shared/moderation";
 import type { Env } from "./env";
 import { addUsage, DAILY_BUDGET, exceeded, MONTHLY_VOICE_KB } from "./usage";
 import { VIDEO_TICK_MS, VOICE_MEDIA_FRAME_MAX, VoiceHub, type Attachment } from "./guild-voice";
@@ -132,6 +134,7 @@ export class Guild extends DurableObject<Env> {
   private voice!: VoiceHub;
   private audit!: AuditLog;
   private modState = new ModState();
+  private automodState = new AutomodState();
   private host: ModHost | undefined;
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -328,6 +331,8 @@ export class Guild extends DurableObject<Env> {
         timeoutUntil: isTimedOut(until) ? (until as number) : null,
       },
       channels: (await this.listChannels(actor)) as ChannelInfo[],
+      automod: automodForStructure(this.sql, this.automodState),
+      settings: serverSettings(this.sql),
       categories: this.sql
         .exec("SELECT id, name, position FROM categories ORDER BY position, name")
         .toArray()
@@ -477,7 +482,10 @@ export class Guild extends DurableObject<Env> {
     if (patch.slowMode !== undefined) {
       if (!Number.isInteger(patch.slowMode) || patch.slowMode < 0 || patch.slowMode > GUILD_LIMITS.slowMax)
         fail(400, "Slow mode must be between 0 and 21600 seconds.");
+      const was = this.sql.exec("SELECT slow_mode FROM channels WHERE id = ?1", channelId).one().slow_mode as number;
       this.sql.exec("UPDATE channels SET slow_mode = ?2 WHERE id = ?1", channelId, patch.slowMode);
+      if (was !== patch.slowMode)
+        this.audit.record(actor, "channel.slowmode", null, { ch: channelId, secs: patch.slowMode });
     }
     this.broadcastAll({ type: "structure" });
   }
@@ -806,6 +814,15 @@ export class Guild extends DurableObject<Env> {
       if (wait > 0) fail(429, `Slow mode is on. Wait ${wait}s before sending again.`);
     }
     const mentions = this.checkMentions(userId, channelId, perms, msg.mentions);
+    // Server-enforced automod (metadata only): send rate and how many people one message names.
+    automodGate(
+      this.modHost(),
+      this.automodState,
+      userId,
+      channelId,
+      perms,
+      mentions.users.length + mentions.roles.length + (mentions.everyone ? 1 : 0),
+    );
     // Claim the slow-mode slot now, before the first await: the budget check yields, and parallel sends from one
     // person would otherwise all pass the check above. Given back if this send fails.
     const claim = slow > 0 ? this.claimSlot(userId, channelId) : null;
@@ -1101,6 +1118,24 @@ export class Guild extends DurableObject<Env> {
 
   handleReport(actor: string, id: number, status: ReportStatus, action?: ReportAction) {
     return handleReport(this.modHost(), actor, id, status, action);
+  }
+
+  /** Needs manageServer. Rules are validated and size-capped (shared/automod.ts); members' clients read them from the structure. */
+  setAutomod(actor: string, raw: unknown) {
+    return setAutomod(this.modHost(), this.automodState, actor, raw);
+  }
+
+  /** Needs manageServer: default notification level and audit retention. */
+  setServerSettings(
+    actor: string,
+    patch: { defaultNotifyLevel?: "all" | "mentions" | "nothing"; auditRetentionDays?: number },
+  ) {
+    return setServerSettings(this.modHost(), actor, patch);
+  }
+
+  /** The Worker changed invites in D1 after its own checks; this records the audit row. */
+  recordInvite(actor: string, action: AuditAction, target: string | null, meta: Record<string, string | number>) {
+    recordInvite(this.modHost(), actor, action, target, meta);
   }
 
   /** A recipient's key check failed on the seal they were given: drop it and ask for a new one. */
@@ -1760,6 +1795,9 @@ const RPC_METHODS = [
   "reports",
   "handleReport",
   "rejectSeal",
+  "setAutomod",
+  "setServerSettings",
+  "recordInvite",
   "pinMessage",
   "unpinMessage",
   "listPins",

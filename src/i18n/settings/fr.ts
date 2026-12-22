@@ -409,6 +409,9 @@ const fr: Record<string, string> = {
   "settings.showEditedMarker.help": "Signale les messages de serveur modifiés après leur envoi.",
   "settings.markdownEnabled.label": "Mettre en forme avec Markdown",
   "settings.markdownEnabled.help": "Affiche **gras**, _italique_ et `code` dans les messages de serveur.",
+  "settings.automodHideMatches.label": "Réduire les messages repérés par le filtre d'un serveur",
+  "settings.automodHideMatches.help":
+    "Quand le filtre de mots, de liens ou de majuscules d'un serveur repère un message, affiche « Masqué par le filtre de ce serveur » avec un bouton Afficher. Le filtre s'exécute sur votre appareil et reste consultatif.",
   "settings.confirmEveryoneMention.label": "Confirmer @everyone",
   "settings.confirmEveryoneMention.help":
     "Demande confirmation avant d'envoyer un message qui mentionne tout le monde.",

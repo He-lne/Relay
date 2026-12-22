@@ -140,7 +140,7 @@ const strings: Record<string, string> = {
   [p + "perm.manageWebhooks"]: "Manage webhooks",
   [p + "perm.manageWebhooks.desc"]: "Create and remove webhooks and bots (not available yet).",
   [p + "perm.manageInvites"]: "Manage invites",
-  [p + "perm.manageInvites.desc"]: "See and revoke every invite link (not available yet).",
+  [p + "perm.manageInvites.desc"]: "See and revoke every invite link, revoke them all at once, and pause invites.",
   [p + "perm.useCommands"]: "Use commands",
   [p + "perm.useCommands.desc"]: "Run bot slash commands (not available yet).",
   [p + "perm.admin"]: "Administrator",

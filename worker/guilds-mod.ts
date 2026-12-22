@@ -2,7 +2,9 @@ import type { SessionUser } from "./auth";
 import type { Env } from "./env";
 import { HttpError, json, readJson } from "./http";
 import { call, guildStub, ID, requireMember } from "./guilds-core";
-import { int, object, oneOf, optional, readBody, string, uuid } from "./schema";
+import { int, object, oneOf, optional, readBody, string, uuid, type Rule } from "./schema";
+import { AutomodError, parseAutomod } from "../shared/automod";
+import { AUDIT_LIMITS, NOTIFY_LEVELS } from "../shared/moderation";
 import { cleanReason, MOD_LIMITS, REPORT_ACTIONS, REPORT_REASONS, REPORT_STATUSES } from "../shared/moderation";
 import { forgetMember } from "./guilds-core";
 
@@ -17,6 +19,22 @@ const BULK_RE = new RegExp(`^/channels/${ID}/messages/bulk-delete$`);
 const REPORT_MSG_RE = new RegExp(`^/channels/${ID}/messages/([0-9]{1,15})/report$`);
 const REJECT_RE = new RegExp(`^/channels/${ID}/keys/reject$`);
 const REPORT_RE = /^\/reports\/([0-9]{1,15})$/;
+
+/** The whole body is the automod config; its own validator rejects unknown fields and enforces every cap. */
+const automodRule: Rule<ReturnType<typeof parseAutomod>> = {
+  parse(v) {
+    try {
+      return parseAutomod(v);
+    } catch (e) {
+      if (e instanceof AutomodError) throw new HttpError(400, e.message);
+      throw e;
+    }
+  },
+};
+const settingsBody = object({
+  defaultNotifyLevel: optional(oneOf(NOTIFY_LEVELS)),
+  auditRetentionDays: optional(int(AUDIT_LIMITS.retentionMin, AUDIT_LIMITS.retentionMax)),
+});
 
 const reasonRule = optional(string(400, { raw: true }));
 const timeoutBody = object({
@@ -72,10 +90,14 @@ export async function routeMod(request: Request, env: Env, url: URL, me: Session
   const reportMsg = rest.match(REPORT_MSG_RE);
   const reject = rest.match(REJECT_RE);
   const isReports = rest === "/reports" && m === "GET";
+  const isAutomod = rest === "/automod" && m === "PUT";
+  const isSettings = rest === "/settings" && m === "PATCH";
   const handle = rest.match(REPORT_RE);
   const mine =
     isAudit ||
     isReports ||
+    isAutomod ||
+    isSettings ||
     (timeout && (m === "POST" || m === "DELETE")) ||
     (bulk && m === "POST") ||
     (reportMsg && m === "POST") ||
@@ -104,6 +126,16 @@ export async function routeMod(request: Request, env: Env, url: URL, me: Session
         }),
       ),
     );
+  }
+
+  if (isAutomod) {
+    const cfg = await readBody(request, automodRule, 4_000);
+    return json({ automod: await call(() => stub.setAutomod(me.id, cfg)) });
+  }
+
+  if (isSettings) {
+    const b = await readBody(request, settingsBody, 500);
+    return json({ settings: await call(() => stub.setServerSettings(me.id, b)) });
   }
 
   if (timeout) {

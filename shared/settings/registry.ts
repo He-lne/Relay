@@ -223,6 +223,16 @@ export const REGISTRY: readonly SettingDef[] = [
     synonyms: ["markdown", "formatting", "bold", "italic", "code"],
   },
   {
+    // Phase 8f. Read by the server message view (AutomodGate): matches of the server's filter collapse when on.
+    key: "automodHideMatches",
+    type: "bool",
+    default: true,
+    section: "chat",
+    scopes: own,
+    sync: true,
+    synonyms: ["automod", "filter", "hide", "blocked words", "moderation"],
+  },
+  {
     key: "confirmEveryoneMention",
     type: "bool",
     default: true,

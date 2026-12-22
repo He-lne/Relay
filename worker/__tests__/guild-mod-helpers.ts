@@ -3,7 +3,17 @@ import { expect } from "vitest";
 import { api, db } from "./helpers";
 import { type Member, type TestGuild } from "./guild-helpers";
 
-export { addToGuild, makeGuild, registerMember, say, openSocket } from "./guild-helpers";
+import { addToGuild as join } from "./guild-helpers";
+export { makeGuild, registerMember, say, openSocket } from "./guild-helpers";
+
+/** Joins through an invite like the app does, then forgets the "invite.create" audit row so audit tests start clean. */
+export async function addToGuild(owner: Member, member: Member, g: TestGuild, channelIds?: string[]) {
+  await join(owner, member, g, channelIds);
+  await inGuild(g, (i) => {
+    i.sql.exec("DELETE FROM audit WHERE action = 'invite.create'");
+    i.audit.count = null; // the log keeps a row count in memory
+  });
+}
 export { sayWith } from "./guild-phase4-helpers";
 export type { Member, TestGuild };
 

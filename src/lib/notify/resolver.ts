@@ -57,6 +57,8 @@ export interface NotifyInput {
   channel?: ScopePrefs;
   presence: Presence;
   pings: Pings;
+  /** The server's default level (Guild setting defaultNotifyLevel); used only when the person chose none. */
+  serverDefault?: Level;
   /** Security alerts ignore mute, level, quiet hours and Do Not Disturb. */
   security?: boolean;
 }
@@ -78,9 +80,12 @@ const levelOf = (v: ScopePrefs["level"]): Level | null =>
   v === "all" || v === "mentions" || v === "nothing" ? v : null;
 const triOf = (v: Tri | undefined): boolean | null => (v === "on" ? true : v === "off" ? false : null);
 
-/** The level that applies here: channel, else server, else global, else "all". */
-export function effectiveLevel(g: ScopePrefs, s?: ScopePrefs, c?: ScopePrefs): Level {
-  return levelOf(c?.level) ?? levelOf(s?.level) ?? levelOf(g.level) ?? "all";
+/**
+ * The level that applies here: channel, else server, else global, else the server's own default (set by its managers,
+ * for people who chose nothing), else "all". Anything a person chose always beats the server default.
+ */
+export function effectiveLevel(g: ScopePrefs, s?: ScopePrefs, c?: ScopePrefs, serverDefault?: Level): Level {
+  return levelOf(c?.level) ?? levelOf(s?.level) ?? levelOf(g.level) ?? serverDefault ?? "all";
 }
 
 function effectiveSuppress(
@@ -142,7 +147,7 @@ export function decide(i: NotifyInput): Decision {
   if (i.presence === "dnd") return out(false, "dnd");
   if (isMuted(i.now, i.server, i.channel)) return out(false, "muted");
   if (inQuietHours(i.global.quiet, i.now)) return out(false, "quiet");
-  const level = effectiveLevel(i.global, i.server, i.channel);
+  const level = effectiveLevel(i.global, i.server, i.channel, i.serverDefault);
   if (level === "nothing") return out(false, "level-nothing");
   if (level === "all") return out(true, "level-all");
   const everyone = i.pings.everyone && !effectiveSuppress("suppressEveryone", i.global, i.server, i.channel);

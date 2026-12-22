@@ -15,6 +15,7 @@ import { isHexColor } from "../../../shared/types";
 import { chatTimeFormat, dayNumber, getTimeZone } from "../../lib/format";
 import { experimentalOn } from "../../lib/experimental";
 import { can, P } from "../../../shared/permissions";
+import { hasClientRules } from "../../../shared/automod";
 import { intlLocale, useDynamicT } from "../../i18n/core";
 import {
   deleteMessage,
@@ -45,6 +46,7 @@ const BulkDeleteDialog = lazy(() => import("./mod/BulkDeleteDialog").then((m) =>
 const ReportDialog = lazy(() => import("./mod/ReportDialog").then((m) => ({ default: m.ReportDialog })));
 const TimeoutBanner = lazy(() => import("./mod/TimeoutBanner").then((m) => ({ default: m.TimeoutBanner })));
 const RemovedNotices = lazy(() => import("./mod/RemovedNotices").then((m) => ({ default: m.RemovedNotices })));
+const AutomodGate = lazy(() => import("./mod/AutomodGate").then((m) => ({ default: m.AutomodGate })));
 
 const MAX_BYTES = 16000;
 const TYPING_TTL = 5000;
@@ -200,6 +202,7 @@ const MessageRow = memo(function MessageRow(p: RowProps) {
   const { m, actions } = p;
   const t = useDynamicT();
   const compact = p.layout === "compact";
+  const gated = useGuilds((s) => hasClientRules(s.structure?.automod));
   const reactions = Object.entries(m.reactions ?? {}).filter(([, ids]) => ids.length > 0);
   return (
     <article
@@ -271,7 +274,21 @@ const MessageRow = memo(function MessageRow(p: RowProps) {
           <div
             className={"guild-msg text-zinc-800 dark:text-zinc-200" + (p.layout === "bubbles" ? " guild-bubble" : "")}
           >
-            <MessageContent text={m.text} />
+            {gated ? (
+              <Suspense fallback={<MessageContent text={m.text} />}>
+                <AutomodGate
+                  text={m.text}
+                  authorId={m.authorId}
+                  channelId={m.channelId}
+                  messageId={m.id}
+                  createdAt={m.createdAt}
+                >
+                  <MessageContent text={m.text} />
+                </AutomodGate>
+              </Suspense>
+            ) : (
+              <MessageContent text={m.text} />
+            )}
             {m.editedAt !== null && p.edited && (
               <span className="ms-1 text-xs text-zinc-500 dark:text-zinc-400">{p.edited}</span>
             )}

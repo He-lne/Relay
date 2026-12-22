@@ -11,7 +11,9 @@ import type {
 import { can, P } from "../../../shared/permissions";
 import type { Report } from "../../../shared/types/moderation";
 import { loadIdentity } from "../identity";
+import { translateDynamic } from "../../i18n/core";
 import { notifyGuildMessage } from "../notify/dispatch";
+import { automodSent, automodVerdict, forgetAutomod } from "./automodSend";
 import { shownName } from "./names";
 import { guildApi, keyringApi } from "./guildApi";
 import { Keyring } from "./keyring";
@@ -220,6 +222,7 @@ export function resetGuilds(): void {
   socket = null;
   ring = null;
   me = null;
+  forgetAutomod();
   set({ ...initial });
 }
 
@@ -526,6 +529,7 @@ function announce(guildId: string, m: GuildMessage): void {
   void notifyGuildMessage({
     guildId,
     channelId: m.channelId,
+    serverDefault: state.structure?.settings?.defaultNotifyLevel,
     title: `${shownName(state.users[m.authorId], "")} · #${channel?.name ?? ""}`.replace(/^ · /, ""),
     pings: {
       user: !!m.mentions?.users.includes(me.id),
@@ -573,8 +577,11 @@ export async function sendMessage(
   const guildId = state.activeGuild;
   if (!guildId || !ring) return;
   const gen = generation;
+  const broke = await automodVerdict(state.structure, guildId, channelId, text);
+  if (broke) throw new Error(translateDynamic(`guild.mod.automod.blocked.${broke}`));
   const { body, epoch, clientId } = await ring.encrypt(channelId, text);
   const sent = await guildApi.send(guildId, channelId, { body, epoch, clientId, replyTo, mentions });
+  void automodSent(state.structure, guildId, channelId, text);
   const [shown] = await open([sent], channelId);
   if (gen !== generation) return;
   const list = state.messages[channelId] ?? [];
@@ -588,6 +595,8 @@ export async function editMessage(channelId: string, id: number, text: string): 
   const orig = state.messages[channelId]?.find((x) => x.id === id);
   if (!guildId || !ring || !orig) return;
   const gen = generation;
+  const broke = await automodVerdict(state.structure, guildId, channelId, text, true);
+  if (broke) throw new Error(translateDynamic(`guild.mod.automod.blocked.${broke}`));
   const { body, epoch } = await ring.encrypt(channelId, text, "text", orig.clientId);
   const updated = await guildApi.edit(guildId, channelId, id, { body, epoch });
   if (gen !== generation) return;

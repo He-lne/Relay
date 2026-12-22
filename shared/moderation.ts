@@ -16,6 +16,14 @@ export const AUDIT_ACTIONS = [
   "role.update",
   "role.delete",
   "override.set",
+  "automod.update",
+  "automod.timeout",
+  "invite.create",
+  "invite.revoke",
+  "invite.revoke_all",
+  "invites.pause",
+  "channel.slowmode",
+  "server.setting",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -33,6 +41,16 @@ export const AUDIT_META_KEYS: Record<AuditAction, readonly string[]> = {
   "role.update": ["role", "perms"],
   "role.delete": ["role"],
   "override.set": ["ch", "kind", "target"],
+  // Phase 8f/8g/8j. Rules are never logged, only how many entries there are.
+  "automod.update": ["words", "hosts", "rate", "mentions"],
+  "automod.timeout": ["rule", "minutes", "until"],
+  "invite.create": ["max", "hours"],
+  // own = 1 when the creator revoked their own invite; target is the creator
+  "invite.revoke": ["own"],
+  "invite.revoke_all": ["count"],
+  "invites.pause": ["on"],
+  "channel.slowmode": ["ch", "secs"],
+  "server.setting": ["key", "value"],
 };
 
 export const AUDIT_LIMITS = {
@@ -69,6 +87,15 @@ export const MOD_LIMITS = {
   reportClosedKeepMs: 30 * 86_400_000,
   reportCleanupBatch: 20,
 } as const;
+
+export const INVITE_LIMITS = {
+  /** Live invites one member may hold at a time. */
+  perMember: 10,
+  perGuild: 50,
+} as const;
+
+export const NOTIFY_LEVELS = ["all", "mentions", "nothing"] as const;
+export type NotifyLevel = (typeof NOTIFY_LEVELS)[number];
 
 export const REPORT_REASONS = [
   "spam",

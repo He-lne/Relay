@@ -402,6 +402,9 @@ const en: Record<string, string> = {
   "settings.showEditedMarker.help": "Marks server messages that were changed after they were sent.",
   "settings.markdownEnabled.label": "Format messages with Markdown",
   "settings.markdownEnabled.help": "Show **bold**, _italic_ and `code` in server messages.",
+  "settings.automodHideMatches.label": "Collapse messages caught by a server's filter",
+  "settings.automodHideMatches.help":
+    "When a server's word, link or caps filter matches a message, show \"Hidden by this server's filter\" with a Show button. The filter runs on your device and is advisory.",
   "settings.confirmEveryoneMention.label": "Confirm @everyone",
   "settings.confirmEveryoneMention.help": "Ask before sending a message that pings everyone in a channel.",
   "settings.confirmModActions.label": "Confirm moderation actions",

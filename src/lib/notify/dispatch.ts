@@ -47,6 +47,8 @@ export interface GuildNotice {
   /** Called only when previews are on and a notification will really be shown; returns decrypted text or null. */
   getText: () => Promise<string | null>;
   pings: Pings;
+  /** The server's default notification level (from its settings), if it has one. */
+  serverDefault?: "all" | "mentions" | "nothing";
   /** Is this window visible and focused on this very channel? Then nothing is shown. */
   focusedHere: boolean;
   onClick: () => void;
@@ -82,6 +84,7 @@ export async function notifyGuildMessage(n: GuildNotice, now = Date.now()): Prom
     channel: p.channel,
     presence: p.presence,
     pings: n.pings,
+    serverDefault: n.serverDefault,
   });
   if (!d.notify || n.focusedHere) return { ...d, notify: false, sound: false };
   if (p.sounds && d.sound) out.sound(d.volume);

@@ -1,3 +1,4 @@
+import type { AutomodConfig } from "../automod";
 /** Shapes shared by the Guild Durable Object, the Worker routes and the client. */
 
 export const CHANNEL_TYPES = ["text", "announcement", "forum", "voice"] as const;
@@ -67,6 +68,9 @@ export interface Structure {
   channels: ChannelInfo[];
   categories: { id: string; name: string; position: number }[];
   roles: { id: string; name: string; color: string | null; position: number; perms: number }[];
+  /** The server's automod rules (plaintext config every member's client needs); null until a manager sets them. */
+  automod?: AutomodConfig | null;
+  settings?: ServerSettings;
 }
 
 export interface GuildMessage {
@@ -126,7 +130,17 @@ export interface InvitePreviewInfo {
 export interface InviteRow {
   code: string;
   createdBy: string;
+  /** Username of the creator (null if the account is gone). */
+  creator?: string | null;
   expiresAt: number;
   maxUses: number;
   uses: number;
+}
+
+/** Server-wide settings every member's client reads (they decide defaults, not secrets). */
+export interface ServerSettings {
+  /** Notification level for people who have not chosen one (global or per-server). */
+  defaultNotifyLevel: "all" | "mentions" | "nothing";
+  /** How long the audit log keeps rows (the row cap still wins on busy servers). */
+  auditRetentionDays: number;
 }

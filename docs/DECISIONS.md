@@ -88,3 +88,13 @@
 - Report snapshots are capped at the send cap (32,100 chars) instead of 8 KB, because messages that large can exist. Storage stays bounded by 100 open reports per guild.
 - Key check is optional on the wire (old clients) and enforced per epoch only when the epoch's creator supplied one. The server cannot verify an HMAC it has no key for; the check lets recipients detect poisoned seals and recover (`POST /keys/reject`), it does not stop a member who copies it.
 - Found while wiring: the Guild's RPC wrapper makes public methods swallow thrown errors when called internally, so `setNickname` called `this.authorize` and ignored its failure (the Worker's own pre-check still blocked it). Fixed by an unwrapped private `check`.
+
+## Phase 8f/8g (automod, invites management), 2026-12-22
+
+- Automod is two layers and says so everywhere in the UI: the server enforces only metadata (send rate, mention count), every text rule (words, links, caps, repeat) is evaluated by clients and is advisory. A modified client can skip it. The rules are plaintext config visible to every member (members' apps need them); the audit row records counts, never the words.
+- No user regex anywhere: words compile to exact lookups and indexOf globs, input is cut to 4 KB, config capped at 100 entries and 2 KB. The timing test is a guard (hostile inputs finish well under a frame), not a proof.
+- Server-enforced actions are reject (429/400) or an automatic timeout (1-60 min) recorded as actor `automod`. Moderators (`manageMessages`/`manageServer`), owners and admins are never limited; exemptions by role and channel.
+- Invites: per-member cap 10 (live, not used up), 50 per server; list shows everything only to `manageInvites` holders (others see their own, so invite codes are not leaked to every inviter); revoke by creator or `manageInvites`; `invitesPaused` is a D1 column on `guilds` so the join path stays one query (deviation from the plan's "Guild settings table"). No per-use log.
+- Registry: only `automodHideMatches` was added. `defaultNotifyLevel`, `auditRetentionDays`, `invitesPaused` are server-owned values edited in the server settings dialogs; the settings engine has no server-scope store yet, and a registry key nobody can read or write would be the dead setting the plan forbids.
+- Server default notification level is a fallback below everything a person chose themselves.
+- Audit: each new mod action has a row (`automod.update`, `automod.timeout`, `invite.create/revoke/revoke_all`, `invites.pause`, `channel.slowmode`, `server.setting`). `invite.create` adds one row per invite, so test helpers that create many invites clear that action first.

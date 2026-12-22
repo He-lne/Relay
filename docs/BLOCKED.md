@@ -34,3 +34,10 @@ Local/custom fonts by name, scheduled themes, per-channel wallpapers, custom ser
 - `manageWebhooks`, `manageInvites`, `useCommands` bits exist but gate nothing yet (8g-8i). No endpoint sets `auditRetentionDays` (8j). `PATCH /roles/everyone` has never been routable (role id must be a uuid).
 - Seal poisoning is detectable and recoverable, not preventable: the key check is public. A malicious keyholder or rotator can still disrupt; the fix is to kick them.
 - Already-subscribed voice tracks of a timed-out member are not force-closed (same limit as Phase 5); new pulls and joins are blocked.
+
+## Phase 8f/8g: not done
+
+- Automod text rules cannot be enforced by the server (it cannot read messages). Bare domains ("example.com" with no http or www) are not detected as links. Moderators' own matching messages are collapsed for readers (the reader's client does not know the author's permissions).
+- Not built: warn action, "new member" rules, alert/log channels per event, keyword list import, raid mode beyond pausing invites and slow-mode presets, per-invite use log, invite expiry cleanup (expired rows stay until revoke-all).
+- `jumpToFirstUnread`, `confirmModActions` and `commandPickerEnabled` registry entries still open (8j).
+- No screen-reader pass was possible; the e2e audit checks names, targets, contrast and overflow in the new dialogs.

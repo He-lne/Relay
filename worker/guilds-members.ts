@@ -1,27 +1,21 @@
 import { rateLimit, type SessionUser } from "./auth";
 import type { Env } from "./env";
 import { HttpError, clientIp, json } from "./http";
-import { bool, int, object, optional, readBody, string, type Rule } from "./schema";
+import { bool, object, optional, readBody, string, type Rule } from "./schema";
 import { call, forgetMember, guildStub, ID, MAX_GUILDS_PER_USER, MAX_MEMBERS, requireMember } from "./guilds-core";
 import { frag, joinFrags, sql } from "./sql";
 import { cleanLine, foldName, NICKNAME_RATE, PROFILE_LIMITS } from "../shared/profile";
+import { isInviteRoute, routeInvites } from "./guilds-invites";
 import { banBody as modBanBody, banRoute, kickRoute, optionalReason } from "./guilds-mod";
 
 /** Invites, joining, leaving, kicking, banning, the member list, rules and ownership. */
 
-const MAX_LIVE_INVITES = 50;
 const INVITE_RE = /^\/api\/guilds\/invite\/([A-Za-z0-9]{10})(\/join)?$/;
 const GUILD_RE = new RegExp(`^/api/guilds/${ID}(/.*)?$`);
 const MEMBER_RE = new RegExp(`^/members/${ID}(?:/roles/${ID})?$`);
 const NICK_RE = new RegExp(`^/members/${ID}/nickname$`);
 const BAN_RE = new RegExp(`^/bans/${ID}$`);
-const INVITE_CODE_RE = /^\/invites\/([A-Za-z0-9]{10})$/;
 
-const ALPHABET = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const newCode = () =>
-  Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => ALPHABET[b % ALPHABET.length]).join("");
-
-const inviteBody = object({ maxUses: optional(int(1, 100)), expiresInHours: optional(int(1, 720)) });
 const joinBody = object({ accept: optional(bool()) });
 const patchBody = object({ name: optional(string(40, { min: 1 })), rules: optional(string(1000, { raw: true })) });
 const ownerBody = object({ userId: string(36, { pattern: /^[0-9a-f-]{36}$/ }) });
@@ -48,7 +42,7 @@ export async function routeMembers(request: Request, env: Env, url: URL, me: Ses
     await rateLimit(env, `guild-invite-ip:${clientIp(request)}`, 60, 15 * 60_000);
     const row = await env.DB.prepare(
       `SELECT i.code, i.guild_id AS guildId, i.expires_at AS expiresAt, i.max_uses AS maxUses, i.uses,
-              g.name, g.rules, (SELECT COUNT(*) FROM guild_members WHERE guild_id = g.id) AS memberCount
+              g.name, g.rules, g.invites_paused AS paused, (SELECT COUNT(*) FROM guild_members WHERE guild_id = g.id) AS memberCount
          FROM guild_invites i JOIN guilds g ON g.id = i.guild_id WHERE i.code = ?1`,
     )
       .bind(inv[1])
@@ -61,8 +55,10 @@ export async function routeMembers(request: Request, env: Env, url: URL, me: Ses
         name: string;
         rules: string;
         memberCount: number;
+        paused: number;
       }>();
-    if (!row || row.expiresAt < Date.now() || row.uses >= row.maxUses)
+    // A paused server answers exactly like an invalid code, so the pause state leaks nothing.
+    if (!row || row.paused === 1 || row.expiresAt < Date.now() || row.uses >= row.maxUses)
       throw new HttpError(404, "This invite is not valid any more.");
     if (!inv[2] && m === "GET")
       return json({ invite: { name: row.name, rules: row.rules, memberCount: row.memberCount } });
@@ -78,10 +74,9 @@ export async function routeMembers(request: Request, env: Env, url: URL, me: Ses
     rest === "" ||
     rest === "/leave" ||
     rest === "/owner" ||
-    rest === "/invites" ||
     rest === "/bans" ||
     rest === "/members" ||
-    INVITE_CODE_RE.test(rest) ||
+    isInviteRoute(rest, m) ||
     BAN_RE.test(rest) ||
     NICK_RE.test(rest) ||
     MEMBER_RE.test(rest);
@@ -161,6 +156,8 @@ export async function routeMembers(request: Request, env: Env, url: URL, me: Ses
     }
   }
 
+  if (isInviteRoute(rest, m)) return routeInvites(request, env, me, guildId, rest);
+
   if (rest === "/bans" && m === "POST") {
     return await banRoute(env, guildId, me, await readBody(request, modBanBody, 2_000));
   }
@@ -184,41 +181,6 @@ export async function routeMembers(request: Request, env: Env, url: URL, me: Ses
     return json({ ok: true });
   }
 
-  if (rest === "/invites" && m === "POST") {
-    await call(() => stub.authorize(me.id, "invite"));
-    await rateLimit(env, `guild-invite-create:${me.id}`, 20, 60 * 60_000);
-    const b = await readBody(request, inviteBody);
-    const live = await env.DB.prepare("SELECT COUNT(*) AS n FROM guild_invites WHERE guild_id = ?1 AND expires_at > ?2")
-      .bind(guildId, Date.now())
-      .first<{ n: number }>();
-    if ((live?.n ?? 0) >= MAX_LIVE_INVITES)
-      throw new HttpError(400, "This server has too many open invites. Revoke some first.");
-    const code = newCode();
-    const now = Date.now();
-    const maxUses = b.maxUses ?? 25;
-    const expiresAt = now + (b.expiresInHours ?? 168) * 3_600_000;
-    await env.DB.prepare(
-      "INSERT INTO guild_invites (code, guild_id, created_by, created_at, expires_at, max_uses) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-    )
-      .bind(code, guildId, me.id, now, expiresAt, maxUses)
-      .run();
-    return json({ invite: { code, expiresAt, maxUses } }, 201);
-  }
-  if (rest === "/invites" && m === "GET") {
-    await call(() => stub.authorize(me.id, "invite"));
-    const { results } = await env.DB.prepare(
-      "SELECT code, created_by AS createdBy, expires_at AS expiresAt, max_uses AS maxUses, uses FROM guild_invites WHERE guild_id = ?1 AND expires_at > ?2 ORDER BY created_at DESC LIMIT 50",
-    )
-      .bind(guildId, Date.now())
-      .all();
-    return json({ invites: results });
-  }
-  const code = rest.match(INVITE_CODE_RE);
-  if (code && m === "DELETE") {
-    await call(() => stub.authorize(me.id, "invite"));
-    await env.DB.prepare("DELETE FROM guild_invites WHERE code = ?1 AND guild_id = ?2").bind(code[1], guildId).run();
-    return json({ ok: true });
-  }
   return null;
 }
 

@@ -6,6 +6,7 @@ import type {
   InvitePreviewInfo,
   InviteRow,
   MemberEntry,
+  ServerSettings,
   MessageMentions,
   MemberUser,
   SealRow,
@@ -22,9 +23,17 @@ import type {
   ReportRequest,
   TimeoutResult,
 } from "../../../shared/types/moderation";
-import type { AuditAction, ReportStatus } from "../../../shared/moderation";
+import type { AuditAction, NotifyLevel, ReportStatus } from "../../../shared/moderation";
+import type { AutomodConfig } from "../../../shared/automod";
 import type { KeyringApi, SealBody } from "./keyring";
 import type { Egress, Participant, SfuResponse, VoiceChannels, VoiceJoinResult } from "../voice/types";
+
+/** What the invite manager shows: `canManage` is true for holders of manageInvites (they see everyone's invites). */
+export interface InviteList {
+  invites: InviteRow[];
+  paused: boolean;
+  canManage: boolean;
+}
 
 const g = (id: string) => `/api/guilds/${id}`;
 const body = (method: string, b: unknown) => ({ method, body: b });
@@ -83,7 +92,17 @@ export const guildApi = {
       body("POST", { ids, ...(reason ? { reason } : {}) }),
     ),
 
-  invites: (id: string) => request<{ invites: InviteRow[] }>(`${g(id)}/invites`).then((r) => r.invites),
+  inviteState: (id: string) => request<InviteList>(`${g(id)}/invites`),
+  invites: (id: string) => guildApi.inviteState(id).then((r) => r.invites),
+  /** Needs manageInvites. Returns how many were removed. */
+  revokeAllInvites: (id: string) => request<{ revoked: number }>(`${g(id)}/invites/revoke-all`, { method: "POST" }),
+  pauseInvites: (id: string, paused: boolean) =>
+    request<{ paused: boolean }>(`${g(id)}/invites/pause`, body("PUT", { paused })),
+  /** Needs manageServer. The rules are plaintext config that every member's client reads. */
+  setAutomod: (id: string, cfg: AutomodConfig) =>
+    request<{ automod: AutomodConfig }>(`${g(id)}/automod`, body("PUT", cfg)).then((r) => r.automod),
+  setServerSettings: (id: string, b: { defaultNotifyLevel?: NotifyLevel; auditRetentionDays?: number }) =>
+    request<{ settings: ServerSettings }>(`${g(id)}/settings`, body("PATCH", b)).then((r) => r.settings),
   createInvite: (id: string, b: { maxUses?: number; expiresInHours?: number }) =>
     request<{ invite: { code: string; expiresAt: number; maxUses: number } }>(`${g(id)}/invites`, body("POST", b)).then(
       (r) => r.invite,

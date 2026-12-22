@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { P, type PermissionName } from "../../../shared/permissions";
-import type { InvitePreviewInfo, InviteRow } from "../../../shared/types/guilds";
+import type { InvitePreviewInfo } from "../../../shared/types/guilds";
 import { useDynamicT } from "../../i18n/core";
 import { ApiError } from "../../lib/api";
 import { guildApi } from "../../lib/guilds/guildApi";
@@ -16,13 +16,10 @@ import {
 import {
   CHANNEL_PERMISSION_GROUPS,
   PERMISSION_GROUPS,
-  EXPIRY_HOURS,
-  MAX_USES,
   canEditThisRole,
   canJoin,
   displayName,
   hasPerm,
-  inviteLink,
   isEmptyOverride,
   isHexColor,
   mustAcceptRules,
@@ -36,7 +33,11 @@ import {
   type Tri,
 } from "../../lib/guilds/manageActions";
 import { Sheet } from "../Dialogs";
-import { CheckIcon, CopyIcon, Spinner, TrashIcon } from "../ui";
+import { Spinner, TrashIcon } from "../ui";
+
+const AutomodSettings = lazy(() => import("./mod/AutomodSettings"));
+const ServerDefaults = lazy(() => import("./mod/ServerDefaults"));
+const SlowmodePicker = lazy(() => import("./mod/SlowmodePicker"));
 
 export const errorText = (e: unknown, fallback: string): string =>
   e instanceof ApiError || e instanceof Error ? e.message || fallback : fallback;
@@ -332,129 +333,6 @@ export function JoinGuildDialog({
   );
 }
 
-// ---------------------------------------------------------------- invite
-
-const fmtDate = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-
-export function InviteGuildDialog({ onClose }: { onClose: () => void }) {
-  const t = useDynamicT();
-  const guildId = useGuilds((s) => s.activeGuild);
-  const canInvite = useGuilds((s) => !!s.structure && hasPermBits(s.structure.me.perms, P.invite));
-  const [invites, setInvites] = useState<InviteRow[] | null>(null);
-  const [maxUses, setMaxUses] = useState<number>(25);
-  const [hours, setHours] = useState<number>(168);
-  const [copied, setCopied] = useState<string | null>(null);
-  const [revoking, setRevoking] = useState<string | null>(null);
-  const make = useAction();
-  const list = useAction();
-
-  const load = useCallback(() => {
-    if (guildId) void list.run(async () => setInvites(await guildApi.invites(guildId)));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [guildId]);
-  useEffect(load, [load]);
-
-  const copy = async (code: string) => {
-    try {
-      await navigator.clipboard.writeText(inviteLink(location.origin, code));
-      setCopied(code);
-      window.setTimeout(() => setCopied((c) => (c === code ? null : c)), 2000);
-    } catch {
-      make.setError(t("guild.manage.invite.copyFailed"));
-    }
-  };
-
-  const create = async () => {
-    if (!guildId) return;
-    let code = "";
-    if (
-      await make.run(async () => {
-        code = (await guildApi.createInvite(guildId, { maxUses, expiresInHours: hours })).code;
-        setInvites(await guildApi.invites(guildId));
-      })
-    )
-      void copy(code);
-  };
-
-  return (
-    <Sheet title={t("guild.manage.invite.title")} onClose={onClose}>
-      {!canInvite ? (
-        <p className="text-sm text-zinc-500">{t("guild.manage.noAccess")}</p>
-      ) : (
-        <>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <Label id="gm-inv-uses">{t("guild.manage.invite.maxUses")}</Label>
-              <select id="gm-inv-uses" className={field} value={maxUses} onChange={(e) => setMaxUses(+e.target.value)}>
-                {MAX_USES.map((n) => (
-                  <option key={n} value={n}>
-                    {n}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <Label id="gm-inv-exp">{t("guild.manage.invite.expiry")}</Label>
-              <select id="gm-inv-exp" className={field} value={hours} onChange={(e) => setHours(+e.target.value)}>
-                {EXPIRY_HOURS.map((h) => (
-                  <option key={h} value={h}>
-                    {t(`guild.manage.invite.expiry.h${h}`)}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-          <button className={`${btnPrimary} mt-3 w-full`} onClick={create} disabled={make.busy || !guildId}>
-            {make.busy && <Spinner />}
-            {t("guild.manage.invite.create")}
-          </button>
-          <ErrorLine message={make.error} />
-
-          <h3 className="mt-5 mb-2 text-sm font-semibold">{t("guild.manage.invite.existing")}</h3>
-          {!invites && list.busy && <Spinner className="size-5" />}
-          <ErrorLine message={list.error} />
-          {invites?.length === 0 && <p className="text-sm text-zinc-500">{t("guild.manage.invite.none")}</p>}
-          <ul className="flex flex-col gap-2">
-            {invites?.map((i) => (
-              <li key={i.code} className="rounded-xl bg-zinc-100 p-3 dark:bg-zinc-800">
-                <p dir="ltr" className="text-sm font-mono break-all">
-                  {inviteLink(location.origin, i.code)}
-                </p>
-                <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                  {t("guild.manage.invite.usage", { uses: i.uses, max: i.maxUses })} ·{" "}
-                  {t("guild.manage.invite.expires", { date: fmtDate(i.expiresAt) })}
-                </p>
-                <div className="mt-2 flex gap-2">
-                  <button className={btnPlain} onClick={() => copy(i.code)}>
-                    {copied === i.code ? <CheckIcon className="size-4" /> : <CopyIcon className="size-4" />}
-                    {copied === i.code ? t("guild.manage.copied") : t("guild.manage.copy")}
-                  </button>
-                  <button className={btnPlain} onClick={() => setRevoking(i.code)}>
-                    <TrashIcon className="size-4" />
-                    {t("guild.manage.invite.revoke")}
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      {revoking && guildId && (
-        <ConfirmDialog
-          title={t("guild.manage.invite.revoke")}
-          body={t("guild.manage.invite.revokeConfirm")}
-          confirm={t("guild.manage.invite.revoke")}
-          onClose={() => setRevoking(null)}
-          onConfirm={async () => {
-            await guildApi.revokeInvite(guildId, revoking);
-            setInvites(await guildApi.invites(guildId));
-          }}
-        />
-      )}
-    </Sheet>
-  );
-}
-
 const hasPermBits = (perms: number, bit: number) => (perms & bit) === bit;
 
 // ---------------------------------------------------------------- permission checkbox lists
@@ -509,7 +387,7 @@ function PermissionChecklist({
 
 // ---------------------------------------------------------------- settings
 
-type Tab = "overview" | "roles" | "bans" | "danger";
+type Tab = "overview" | "automod" | "roles" | "bans" | "danger";
 
 export function GuildSettingsDialog({ onClose }: { onClose: () => void }) {
   const t = useDynamicT();
@@ -517,7 +395,7 @@ export function GuildSettingsDialog({ onClose }: { onClose: () => void }) {
   const isOwner = useGuilds((s) => s.structure?.me.isOwner ?? false);
   const tabs = useMemo(() => {
     const list: Tab[] = [];
-    if (hasPermBits(perms, P.manageServer)) list.push("overview");
+    if (hasPermBits(perms, P.manageServer)) list.push("overview", "automod");
     if (hasPermBits(perms, P.manageRoles)) list.push("roles");
     if (hasPermBits(perms, P.ban)) list.push("bans");
     list.push("danger");
@@ -557,12 +435,17 @@ export function GuildSettingsDialog({ onClose }: { onClose: () => void }) {
                 : "bg-zinc-100 text-zinc-700 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
             }`}
           >
-            {t(`guild.manage.tab.${id}`)}
+            {id === "automod" ? t("guild.mod.automod.tab") : t(`guild.manage.tab.${id}`)}
           </button>
         ))}
       </div>
       <div role="tabpanel" id="gm-panel" aria-labelledby={`gm-tab-${active}`}>
         {active === "overview" && <OverviewTab />}
+        {active === "automod" && (
+          <Suspense fallback={<Spinner className="size-5" />}>
+            <AutomodSettings />
+          </Suspense>
+        )}
         {active === "roles" && <RolesTab />}
         {active === "bans" && <BansTab />}
         {active === "danger" && <DangerTab isOwner={isOwner} onClose={onClose} />}
@@ -624,43 +507,54 @@ function OverviewTab() {
   };
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
-      <Label id="gm-ov-name">{t("guild.manage.overview.name")}</Label>
-      <input id="gm-ov-name" className={field} value={name} maxLength={64} onChange={(e) => setName(e.target.value)} />
-      <div className="mt-4">
-        <Label id="gm-ov-rules">{t("guild.manage.overview.rules")}</Label>
-        <textarea
-          id="gm-ov-rules"
-          className={`${field} min-h-32`}
-          value={rules}
-          maxLength={2000}
-          disabled={!loaded}
-          placeholder={t("guild.manage.overview.rulesPlaceholder")}
-          onChange={(e) => setRules(e.target.value)}
+    <>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <Label id="gm-ov-name">{t("guild.manage.overview.name")}</Label>
+        <input
+          id="gm-ov-name"
+          className={field}
+          value={name}
+          maxLength={64}
+          onChange={(e) => setName(e.target.value)}
         />
-        <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{t("guild.manage.overview.rulesHelp")}</p>
-      </div>
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <button className={btnPrimary} type="submit" disabled={busy || !name.trim()}>
-          {busy && <Spinner />}
-          {t("guild.manage.save")}
-        </button>
-        <button className={btnPlain} type="button" onClick={clearRules} disabled={busy}>
-          {t("guild.manage.overview.clearRules")}
-        </button>
-        {saved && (
-          <span role="status" className="text-sm text-emerald-600 dark:text-emerald-400">
-            {t("guild.manage.saved")}
-          </span>
-        )}
-      </div>
-      <ErrorLine message={error} />
-    </form>
+        <div className="mt-4">
+          <Label id="gm-ov-rules">{t("guild.manage.overview.rules")}</Label>
+          <textarea
+            id="gm-ov-rules"
+            className={`${field} min-h-32`}
+            value={rules}
+            maxLength={2000}
+            disabled={!loaded}
+            placeholder={t("guild.manage.overview.rulesPlaceholder")}
+            onChange={(e) => setRules(e.target.value)}
+          />
+          <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{t("guild.manage.overview.rulesHelp")}</p>
+        </div>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <button className={btnPrimary} type="submit" disabled={busy || !name.trim()}>
+            {busy && <Spinner />}
+            {t("guild.manage.save")}
+          </button>
+          <button className={btnPlain} type="button" onClick={clearRules} disabled={busy}>
+            {t("guild.manage.overview.clearRules")}
+          </button>
+          {saved && (
+            <span role="status" className="text-sm text-emerald-600 dark:text-emerald-400">
+              {t("guild.manage.saved")}
+            </span>
+          )}
+        </div>
+        <ErrorLine message={error} />
+      </form>
+      <Suspense fallback={null}>
+        <ServerDefaults />
+      </Suspense>
+    </>
   );
 }
 
@@ -1113,6 +1007,9 @@ export function ChannelPermissionsDialog({ channelId, onClose }: { channelId: st
         <p className="text-sm text-zinc-500">{t("guild.manage.noAccess")}</p>
       ) : (
         <>
+          <Suspense fallback={null}>
+            <SlowmodePicker channelId={channelId} />
+          </Suspense>
           <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2 text-sm">
             <input
               type="checkbox"
@@ -1134,7 +1031,7 @@ export function ChannelPermissionsDialog({ channelId, onClose }: { channelId: st
           <ErrorLine message={load.error} />
           <div className="grid gap-4 md:grid-cols-[14rem_1fr]">
             <div>
-              <h3 className="mb-1 text-xs font-semibold tracking-wide text-zinc-500 uppercase">
+              <h3 className="mb-1 text-xs font-semibold tracking-wide text-zinc-500 uppercase dark:text-zinc-400">
                 {t("guild.manage.chperm.targets")}
               </h3>
               <ul className="flex max-h-72 flex-col gap-1 overflow-y-auto">
@@ -1183,7 +1080,7 @@ export function ChannelPermissionsDialog({ channelId, onClose }: { channelId: st
             </div>
             <div>
               {!target ? (
-                <p className="text-sm text-zinc-500">{t("guild.manage.chperm.selectTarget")}</p>
+                <p className="text-sm text-zinc-500 dark:text-zinc-400">{t("guild.manage.chperm.selectTarget")}</p>
               ) : (
                 <div className="flex flex-col gap-4">
                   {CHANNEL_PERMISSION_GROUPS.map((g) => (
