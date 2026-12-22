@@ -7,6 +7,8 @@ export interface Env {
   CHAT_ROOM: DurableObjectNamespace<ChatRoom>;
   LOBBY: DurableObjectNamespace<Lobby>;
   GUILD: DurableObjectNamespace<Guild>;
+  /** Encrypted media chunks for guilds. */
+  MEDIA: R2Bucket;
   /** Optional Cloudflare TURN relay for calls on restrictive networks (set with `wrangler secret put`). */
   TURN_KEY_ID?: string;
   TURN_KEY_API_TOKEN?: string;

@@ -1,5 +1,6 @@
 import { HttpError, json } from "./http";
-import { requireUser } from "./auth";
+import { rateLimit, requireUser } from "./auth";
+import { GUILD_ERROR, MEDIA_LIMITS } from "./guild";
 import type { Env } from "./env";
 import { int, object, optional, readBody, string } from "./schema";
 
@@ -35,15 +36,12 @@ async function requireOwner(env: Env, guildId: string, userId: string): Promise<
   if (g.owner_id !== userId) throw new HttpError(403, "Only the server owner can do that.");
 }
 
-/** Turns a Durable Object "[status] message" error back into an HttpError. */
-async function call<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (err) {
-    const m = err instanceof Error ? err.message.match(/^\[(\d{3})\] (.*)$/) : null;
-    if (m) throw new HttpError(Number(m[1]), m[2]);
-    throw err;
-  }
+/** Unwraps the Guild's error marker (see GUILD_ERROR in guild.ts) into an HttpError. */
+async function call<T>(fn: () => Promise<T> | T): Promise<T> {
+  const result = (await fn()) as unknown;
+  const err = (result as Record<string, unknown> | null)?.[GUILD_ERROR];
+  if (Array.isArray(err)) throw new HttpError(err[0] as number, err[1] as string);
+  return result as T;
 }
 
 const createGuildBody = object({ name: string(40, { min: 1 }) });
@@ -55,6 +53,7 @@ const sendBody = object({
 });
 const editBody = object({ body: string(32_100, { raw: true, min: 1 }) });
 const reactBody = object({ emoji: string(16, { min: 1 }) });
+const reserveBody = object({ size: int(1, MEDIA_LIMITS.fileBytes * 2), chunks: int(1, 100) });
 const readBody_ = object({ messageId: int(1, Number.MAX_SAFE_INTEGER) });
 
 export async function routeGuilds(request: Request, env: Env, url: URL): Promise<Response | null> {
@@ -94,7 +93,7 @@ export async function routeGuilds(request: Request, env: Env, url: URL): Promise
         now,
       ),
     ]);
-    await call(() => guildStub(env, id).init("general"));
+    await call(() => guildStub(env, id).init(id, "general"));
     return json({ guild: { id, name: body.name, ownerId: me.id } }, 201);
   }
 
@@ -123,6 +122,49 @@ export async function routeGuilds(request: Request, env: Env, url: URL): Promise
     const forwarded = new Request(request);
     forwarded.headers.set("X-User-Id", me.id);
     return guildStub(env, guildId).fetch(forwarded);
+  }
+
+  const media = rest.match(new RegExp(`^/media(?:/${ID}(?:/(complete|[0-9]{1,3}))?)?$`));
+  if (media) {
+    await requireMember(env, guildId, me.id);
+    const stub = guildStub(env, guildId);
+    const [, uploadId, part] = media;
+    if (!uploadId && m === "POST") {
+      await rateLimit(env, `media-init:${me.id}`, 60, 15 * 60_000);
+      const body = await readBody(request, reserveBody);
+      return json({ uploadId: await call(() => stub.reserveUpload(me.id, body.size, body.chunks)) }, 201);
+    }
+    if (uploadId && part === "complete" && m === "POST") {
+      await call(() => stub.completeUpload(guildId, me.id, uploadId));
+      return json({ ok: true });
+    }
+    if (uploadId && part && m === "PUT") {
+      const n = Number(part);
+      const length = Number(request.headers.get("Content-Length"));
+      if (!Number.isInteger(length) || length < 1) throw new HttpError(411, "Content-Length is required.");
+      if (length > MEDIA_LIMITS.chunkBytes + 16) throw new HttpError(413, "That chunk is too large.");
+      await call(async () => stub.chunkAllowed(me.id, uploadId, n));
+      if (!request.body) throw new HttpError(400, "Empty chunk.");
+      await env.MEDIA.put(`${guildId}/${uploadId}/${n}`, request.body);
+      return json({ ok: true });
+    }
+    if (uploadId && part && m === "GET") {
+      const key = await call(async () => stub.readableKey(guildId, uploadId, Number(part)));
+      const obj = await env.MEDIA.get(key);
+      if (!obj) throw new HttpError(404, "Not found.");
+      return new Response(obj.body, {
+        headers: {
+          "Content-Type": "application/octet-stream",
+          "Content-Disposition": "attachment",
+          "Cache-Control": "private, max-age=3600, immutable",
+        },
+      });
+    }
+    if (uploadId && !part && m === "DELETE") {
+      await call(() => stub.deleteUpload(guildId, me.id, uploadId));
+      return json({ ok: true });
+    }
+    throw new HttpError(404, "Not found.");
   }
 
   if (rest === "/channels") {

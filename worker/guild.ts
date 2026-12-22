@@ -24,6 +24,14 @@ export interface GuildMessage {
 
 export const GUILD_LIMITS = { channels: 50, channelName: 40, reactionKinds: 20, page: 100, burst: 8 } as const;
 const REFILL_MS = 1000;
+const DAY_MS = 86_400_000;
+const ORPHAN_MS = 3_600_000;
+export const MEDIA_LIMITS = {
+  chunkBytes: 4 * 1024 * 1024,
+  fileBytes: 100 * 1024 * 1024,
+  userDayBytes: 200 * 1024 * 1024,
+  guildBytes: 2 * 1024 * 1024 * 1024,
+} as const;
 
 /** Errors cross the Durable Object RPC boundary as plain Errors, so the status travels in the message: "[403] text". */
 function fail(status: number, message: string): never {
@@ -57,6 +65,11 @@ export class Guild extends DurableObject<Env> {
           reply_to INTEGER, created_at INTEGER NOT NULL, edited_at INTEGER
         );
         CREATE INDEX IF NOT EXISTS messages_channel ON messages(channel_id, id);
+        CREATE TABLE IF NOT EXISTS uploads (
+          id TEXT PRIMARY KEY, user_id TEXT NOT NULL, bytes INTEGER NOT NULL, chunks INTEGER NOT NULL,
+          created_at INTEGER NOT NULL, done INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS reactions (message_id INTEGER PRIMARY KEY, data TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS read_state (
           user_id TEXT NOT NULL, channel_id TEXT NOT NULL, last_read_id INTEGER NOT NULL,
@@ -66,7 +79,8 @@ export class Guild extends DurableObject<Env> {
     });
   }
 
-  async init(firstChannel: string): Promise<void> {
+  async init(guildId: string, firstChannel: string): Promise<void> {
+    this.sql.exec("INSERT OR IGNORE INTO meta (k, v) VALUES (?1, ?2)", "guild", guildId);
     if (this.sql.exec("SELECT 1 FROM channels LIMIT 1").toArray().length) return;
     this.createChannel(firstChannel);
   }
@@ -201,6 +215,101 @@ export class Guild extends DurableObject<Env> {
       .one().n as number;
   }
 
+  // ---------- Encrypted media ledger (the bytes live in R2) ----------
+
+  /** Reserves quota for a file the client will upload as `chunks` encrypted chunks. Writes one ledger row. */
+  async reserveUpload(userId: string, size: number, chunks: number): Promise<string> {
+    if (!Number.isInteger(size) || size < 1 || size > MEDIA_LIMITS.fileBytes) fail(400, "That file is too large.");
+    if (chunks !== Math.ceil(size / MEDIA_LIMITS.chunkBytes)) fail(400, "Wrong number of chunks.");
+    const now = Date.now();
+    const day = this.sql
+      .exec(
+        "SELECT COALESCE(SUM(bytes), 0) AS n FROM uploads WHERE user_id = ?1 AND created_at > ?2",
+        userId,
+        now - DAY_MS,
+      )
+      .one().n as number;
+    if (day + size > MEDIA_LIMITS.userDayBytes) fail(429, "You've reached today's upload limit.");
+    const total = this.sql.exec("SELECT COALESCE(SUM(bytes), 0) AS n FROM uploads").one().n as number;
+    if (total + size > MEDIA_LIMITS.guildBytes) fail(400, "This server is out of media space.");
+    const id = crypto.randomUUID();
+    this.sql.exec(
+      "INSERT INTO uploads (id, user_id, bytes, chunks, created_at, done) VALUES (?1, ?2, ?3, ?4, ?5, 0)",
+      id,
+      userId,
+      size,
+      chunks,
+      now,
+    );
+    await this.armSweep(now + ORPHAN_MS);
+    return id;
+  }
+
+  /** Read-only: may this person write chunk `n` of this upload right now? */
+  chunkAllowed(userId: string, uploadId: string, n: number): void {
+    const u = this.upload(uploadId);
+    if (!u || u.user_id !== userId || u.done || n >= (u.chunks as number)) fail(404, "Not found.");
+  }
+
+  async completeUpload(guildId: string, userId: string, uploadId: string): Promise<void> {
+    const u = this.upload(uploadId);
+    if (!u || u.user_id !== userId || u.done) fail(404, "Not found.");
+    let total = 0;
+    for (let n = 0; n < (u!.chunks as number); n++) {
+      const head = await this.env.MEDIA.head(`${guildId}/${uploadId}/${n}`);
+      if (!head) fail(400, "A chunk is missing.");
+      total += head!.size;
+    }
+    if (total > (u!.bytes as number) + (u!.chunks as number) * 16) {
+      await this.dropUpload(guildId, uploadId);
+      fail(400, "The upload is larger than reserved.");
+    }
+    this.sql.exec("UPDATE uploads SET done = 1, bytes = ?2 WHERE id = ?1", uploadId, total);
+  }
+
+  /** The R2 key to serve, only for finished uploads. */
+  readableKey(guildId: string, uploadId: string, n: number): string {
+    const u = this.upload(uploadId);
+    if (!u || !u.done || n >= (u.chunks as number)) fail(404, "Not found.");
+    return `${guildId}/${uploadId}/${n}`;
+  }
+
+  async deleteUpload(guildId: string, userId: string, uploadId: string): Promise<void> {
+    const u = this.upload(uploadId);
+    if (!u || u.user_id !== userId) fail(404, "Not found.");
+    await this.dropUpload(guildId, uploadId);
+  }
+
+  /** Unfinished uploads older than an hour are deleted by key in one R2 call; re-arms only while some are left. */
+  async alarm(): Promise<void> {
+    const guildId = this.sql.exec("SELECT v FROM meta WHERE k = 'guild'").toArray()[0]?.v as string | undefined;
+    const old = this.sql
+      .exec("SELECT id, chunks FROM uploads WHERE done = 0 AND created_at < ?1 LIMIT 100", Date.now() - ORPHAN_MS)
+      .toArray();
+    if (guildId && old.length) {
+      const keys = old.flatMap((u) => Array.from({ length: u.chunks as number }, (_, n) => `${guildId}/${u.id}/${n}`));
+      for (let i = 0; i < keys.length; i += 1000) await this.env.MEDIA.delete(keys.slice(i, i + 1000));
+      for (const u of old) this.sql.exec("DELETE FROM uploads WHERE id = ?1", u.id);
+    }
+    const next = this.sql.exec("SELECT MIN(created_at) AS t FROM uploads WHERE done = 0").one().t as number | null;
+    if (next) await this.ctx.storage.setAlarm(next + ORPHAN_MS + 1000);
+  }
+
+  private upload(id: string): Row | undefined {
+    return this.sql.exec("SELECT * FROM uploads WHERE id = ?1", id).toArray()[0];
+  }
+
+  private async dropUpload(guildId: string, uploadId: string): Promise<void> {
+    const u = this.upload(uploadId);
+    if (!u) return;
+    await this.env.MEDIA.delete(Array.from({ length: u.chunks as number }, (_, n) => `${guildId}/${uploadId}/${n}`));
+    this.sql.exec("DELETE FROM uploads WHERE id = ?1", uploadId);
+  }
+
+  private async armSweep(at: number): Promise<void> {
+    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(at + 1000);
+  }
+
   // ---------- Live events (hibernating sockets) ----------
 
   /** Socket upgrade. The Worker has already authenticated the user and checked membership. */
@@ -287,5 +396,40 @@ function toMessage(r: Row): GuildMessage {
     createdAt: r.created_at as number,
     editedAt: (r.edited_at as number | null) ?? null,
     reactions: r.reactions ? JSON.parse(r.reactions as string) : {},
+  };
+}
+
+/**
+ * Client errors (4xx) must not surface as uncaught Durable Object exceptions: they would flood the logs and the
+ * error metrics. Every public method turns "[status] message" errors into a marker value that the Worker's `call()`
+ * (worker/guilds.ts) turns back into an HttpError. Real bugs still throw.
+ */
+export const GUILD_ERROR = "__guildError";
+const RPC_METHODS = [
+  "init",
+  "listChannels",
+  "createChannel",
+  "send",
+  "list",
+  "edit",
+  "remove",
+  "react",
+  "markRead",
+  "reserveUpload",
+  "chunkAllowed",
+  "completeUpload",
+  "readableKey",
+  "deleteUpload",
+] as const;
+for (const name of RPC_METHODS) {
+  const original = Guild.prototype[name] as (...args: unknown[]) => unknown;
+  (Guild.prototype as unknown as Record<string, unknown>)[name] = async function (this: Guild, ...args: unknown[]) {
+    try {
+      return await original.apply(this, args);
+    } catch (err) {
+      const m = err instanceof Error ? err.message.match(/^\[(\d{3})\] (.*)$/) : null;
+      if (m) return { [GUILD_ERROR]: [Number(m[1]), m[2]] };
+      throw err;
+    }
   };
 }
