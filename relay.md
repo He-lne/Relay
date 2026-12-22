@@ -37,7 +37,6 @@ Make owner: `wrangler d1 execute relay-chat-db --remote --command "UPDATE users 
   plaintext there and ciphertext in normal chats. Private key non-extractable.
 - Same-origin only (assertSameOrigin on writes + WS upgrades), strict CSP/HSTS headers, parameterized SQL only.
 - Session tokens stored hashed; PBKDF2 100k passwords; uploads typed by magic bytes.
-
 ## Status / next
 
 Phases 0-2 done (tests, settings engine, i18n, Argon2id login v2, passkeys, key hierarchy, strict CSP; Guild DO + R2 encrypted media + usage meter, no client UI yet). Next: Phase 3 (docs/PROGRESS.md).
