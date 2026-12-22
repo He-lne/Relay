@@ -1,4 +1,14 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+} from "react";
 import {
   bubbleLook,
   disappearLabel,
@@ -22,7 +32,8 @@ import { CallPill, useCallMinimized } from "../CallPill";
 import { ChatInfo } from "./ChatInfo";
 import { Composer, type ComposerHandle } from "./Composer";
 import { ConfirmDialog, ForwardDialog } from "../Dialogs";
-import { PollDialog } from "./PollDialog";
+// Opened on demand only, so it is its own chunk (keeps the main bundle small).
+const PollDialog = lazy(() => import("./PollDialog").then((m) => ({ default: m.PollDialog })));
 import { ReportDialog, ScheduleDialog, ScheduledSheet, SeenBySheet } from "./ChatExtras";
 import { ImageViewer } from "../ImageViewer";
 import { MessageBubble, type BubbleAction, type UiMessage } from "./MessageBubble";
@@ -1432,7 +1443,11 @@ export function ChatPane({
         {forwarding && (
           <ForwardDialog rooms={rooms} fromRoomId={room.id} onPick={forwardTo} onClose={() => setForwarding(null)} />
         )}
-        {pollOpen && <PollDialog onCreate={sendPoll} onClose={() => setPollOpen(false)} />}
+        {pollOpen && (
+          <Suspense fallback={null}>
+            <PollDialog onCreate={sendPoll} onClose={() => setPollOpen(false)} />
+          </Suspense>
+        )}
         {reporting && (
           <ReportDialog
             target={{

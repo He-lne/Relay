@@ -1,4 +1,6 @@
 import {
+  blobBytes,
+  checkBlobLimits,
   emptyBlob,
   parseBlob,
   resolveAll,
@@ -20,7 +22,9 @@ export interface Transport {
   put(
     blob: string,
     version: number,
-  ): Promise<{ ok: true; version: number } | { ok: false; blob: string | null; version: number }>;
+  ): Promise<
+    { ok: true; version: number } | { ok: false; blob: string | null; version: number } | { ok: false; tooLarge: true }
+  >;
 }
 
 const httpTransport: Transport = {
@@ -35,6 +39,7 @@ const httpTransport: Transport = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ blob, version }),
     });
+    if (res.status === 413) return { ok: false, tooLarge: true }; // never retried
     if (res.status === 409) {
       const body = (await res.json()) as { blob: string | null; version: number };
       return { ok: false, blob: body.blob, version: body.version };
@@ -51,6 +56,8 @@ export interface SettingsSnapshot {
   version: number;
   /** true while a change waits for the 2 s timer or the network. */
   dirty: boolean;
+  /** The document is over the size cap (checked before sending, or answered 413). Never retried; editing clears it. */
+  tooLarge: boolean;
 }
 
 function readJson<T>(key: string): T | null {
@@ -72,7 +79,14 @@ function writeLocal(key: string, value: unknown) {
 
 /** Keys the server document may hold are re-validated through parseBlob, so a hostile or old blob is harmless. */
 export class SettingsStore {
-  private state: SettingsSnapshot = { doc: emptyBlob(), device: {}, app: {}, version: 0, dirty: false };
+  private state: SettingsSnapshot = {
+    doc: emptyBlob(),
+    device: {},
+    app: {},
+    version: 0,
+    dirty: false,
+    tooLarge: false,
+  };
   private listeners = new Set<() => void>();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private saving: Promise<void> | null = null;
@@ -129,7 +143,11 @@ export class SettingsStore {
     if (scope === "user") doc.user = next.values;
     else if (Object.keys(next.values).length) doc[scope][id!] = next.values;
     else delete doc[scope][id!];
-    this.state = { ...this.state, doc, dirty: true };
+    // Refuse a write that would push the document over the cap (never silently drop data); shrinking is always allowed.
+    const text = serializeBlob(doc);
+    if (!this.within(text) && blobBytes(text) > blobBytes(serializeBlob(this.state.doc)))
+      return { ok: false, reason: "blob_too_large" };
+    this.state = { ...this.state, doc, dirty: true, tooLarge: false };
     writeLocal(CACHE_KEY, { text: serializeBlob(doc), version: this.state.version, dirty: true });
     this.emit();
     this.schedule();
@@ -203,10 +221,13 @@ export class SettingsStore {
   private async send(): Promise<void> {
     for (let attempt = 0; attempt < 2; attempt++) {
       const sent = this.state.doc;
-      const res = await this.transport.put(serializeBlob(sent), this.state.version);
+      const text = serializeBlob(sent);
+      if (!this.within(text)) return this.tooLarge();
+      const res = await this.transport.put(text, this.state.version);
+      if (!res.ok && "tooLarge" in res) return this.tooLarge();
       if (res.ok) {
         const unchanged = this.state.doc === sent;
-        this.state = { ...this.state, version: res.version, dirty: !unchanged };
+        this.state = { ...this.state, version: res.version, dirty: !unchanged, tooLarge: false };
         writeLocal(CACHE_KEY, { text: serializeBlob(this.state.doc), version: res.version, dirty: !unchanged });
         if (!unchanged) this.schedule();
         return;
@@ -217,6 +238,29 @@ export class SettingsStore {
       this.emit();
     }
     this.schedule(); // two conflicts in a row: try again later
+  }
+
+  /** The size policy (shared with the server). A seam so tests can use a small cap. */
+  protected within(text: string): boolean {
+    return checkBlobLimits(text).ok;
+  }
+
+  /** Stop sending until the user edits again (a 413 can never succeed by retrying the same document). */
+  private tooLarge() {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.state = { ...this.state, tooLarge: true };
+    this.emit();
+  }
+
+  /** Would this write fit? Lets the UI explain "settings full" before writing anything. */
+  fits(scope: "user", key: string, value: unknown): boolean {
+    const doc = structuredClone(this.state.doc);
+    const next = setValue(doc.user, scope, key, value, "user");
+    if (!next.ok) return false;
+    doc.user = next.values;
+    const text = serializeBlob(doc);
+    return this.within(text) || blobBytes(text) <= blobBytes(serializeBlob(this.state.doc));
   }
 
   // ---- local cache + other tabs ----

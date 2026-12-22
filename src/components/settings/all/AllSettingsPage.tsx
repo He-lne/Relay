@@ -37,6 +37,7 @@ import {
   type PlaceContext,
 } from "./logic";
 import { SettingRow } from "./SettingRow";
+import { AppearanceTools } from "../AppearanceTools";
 
 const NO_PLACE: PlaceContext = {};
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
@@ -404,6 +405,7 @@ export default function AllSettingsPage({ me, place = NO_PLACE }: { me: Me; plac
           </div>
         </section>
       ))}
+      <AppearanceTools />
       {renderConfirm()}
     </div>
   );

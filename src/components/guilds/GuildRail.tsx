@@ -24,7 +24,7 @@ export function GuildRail({
   return (
     <nav
       aria-label={t("guild.shell.rail")}
-      className="safe-top flex w-[4.5rem] shrink-0 flex-col items-center gap-2 overflow-y-auto bg-zinc-100 py-3 dark:bg-zinc-950"
+      className="safe-top flex w-[var(--rail-w,4.5rem)] shrink-0 flex-col items-center gap-2 overflow-y-auto bg-zinc-100 py-3 dark:bg-zinc-950"
     >
       <button
         onClick={onDms}

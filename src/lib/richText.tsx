@@ -137,7 +137,7 @@ function renderInline(text: string, o: RichOptions, depth = 0): ReactNode {
       out.push(
         <span
           key={k}
-          className={`rounded px-0.5 font-medium ${isMe ? "bg-amber-300/40 dark:bg-amber-400/25" : o.tinted ? "underline decoration-current/40 underline-offset-2" : "text-accent-fg"}`}
+          className={`rounded px-0.5 font-medium ${isMe ? "mention-hl" : o.tinted ? "underline decoration-current/40 underline-offset-2" : "text-accent-fg"}`}
         >
           {t}
         </span>,

@@ -44,7 +44,8 @@ vi.mock("../../../lib/guilds/guildStore", async () => {
   };
 });
 
-import { ChannelView } from "../ChannelView";
+import { ChannelView, layoutOf, ownNameColor } from "../ChannelView";
+import { settingsStore } from "../../../lib/settingsStore";
 
 const base = (over: Record<string, unknown> = {}) => ({
   activeChannel: "c1",
@@ -255,5 +256,82 @@ describe("ChannelView", () => {
     expect(chip.getAttribute("aria-pressed")).toBe("true");
     await act(async () => chip.click());
     expect(h.toggleReaction).toHaveBeenCalledWith("c1", 5, "👍");
+  });
+
+  describe("Phase 7 appearance settings", () => {
+    afterEach(() => {
+      localStorage.clear();
+      act(() => {
+        for (const k of ["messageLayout", "messageGrouping", "dateSeparators", "usernameColorSource"])
+          settingsStore().set("user", k, defaultOf(k));
+      });
+    });
+    const setPref = (k: string, v: string) => act(() => void settingsStore().set("user", k, v));
+    const defaultOf = (k: string) =>
+      ({ messageLayout: "cozy", messageGrouping: "cozy", dateSeparators: "full", usernameColorSource: "role" })[
+        k as "messageLayout"
+      ];
+    const two = () =>
+      base({
+        messages: { c1: [msg(1, "first"), { ...msg(2, "second"), createdAt: Date.now() + 1000 }] },
+        structure: {
+          me: { perms: P.view | P.send, roleIds: [], isOwner: false },
+          channels: [{ id: "c1", name: "general", topic: "", type: "text" }],
+          roles: [
+            { id: "r1", name: "Mod", color: "#ff0000", position: 2, perms: 0 },
+            { id: "r0", name: "Low", color: "#00ff00", position: 1, perms: 0 },
+          ],
+        },
+        members: [{ userId: "u1", joinedAt: 0, roleIds: ["r0", "r1"] }],
+      });
+
+    it("messageLayout: cozy has avatars, compact has none, bubbles wraps the text", () => {
+      mount(two());
+      expect(host.querySelector("article")!.getAttribute("data-layout")).toBe("cozy");
+      expect(host.querySelector("article .w-10")).not.toBeNull();
+      setPref("messageLayout", "compact");
+      act(() => root.render(<ChannelView onBack={() => {}} />));
+      expect(host.querySelector("article")!.getAttribute("data-layout")).toBe("compact");
+      expect(host.querySelector("article .w-10")).toBeNull();
+      setPref("messageLayout", "bubbles");
+      act(() => root.render(<ChannelView onBack={() => {}} />));
+      expect(host.querySelector("article .guild-bubble")).not.toBeNull();
+    });
+
+    it("the older messageGrouping=compact still works when messageLayout is cozy", () => {
+      setPref("messageGrouping", "compact");
+      mount(two());
+      expect(host.querySelector("article")!.getAttribute("data-layout")).toBe("compact");
+      expect(layoutOf({ messageLayout: { value: "cozy" }, messageGrouping: { value: "cozy" } })).toBe("cozy");
+      expect(layoutOf({ messageLayout: { value: "bubbles" }, messageGrouping: { value: "compact" } })).toBe("bubbles");
+    });
+
+    it("dateSeparators: hidden removes the day line", () => {
+      mount(two());
+      expect(host.querySelector('[role="separator"]')).not.toBeNull();
+      setPref("dateSeparators", "hidden");
+      act(() => root.render(<ChannelView onBack={() => {}} />));
+      expect(host.querySelector('[role="separator"]')).toBeNull();
+    });
+
+    it("usernameColorSource: role uses the highest role colour, own hashes the id, and unsafe colours are ignored", () => {
+      mount(two());
+      const name = () => host.querySelector<HTMLElement>("[data-name-color]");
+      expect(name()!.style.color).toBe("#ff0000"); // r1 outranks r0
+      setPref("usernameColorSource", "own");
+      act(() => root.render(<ChannelView onBack={() => {}} />));
+      expect(name()!.getAttribute("style")).toContain("hsl(");
+      expect(ownNameColor("u1")).toBe(ownNameColor("u1"));
+      expect(ownNameColor("u1")).not.toBe(ownNameColor("u2"));
+      setPref("usernameColorSource", "role");
+      mount({
+        ...two(),
+        structure: {
+          ...(two().structure as object),
+          roles: [{ id: "r1", name: "x", color: "red; background:url(x)", position: 9, perms: 0 }],
+        },
+      });
+      expect(name()).toBeNull();
+    });
   });
 });

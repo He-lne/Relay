@@ -1,3 +1,4 @@
+import { settingsStore } from "../settingsStore";
 import { bitrateBps } from "./audioGraph";
 import type { SfuResponse, TrackRequest } from "./types";
 import { inboundKbps, MAX_PULL_BATCH, orderCodecs, RateReporter, type CodecPref } from "./videoConfig";
@@ -109,6 +110,10 @@ const splitVKey = (key: string) => {
   return { sessionId: key.slice(0, i), trackName: key.slice(i + 1) };
 };
 
+/** lowPowerMode (device setting): sample connection stats a third as often. */
+const LOW_POWER_STATS_MS = 15000;
+const lowPower = (): boolean => settingsStore().resolved().lowPowerMode?.value === true;
+
 export class SfuClient {
   private pc: RTCPeerConnection | null = null;
   private sender: RTCRtpSender | null = null;
@@ -156,7 +161,7 @@ export class SfuClient {
       pullRetries: 3,
       pullRetryMs: 1500,
       disconnectGraceMs: 3000,
-      statsEveryMs: 5000,
+      statsEveryMs: lowPower() ? LOW_POWER_STATS_MS : 5000,
       videoDebounceMs: 400,
       ...opts,
     };

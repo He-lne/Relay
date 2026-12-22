@@ -489,7 +489,9 @@ export function ChatLayout({
 
   return (
     <div className="flex h-dvh overflow-hidden md:gap-2 md:p-2">
-      <div className={`panel w-full shrink-0 md:block md:w-80 lg:w-96 ${active ? "hidden" : "block"}`}>
+      <div
+        className={`panel w-full shrink-0 md:block md:w-[calc(20rem*var(--sidebar-scale,1))] lg:w-[calc(24rem*var(--sidebar-scale,1))] ${active ? "hidden" : "block"}`}
+      >
         <Sidebar
           me={me}
           rooms={rooms}

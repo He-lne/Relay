@@ -126,8 +126,18 @@ export function setArabicDigits(on: boolean) {
 }
 export const getArabicDigits = () => arabicDigits;
 
+/** The numberFormat setting: "auto" keeps the language default (and the Arabic digits toggle); "latn"/"arab" force a numbering system. */
+let numbering: "auto" | "latn" | "arab" = "auto";
+export function setNumbering(n: "auto" | "latn" | "arab") {
+  if (n === numbering) return;
+  numbering = n;
+  resetFormatters();
+  emit();
+}
+
 /** The BCP 47 tag handed to Intl; "-u-nu-latn" keeps Western digits in Arabic unless the user opts in. */
 export function intlLocale(): string {
+  if (numbering !== "auto") return `${locale}-u-nu-${numbering}`;
   if (locale === "ar") return arabicDigits ? "ar-u-nu-arab" : "ar-u-nu-latn";
   return locale;
 }

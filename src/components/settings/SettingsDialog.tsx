@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { type Me } from "../../../shared/types";
 import { hasAnySecretKeys } from "../../lib/e2e";
 import { LanguagePicker } from "../../i18n/LanguagePicker";
@@ -23,6 +23,8 @@ import {
   UserIcon,
   XIcon,
 } from "../ui";
+import { ResetThemeButton } from "./ResetThemeButton";
+import { loadAppearanceStrings } from "../../i18n/appearanceStrings";
 import { ProfileTab } from "./ProfileTab";
 import { AppearanceTab } from "./AppearanceTab";
 import { ChatsTab } from "./ChatsTab";
@@ -122,6 +124,7 @@ export function SettingsDialog({
     window.matchMedia("(min-width: 768px)").matches ? "profile" : null,
   );
   const [confirmLogout, setConfirmLogout] = useState<string | null>(null);
+  useEffect(() => void loadAppearanceStrings(), []); // label of "Reset to default theme"
 
   // Escape: a sheet opened from Settings handles its own first. On phones it steps back to the list.
   const dialog = useDialog(() => {
@@ -203,7 +206,8 @@ export function SettingsDialog({
               ))}
             </ul>
           </div>
-          <div className="border-t border-zinc-200 px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] dark:border-zinc-800">
+          <div className="space-y-1 border-t border-zinc-200 px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] dark:border-zinc-800">
+            <ResetThemeButton />
             <button
               onClick={signOut}
               className="flex min-h-11 w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-start text-sm font-medium text-red-600 transition focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"

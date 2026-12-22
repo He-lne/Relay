@@ -19,6 +19,7 @@ import {
 } from "../../../shared/types";
 import { useDynamicT } from "../../i18n";
 import { CheckIcon, MonitorIcon, MoonIcon, SendIcon, SunIcon } from "../ui";
+import { AppearanceTools } from "./AppearanceTools";
 import { useSettingSaver, SectionTitle, Segmented, ToggleRow, StatusLine } from "./settingsShared";
 
 export function AppearanceTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) => void }) {
@@ -215,6 +216,8 @@ export function AppearanceTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: M
           onChange={() => save({ animations: !s.animations })}
         />
       </section>
+
+      <AppearanceTools />
 
       {error && <StatusLine status={{ kind: "error", text: error }} />}
       <p className="text-xs text-zinc-500 dark:text-zinc-400">{t("tab.app.sync")}</p>

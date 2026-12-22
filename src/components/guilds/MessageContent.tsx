@@ -99,13 +99,7 @@ export function MessageContent({ text }: { text: string }) {
           const href = safeHref(x.href);
           if (!href) return <Fragment key={i}>{renderInline(x.c)}</Fragment>;
           return (
-            <a
-              key={i}
-              href={href}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={`text-sky-700 underline dark:text-sky-400 ${FOCUS}`}
-            >
+            <a key={i} href={href} target="_blank" rel="noopener noreferrer" className={`link-text underline ${FOCUS}`}>
               {renderInline(x.c)}
             </a>
           );
@@ -180,5 +174,5 @@ export function MessageContent({ text }: { text: string }) {
   return <div className="min-w-0">{blocks.map(renderBlock)}</div>;
 }
 
-const MINE = "bg-amber-200 text-amber-950 dark:bg-amber-500/30 dark:text-amber-100";
+const MINE = "mention-hl text-amber-950 dark:text-amber-100";
 const OTHER = "bg-sky-100 text-sky-900 dark:bg-sky-500/20 dark:text-sky-100";

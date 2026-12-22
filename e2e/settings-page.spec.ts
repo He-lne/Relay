@@ -59,7 +59,7 @@ test("search, change, reset and export in the generated settings page", async ({
   await expect(count).toHaveText("1 setting");
 
   // Export contains the changed key.
-  await root.locator("summary").click();
+  await root.locator("summary", { hasText: "Export and import" }).click();
   const [download] = await Promise.all([
     page.waitForEvent("download"),
     root.getByRole("button", { name: "Export" }).click(),
@@ -105,7 +105,7 @@ test("reset section and reset all ask first", async ({ page }) => {
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(root.getByRole("switch", { name: "Sounds", exact: true })).toHaveAttribute("aria-checked", "false");
 
-  await root.locator("summary").click();
+  await root.locator("summary", { hasText: "Export and import" }).click();
   await root.getByRole("button", { name: "Reset all settings" }).click();
   await page
     .getByRole("dialog", { name: "Reset all settings?" })

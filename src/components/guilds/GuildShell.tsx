@@ -123,7 +123,7 @@ export function GuildShell({
           onAdd={() => setDlg({ k: "create" })}
           onDms={onExit}
         />
-        <div className="flex min-w-0 flex-1 md:w-64 md:flex-none lg:w-72">
+        <div className="flex min-w-0 flex-1 md:w-[calc(16rem*var(--sidebar-scale,1))] md:flex-none lg:w-[calc(18rem*var(--sidebar-scale,1))]">
           {guild ? (
             <div className="flex min-w-0 flex-1 flex-col">
               <ChannelTree

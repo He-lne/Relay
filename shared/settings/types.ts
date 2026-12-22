@@ -72,6 +72,8 @@ interface StringDef extends Base {
   type: "string";
   maxLength: number;
   default: string;
+  /** Extra check: "timeZone" (auto or an IANA zone), "theme" ("" or a valid custom-theme document). */
+  format?: "timeZone" | "theme";
 }
 interface ColorDef extends Base {
   type: "color";
@@ -84,6 +86,8 @@ interface ListDef extends Base {
   maxItems: number;
   itemMaxLength: number;
   default: string[];
+  /** Extra per-item check: "theme" (each item a valid theme document), "flag" (a known experimental flag). */
+  format?: "theme" | "flag";
 }
 
 export type SettingDef = BoolDef | EnumDef | NumberDef | StringDef | ColorDef | ListDef;

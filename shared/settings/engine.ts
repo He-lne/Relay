@@ -1,4 +1,6 @@
 import { isAccentColor, isBubbleStyle } from "../types/colors";
+import { isValidThemeJson } from "../theme/schema";
+import { EXPERIMENTAL_FLAGS } from "./flags";
 import { defaults, getDef, REGISTRY } from "./registry";
 import { RANKS, type Rank, type Scope, type SectionId, type SettingDef, type SettingValue, type Values } from "./types";
 
@@ -8,6 +10,18 @@ import { RANKS, type Rank, type Scope, type SectionId, type SettingDef, type Set
 
 type Checked = { ok: true; value: SettingValue } | { ok: false; reason: string };
 const bad = (reason: string): Checked => ({ ok: false, reason });
+
+/** "auto" or a zone the runtime knows. */
+export function isTimeZone(v: string): boolean {
+  if (v === "auto") return true;
+  if (!/^[A-Za-z0-9_+\-/]{1,64}$/.test(v)) return false;
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: v });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** Checks one value against its definition. `clamp` pulls numbers into range instead of rejecting them. */
 export function checkValue(def: SettingDef, v: unknown, clamp = false): Checked {
@@ -25,7 +39,10 @@ export function checkValue(def: SettingDef, v: unknown, clamp = false): Checked 
     }
     case "string":
       if (typeof v !== "string") return bad("expected text");
-      return v.length <= def.maxLength ? { ok: true, value: v } : bad(`at most ${def.maxLength} characters`);
+      if (v.length > def.maxLength) return bad(`at most ${def.maxLength} characters`);
+      if (def.format === "theme" && !isValidThemeJson(v)) return bad("not a valid theme");
+      if (def.format === "timeZone" && !isTimeZone(v)) return bad("not a time zone");
+      return { ok: true, value: v };
     case "color": {
       const valid = def.palette === "accent" ? isAccentColor(v) : isBubbleStyle(v);
       return valid ? { ok: true, value: v as string } : bad("not a valid color");
@@ -35,6 +52,10 @@ export function checkValue(def: SettingDef, v: unknown, clamp = false): Checked 
       if (v.length > def.maxItems) return bad(`at most ${def.maxItems} items`);
       if (v.some((x: string) => x.length > def.itemMaxLength))
         return bad(`items at most ${def.itemMaxLength} characters`);
+      if (def.format === "theme" && v.some((x: string) => x === "" || !isValidThemeJson(x)))
+        return bad("not a valid theme");
+      if (def.format === "flag" && v.some((x: string) => !(EXPERIMENTAL_FLAGS as readonly string[]).includes(x)))
+        return bad("unknown flag");
       return { ok: true, value: [...v] };
   }
 }

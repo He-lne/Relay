@@ -3,7 +3,8 @@
 (function () {
   var saved = null;
   try {
-    saved = JSON.parse(localStorage.getItem("relay:appearance:v4") || "null");
+    // ?safe-theme skips the saved look entirely (a way out of an unreadable custom theme).
+    if (!/[?&]safe-theme\b/.test(location.search)) saved = JSON.parse(localStorage.getItem("relay:appearance:v4") || "null");
   } catch {}
   var theme = (saved && saved.theme) || "system";
   var dark = theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
@@ -23,5 +24,7 @@
     root.setAttribute("data-motion", saved.motion || "on");
     var vars = dark ? saved.dark : saved.light;
     for (var k in vars) root.style.setProperty(k, vars[k]);
+    var attrs = saved.attrs || {};
+    for (var a in attrs) if (a.indexOf("data-") === 0) root.setAttribute(a, String(attrs[a]));
   }
 })();

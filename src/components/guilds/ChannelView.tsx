@@ -1,5 +1,8 @@
 import { settingsStore } from "../../lib/settingsStore";
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { isHexColor } from "../../../shared/types";
+import { chatTimeFormat, dayNumber, getTimeZone } from "../../lib/format";
+import { experimentalOn } from "../../lib/experimental";
 import { can, P } from "../../../shared/permissions";
 import { intlLocale, useDynamicT } from "../../i18n/core";
 import {
@@ -31,10 +34,24 @@ const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visi
 const escapeRe = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const MENTION_TRIGGER = /(^|\s)([@#])([^\s@#]{0,32})$/;
 
-const dayKey = (t: number) => {
-  const d = new Date(t);
-  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-};
+/** One value per calendar day in the chosen time zone (the timeZone setting). */
+const dayKey = (t: number) => dayNumber(t);
+
+export type MessageLayout = "cozy" | "compact" | "bubbles";
+
+/** The new messageLayout setting wins when it is not "cozy"; otherwise the older messageGrouping setting applies. */
+export function layoutOf(values: Record<string, { value: unknown } | undefined>): MessageLayout {
+  const l = values.messageLayout?.value;
+  if (l === "compact" || l === "bubbles") return l;
+  return values.messageGrouping?.value === "compact" ? "compact" : "cozy";
+}
+
+/** A name colour from the author id alone (usernameColorSource = "own"); lightness comes from CSS so it works in both modes. */
+export function ownNameColor(id: string): string {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) % 360;
+  return `hsl(${h} 55% var(--name-l, 36%))`;
+}
 
 const SNIPPET = 90;
 
@@ -42,6 +59,9 @@ interface RowProps {
   m: ShownMessage;
   name: string;
   grouped: boolean;
+  layout: MessageLayout;
+  /** Inline colour for the author name (role colour or own colour); undefined = normal text colour. */
+  nameColor: string | undefined;
   timeFmt: Intl.DateTimeFormat;
   cantDecrypt: string;
   edited: string;
@@ -156,17 +176,22 @@ function EditBox({
 const MessageRow = memo(function MessageRow(p: RowProps) {
   const { m, actions } = p;
   const t = useDynamicT();
+  const compact = p.layout === "compact";
   const reactions = Object.entries(m.reactions ?? {}).filter(([, ids]) => ids.length > 0);
   return (
     <article
       id={"msg-" + m.id}
       tabIndex={-1}
       className={
-        "group relative flex gap-3 px-4 hover:bg-zinc-50 focus:bg-sky-50 dark:hover:bg-zinc-800/50 dark:focus:bg-sky-950/30 " +
-        (p.grouped ? "py-0.5" : "pt-2 pb-0.5")
+        "group relative flex px-4 hover:bg-zinc-50 focus:bg-sky-50 dark:hover:bg-zinc-800/50 dark:focus:bg-sky-950/30 " +
+        (compact ? "gap-2 " : "gap-3 ") +
+        (p.grouped ? "py-0.5" : compact ? "pt-1 pb-0" : "pt-2 pb-0.5")
       }
+      data-layout={p.layout}
     >
-      <div className="w-10 shrink-0">{!p.grouped && <Avatar name={p.name} seed={m.authorId} size="md" />}</div>
+      {!compact && (
+        <div className="w-10 shrink-0">{!p.grouped && <Avatar name={p.name} seed={m.authorId} size="md" />}</div>
+      )}
       <div className="min-w-0 flex-1">
         {m.replyTo !== null && (
           <button
@@ -192,7 +217,13 @@ const MessageRow = memo(function MessageRow(p: RowProps) {
         )}
         {!p.grouped && (
           <header className="flex items-baseline gap-2">
-            <span className="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">{p.name}</span>
+            <span
+              className="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100"
+              style={p.nameColor ? { color: p.nameColor } : undefined}
+              data-name-color={p.nameColor ? "" : undefined}
+            >
+              {p.name}
+            </span>
             <time dateTime={new Date(m.createdAt).toISOString()} className="text-xs text-zinc-500 dark:text-zinc-400">
               {p.timeFmt.format(m.createdAt)}
             </time>
@@ -208,7 +239,9 @@ const MessageRow = memo(function MessageRow(p: RowProps) {
         ) : p.editing ? (
           <EditBox m={m} onSave={(x) => actions.saveEdit(m, x)} onCancel={actions.cancelEdit} />
         ) : (
-          <div className="text-zinc-800 dark:text-zinc-200">
+          <div
+            className={"guild-msg text-zinc-800 dark:text-zinc-200" + (p.layout === "bubbles" ? " guild-bubble" : "")}
+          >
             <MessageContent text={m.text} />
             {m.editedAt !== null && p.edited && (
               <span className="ms-1 text-xs text-zinc-500 dark:text-zinc-400">{p.edited}</span>
@@ -375,9 +408,36 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
     prevLast.current = messages?.[messages.length - 1]?.id ?? null;
   }, [messages, waiting]);
 
+  // Appearance/region settings that shape this list; the store re-renders us when one changes.
+  useSyncExternalStore(settingsStore().subscribe, settingsStore().getSnapshot);
+  const prefs = settingsStore().resolved();
+  const layout = layoutOf(prefs);
+  const sepMode = String(prefs.dateSeparators?.value ?? "full");
+  const nameSource = String(prefs.usernameColorSource?.value ?? "role");
+  const seconds = experimentalOn("timestampSeconds");
+  const members = useGuilds((s) => s.members);
   const locale = intlLocale();
-  const dayFmt = useMemo(() => new Intl.DateTimeFormat(locale, { dateStyle: "full" }), [locale]);
-  const timeFmt = useMemo(() => new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }), [locale]);
+  const zone = getTimeZone();
+  const dayFmt = useMemo(
+    () =>
+      new Intl.DateTimeFormat(locale, {
+        dateStyle: sepMode === "short" ? "medium" : "full",
+        ...(zone ? { timeZone: zone } : {}),
+      }),
+    [locale, sepMode, zone],
+  );
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const timeFmt = useMemo(() => chatTimeFormat(seconds), [locale, zone, seconds, prefs.timeFormat]);
+  /** Role colour: the colour of the member's highest-positioned role that has a valid hex colour. */
+  const roleColorOf = (id: string): string | undefined => {
+    const entry = members?.find((x) => x.userId === id);
+    let best: { position: number; color: string } | null = null;
+    for (const r of roles ?? [])
+      if (entry?.roleIds.includes(r.id) && r.color && isHexColor(r.color) && (!best || r.position > best.position))
+        best = { position: r.position, color: r.color };
+    return best?.color;
+  };
+  const nameColorOf = (id: string) => (nameSource === "own" ? ownNameColor(id) : roleColorOf(id));
   const canSend = perms === null || can(perms, P.send);
   const canManage = perms !== null && can(perms, P.manageMessages);
   const canMentionAll = perms !== null && can(perms, P.mentionAll);
@@ -608,7 +668,7 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
   const cantDecrypt = t("guild.chan.cantDecrypt");
   const edited = settingsStore().resolved().showEditedMarker?.value === false ? "" : t("guild.chan.edited");
   const todayKey = dayKey(Date.now());
-  const yesterdayKey = dayKey(Date.now() - 86400000);
+  const yesterdayKey = todayKey - 1;
   const dayLabel = (ts: number) => {
     const k = dayKey(ts);
     return k === todayKey ? t("guild.chan.today") : k === yesterdayKey ? t("guild.chan.yesterday") : dayFmt.format(ts);
@@ -627,7 +687,7 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
   let prev: ShownMessage | null = null;
   for (const m of list) {
     const newDay = !prev || dayKey(prev.createdAt) !== dayKey(m.createdAt);
-    if (newDay) {
+    if (newDay && sepMode !== "hidden") {
       rows.push(
         <div
           key={`d${m.id}`}
@@ -647,6 +707,8 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
         m={m}
         name={nameOf(m.authorId)}
         grouped={grouped && m.replyTo === null}
+        layout={layout}
+        nameColor={nameColorOf(m.authorId)}
         timeFmt={timeFmt}
         cantDecrypt={cantDecrypt}
         edited={edited}

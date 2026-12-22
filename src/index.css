@@ -292,6 +292,8 @@ html {
 /* ---------- Customizable chat look (variables set by src/lib/theme.ts) ---------- */
 .msg-text {
   font-size: var(--msg-size, 15px);
+  line-height: var(--line-height, inherit);
+  letter-spacing: var(--letter-spacing, normal);
 }
 .bubble-shape {
   border-radius: var(--bubble-radius, 18px);
@@ -327,7 +329,7 @@ html {
 }
 /* Messages that are only emoji */
 .big-emoji {
-  font-size: calc(var(--msg-size, 15px) * 2.4);
+  font-size: calc(var(--msg-size, 15px) * 2.4 * var(--emoji-scale, 1));
   line-height: 1.15;
 }
 
@@ -680,4 +682,163 @@ body {
 :where(button, [role="button"], [role="radio"], [role="switch"], a[href], summary, select):focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
+}
+
+/* ---------- Phase 7a: accessibility and extra appearance settings (variables/attributes set by src/lib/theme.ts) ---------- */
+
+/* Server channel messages: size, line height and letter spacing settings */
+.guild-msg {
+  font-size: var(--guild-font, 0.875rem);
+  line-height: var(--line-height, 1.5);
+  letter-spacing: var(--letter-spacing, normal);
+}
+.guild-msg .big-emoji,
+.guild-msg .emoji-run {
+  font-size: calc(var(--guild-font, 0.875rem) * 1.8 * var(--emoji-scale, 1));
+}
+
+/* Links and mention highlights follow the custom theme when one is active */
+.link-text {
+  color: var(--link, var(--color-sky-700));
+}
+.dark .link-text {
+  color: var(--link, var(--color-sky-400));
+}
+.mention-hl {
+  background-color: color-mix(in oklab, var(--mention, var(--color-amber-300)) 40%, transparent);
+}
+:root[data-custom-theme] .mention-hl {
+  color: var(--color-zinc-900);
+}
+:root.dark[data-custom-theme] .mention-hl {
+  color: var(--color-zinc-100);
+}
+:root {
+  --name-l: 36%;
+}
+:root.dark {
+  --name-l: 72%;
+}
+:root[data-exp~="alwaysUnderlineLinks"] a {
+  text-decoration: underline;
+}
+
+/* Code font */
+code,
+pre,
+kbd,
+samp,
+.font-mono {
+  font-family: var(--code-font, var(--font-mono, ui-monospace, monospace));
+}
+
+/* Accent colour 2 (custom theme): text selection and form controls */
+:root[data-custom-theme] ::selection {
+  background: color-mix(in oklab, var(--accent-2) 35%, transparent);
+}
+:root[data-custom-theme] {
+  accent-color: var(--accent-2);
+}
+
+/* High contrast: stronger text greys and borders */
+:root:not(.dark)[data-contrast="high"] {
+  --color-zinc-200: #71717a;
+  --color-zinc-300: #52525b;
+  --color-zinc-400: #3f3f46;
+  --color-zinc-500: #27272a;
+  --color-zinc-600: #18181b;
+}
+:root.dark[data-contrast="high"] {
+  --color-zinc-700: #a1a1aa;
+  --color-zinc-600: #d4d4d8;
+  --color-zinc-500: #e4e4e7;
+  --color-zinc-400: #f4f4f5;
+  --color-zinc-300: #fafafa;
+}
+:root[data-contrast="high"] * {
+  text-shadow: none;
+}
+
+/* Larger touch targets: 44 px minimum for controls */
+:root[data-targets="large"]
+  :is(button, [role="button"], [role="tab"], [role="radio"], [role="menuitem"], summary, select) {
+  min-height: 44px;
+}
+:root[data-targets="large"] :is(button, [role="button"], [role="tab"], [role="radio"]) {
+  min-width: 44px;
+}
+:root[data-targets="large"]
+  input:not([type="range"], [type="checkbox"], [type="radio"], [type="color"], [type="file"]) {
+  min-height: 44px;
+}
+
+/* Focus ring style */
+:root[data-focus="thick"] :focus-visible {
+  outline: 4px solid var(--accent) !important;
+  outline-offset: 2px !important;
+}
+:root[data-focus="double"] :focus-visible {
+  outline: 3px solid var(--accent) !important;
+  outline-offset: 3px !important;
+  box-shadow: 0 0 0 2px var(--color-white) !important;
+}
+
+/* Dyslexia-friendly spacing */
+:root[data-dyslexia="on"] body {
+  letter-spacing: 0.05em;
+  word-spacing: 0.16em;
+  line-height: 1.7;
+}
+:root[data-dyslexia="on"] p {
+  max-width: 70ch;
+}
+
+/* Low power: drop non-essential effects */
+:root[data-lowpower="on"] * {
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+/* Bubbles layout for server channels */
+.guild-bubble {
+  border-radius: var(--bubble-radius, 18px);
+  background: var(--color-zinc-100);
+  padding: 0.375rem 0.75rem;
+  width: fit-content;
+  max-width: min(100%, 38rem);
+}
+
+/* Enum settings applied as data attributes (see src/lib/themeExtras.ts) */
+:root[data-lh="tight"] {
+  --line-height: 1.3;
+}
+:root[data-lh="relaxed"] {
+  --line-height: 1.65;
+}
+:root[data-lh="loose"] {
+  --line-height: 1.9;
+}
+:root[data-ls="tight"] {
+  --letter-spacing: -0.01em;
+}
+:root[data-ls="wide"] {
+  --letter-spacing: 0.02em;
+}
+:root[data-ls="wider"] {
+  --letter-spacing: 0.05em;
+}
+:root[data-rail="small"] {
+  --rail-w: 3.5rem;
+}
+:root[data-rail="large"] {
+  --rail-w: 5.5rem;
+}
+:root[data-code="cascadia"] {
+  --code-font: "Cascadia Code", "Cascadia Mono", ui-monospace, monospace;
+}
+:root[data-code="menlo"] {
+  --code-font: Menlo, "SF Mono", Monaco, ui-monospace, monospace;
+}
+:root[data-code="courier"] {
+  --code-font: "Courier New", Courier, monospace;
 }
