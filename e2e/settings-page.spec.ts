@@ -45,7 +45,7 @@ test("search, change, reset and export in the generated settings page", async ({
   await expect(root.getByRole("group", { name: /^Sounds/ })).toBeVisible();
 
   // Change: switch Sounds off; it is marked modified and announced.
-  const sounds = root.getByRole("switch", { name: "Sounds" });
+  const sounds = root.getByRole("switch", { name: "Sounds", exact: true });
   await expect(sounds).toHaveAttribute("aria-checked", "true");
   await sounds.click();
   await expect(sounds).toHaveAttribute("aria-checked", "false");
@@ -96,14 +96,14 @@ test("reset section and reset all ask first", async ({ page }) => {
   await openAllSettings(page);
   const root = page.getByTestId("all-settings");
   await root.getByLabel("Search settings").fill("sounds");
-  await root.getByRole("switch", { name: "Sounds" }).click();
+  await root.getByRole("switch", { name: "Sounds", exact: true }).click();
   await root.getByLabel("Search settings").fill("");
 
   await root.getByRole("button", { name: "Reset Notifications section" }).click();
   const dialog = page.getByRole("dialog", { name: "Reset Notifications section" });
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Cancel" }).click();
-  await expect(root.getByRole("switch", { name: "Sounds" })).toHaveAttribute("aria-checked", "false");
+  await expect(root.getByRole("switch", { name: "Sounds", exact: true })).toHaveAttribute("aria-checked", "false");
 
   await root.locator("summary").click();
   await root.getByRole("button", { name: "Reset all settings" }).click();
@@ -111,7 +111,7 @@ test("reset section and reset all ask first", async ({ page }) => {
     .getByRole("dialog", { name: "Reset all settings?" })
     .getByRole("button", { name: "Reset all settings" })
     .click();
-  await expect(root.getByRole("switch", { name: "Sounds" })).toHaveAttribute("aria-checked", "true");
+  await expect(root.getByRole("switch", { name: "Sounds", exact: true })).toHaveAttribute("aria-checked", "true");
 });
 
 test("right to left in Arabic, with translated text", async ({ page }) => {
