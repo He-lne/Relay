@@ -22,3 +22,16 @@ G. **Settings registry** (OPTIONS_CATALOG 6 server owner/admin + 3 reading): ser
 
 ## Gates
 check + e2e (1440/390 x light/dark), code-slop, ui-slop, a11y, security-auditor, pen-test (IDOR across channels/guilds, override bypass, key endpoints), semgrep, differential, sharp-edges, supply-chain (no new deps), performance, verification-before-completion.
+
+## Auditor corrections (applied)
+
+1. **Sealing construction:** X25519 (feature-checked; falls back to P-256 ECDH where WebCrypto lacks X25519) -> HKDF-SHA256 with salt `relay/epochkey/v1`, info = version byte | ephemeral pub | recipient pub; AES-256-GCM, random 96-bit nonce; AAD = guild|channel|epoch|recipient user id|recipient identity-key fingerprint.
+2. **Key substitution:** the client pins each member's identity key on first sight (TOFU, existing `keyChangeWarning` setting) and seals only to a pinned or user-verified key, never to a server-supplied one unseen before; the safety-number screen verifies. Residual risk (malicious server substituting a joiner's key before first sight) is stated in docs/SECURITY_NOTES.md.
+3. **Uploaded seals:** the uploader signs (Ed25519) `guild|channel|epoch|recipient|sealed`; the DO verifies the signature against the uploader's identity key, that the recipient is a current member with VIEW, that the epoch exists, and inserts only (one row per channel+epoch+recipient, never overwritten).
+4. **History:** a joiner gets only the current epoch by default (private channels always). Sharing prior epochs is an explicit member action, later.
+5. **Rotation:** monotonic epoch, compare-and-set in the DO (`new = current + 1`, else 409); one transaction inserts a seal for every current member (rejected if any is missing). Triggers: kick, ban, leave, a role or override change that removes VIEW, grant of VIEW to a private channel, weekly. Max one rotation per channel per hour. Messages under an old epoch from a removed member are rejected.
+6. **Message AAD:** guild|channel|epoch|author|kind|client message UUID (also stored, unique). Edits re-encrypt with a fresh nonce under the current epoch.
+7. **Cost:** rotation = about 2N rows per channel; capped at 100 members x 50 channels; per-guild rotation rate limit.
+8. **Permissions in the DO:** roles and overrides cached in memory (reloaded on wake), recomputed per action; never snapshotted in socket attachments. Unread counts stay capped at 99 and are computed per channel only when the channel list is requested (cached for 30 s).
+9. **Invites:** D1 is authoritative for membership, the DO for keyless state; preview and join are rate limited; max_uses and member count capped; default expiry 7 days.
+10. **Key fetch:** one call returns all of a member's sealed keys for a channel; fetched lazily when the channel opens, held in memory only.
