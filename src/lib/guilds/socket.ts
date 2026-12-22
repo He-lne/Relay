@@ -1,4 +1,5 @@
 import type { GuildMessage } from "../../../shared/types/guilds";
+import type { Participant } from "../voice/types";
 
 export type GuildEvent =
   | { type: "structure" }
@@ -9,15 +10,12 @@ export type GuildEvent =
   | { type: "reactions"; channelId: string; id: number; reactions: unknown }
   | { type: "pins"; channelId: string; messageId: number; pinned: boolean }
   | { type: "typing"; channelId: string; userId: string }
-  | { type: "voice"; channelId: string; userId: string; state: VoiceStateWire | null }
+  | { type: "voice"; channelId: string; userId: string; state: Participant | null }
   | { type: "voice-ended"; channelId: string; reason?: string }
   | { type: "voice-moved"; channelId: string; fromChannelId?: string };
 
-/** The Participant the server broadcasts (same shape as GET voice/state). */
-export type VoiceStateWire = import("../voice/types").Participant;
-
 /** Server limit: 6 voice-self messages per 10 s. We stay under it and keep only the latest flags. */
-export const VOICE_SELF_LIMIT = { max: 5, windowMs: 10_000 };
+const VOICE_SELF_LIMIT = { max: 5, windowMs: 10_000 };
 
 export interface VoiceFlags {
   muted?: boolean;

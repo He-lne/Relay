@@ -21,13 +21,13 @@ export interface VoiceJoinResult {
   participants: Participant[];
 }
 
-export interface SfuDescription {
+interface SfuDescription {
   type: "offer" | "answer";
   sdp: string;
 }
 
 /** One entry of the SFU's answer to tracks/new. `errorCode` is set when that track could not be pulled/pushed. */
-export interface SfuTrackResult {
+interface SfuTrackResult {
   mid?: string;
   trackName?: string;
   sessionId?: string;

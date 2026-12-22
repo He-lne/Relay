@@ -7,7 +7,7 @@ Agents editing the same files must not run together; e2e needs E2E_PORT and --wo
 
 ## Next step
 
-Phase 5 (voice channels on Cloudflare Realtime SFU, docs/MASTER_PLAN.md section 4 Phase 5 and section 6): write docs/PHASE5_PLAN.md, cf-free-tier audit, build against a mock SFU (no Cloudflare login), log what cannot be verified in docs/BLOCKED.md. Run reviewers one at a time or on disjoint files (parallel reviewers collided on ChannelView.tsx in Phase 4). Phase 4 DONE.
+Phase 6 (video and screenshare, docs/MASTER_PLAN.md Phase 6 and section 6 egress table): write docs/PHASE6_PLAN.md, cf-free-tier audit (video egress is the big cost: 1080p60 share 3.6 GB per viewer-hour; enforce caps), build against the mock SFU like Phase 5, gates ONE AT A TIME (parallel editors collide). Phase 5 DONE (voice backend worker/guild-voice.ts + realtime.ts, client src/lib/voice, UI VoiceBar/VoiceParticipants). Unverified against the real SFU: see docs/BLOCKED.md.
 
 ## Log
 
@@ -17,3 +17,4 @@ Phase 5 (voice channels on Cloudflare Realtime SFU, docs/MASTER_PLAN.md section 
 - 2026-12-22: Phase 2 DONE: Guild DO, R2 chunked encrypted media, export/delete, usage meter + hard budget stop, photo quality setting; reviews fixed (see DECISIONS).
 - 2026-12-22: Phase 3 DONE: roles/permissions/overrides, categories, sealed+signed channel keys with rotation, invites/bans/rules, TOFU pins, servers UI (en/ar/fr), reviews fixed. Main JS 463.4 kB / 135.3 kB gzip.
 - 2026-12-22: Phase 4 DONE: markdown, mentions (+metadata, row-cost metering), reply/edit/delete/react, pins (lazy), local search index, drafts, slow mode, 4 settings; reviews fixed. Main JS 464.6 kB / 135.6 kB gzip.
+- 2026-12-22: Phase 5 DONE: voice seats, Realtime proxy with same-channel pull checks and HMAC token, egress metering and caps, client SFU/audio/PTT, voice settings en/ar/fr; reviews fixed. Main JS 464.7 kB.

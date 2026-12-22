@@ -10,22 +10,22 @@ import { exceeded } from "./usage";
  * Media never touches the Worker or this object; this is bookkeeping, permissions and an egress estimate.
  */
 
-export const VOICE_MAX = 10;
+const VOICE_MAX = 10;
 /** A dropped socket keeps its seat this long so a reconnect does not lose the call. */
-export const GRACE_MS = 45_000;
+const GRACE_MS = 45_000;
 /** Server mute/deafen survives leaving and rejoining (or being moved) for this long, so rejoining is no way out. */
-export const MOD_KEEP_MS = 15 * 60_000;
+const MOD_KEEP_MS = 15 * 60_000;
 /** Most times one session may pull the same remote session (re-pulls after a reconnect are normal, floods are not). */
-export const MAX_PULLS_PER_TARGET = 3;
+const MAX_PULLS_PER_TARGET = 3;
 /** Seats older than this are ghosts. */
-export const MAX_AGE_MS = 2 * 3_600_000;
+const MAX_AGE_MS = 2 * 3_600_000;
 /** While anyone is in a call, the alarm ticks this often (reconcile, accrue, enforce caps). */
 export const TICK_MS = 5 * 60_000;
 /**
  * Worst-case wire rate of one Opus stream, decimal kB/s: 64 kbps payload + about 20 kbps RTP/SRTP/UDP/IP overhead
  * = 84 kbps = 10.5 kB/s. Clients must clamp their bitrate to 64 kbps (the server cannot see it).
  */
-export const KB_PER_STREAM_SEC = 10.5;
+const KB_PER_STREAM_SEC = 10.5;
 
 export interface Attachment {
   userId: string;
@@ -255,6 +255,8 @@ export class VoiceHub {
     this.accrue(r.channel_id);
     this.h.sql.exec("DELETE FROM voice WHERE user_id = ?1", userId);
     this.pulls.delete(r.session_id);
+    // Expired keeps are only ever read by user, so prune them here: nothing else runs once the channel is empty.
+    this.h.sql.exec("DELETE FROM voice_mod WHERE until <= ?1", Date.now());
     if ((r.srv_muted || r.srv_deafened) && reason !== "removed")
       this.h.sql.exec(
         "INSERT OR REPLACE INTO voice_mod (user_id, srv_muted, srv_deafened, until) VALUES (?1, ?2, ?3, ?4)",

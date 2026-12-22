@@ -65,8 +65,8 @@ export function VoiceBar() {
   const pttHeld = useVoice((s) => s.pttHeld);
   const error = useVoice((s) => s.error);
   const notConfigured = useVoice((s) => s.notConfigured);
-  const channels = useVoice((s) => s.channels);
   const meId = useGuilds((s) => s.meId);
+  const me = useVoice((s) => (meId ? findParticipant(s.channels, meId) : null));
   const channelName = useGuilds((s) => s.structure?.channels.find((c) => c.id === channelId)?.name ?? "");
   const [panel, setPanel] = useState(false);
   useSyncExternalStore(settingsStore().subscribe, settingsStore().getSnapshot);
@@ -92,7 +92,6 @@ export function VoiceBar() {
 
   if (phase === "idle") return banner || notConfigured ? <div className="p-2">{banner}</div> : null;
 
-  const me = meId ? findParticipant(channels, meId) : null;
   const deaf = selfDeafened || !!me?.srvDeafened;
   const mutedNow = selfMuted || deaf || !!me?.srvMuted;
   const status =
@@ -225,7 +224,7 @@ function VoiceSettingsPanel() {
   const field =
     "mt-1 min-h-11 w-full rounded-xl border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-800";
   const label = (d: MediaDeviceInfo, i: number) =>
-    d.label || `${d.kind === "audioinput" ? "Microphone" : "Speakers"} ${i + 1}`;
+    d.label || t(d.kind === "audioinput" ? "guild.voice.micFallback" : "guild.voice.speakerFallback", { n: i + 1 });
   return (
     <div className="space-y-3 rounded-xl bg-zinc-50 p-3 ring-1 ring-zinc-200 dark:bg-zinc-800/60 dark:ring-zinc-700">
       <label className="block text-sm font-medium">

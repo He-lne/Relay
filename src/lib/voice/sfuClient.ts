@@ -13,7 +13,7 @@ import type { SfuResponse, TrackRequest } from "./types";
 export type SfuState = "connecting" | "connected" | "reconnecting" | "failed";
 export type Quality = "good" | "fair" | "poor";
 
-export type TracksCall = (op: "new" | "renegotiate" | "close", body: unknown) => Promise<SfuResponse>;
+type TracksCall = (op: "new" | "renegotiate" | "close", body: unknown) => Promise<SfuResponse>;
 
 export interface SfuOptions {
   tracks: TracksCall;

@@ -21,6 +21,8 @@ export default {
   "guild.voice.inputDevice": "Microphone",
   "guild.voice.outputDevice": "Haut-parleurs",
   "guild.voice.defaultDevice": "Par défaut du système",
+  "guild.voice.micFallback": "Microphone {n}",
+  "guild.voice.speakerFallback": "Haut-parleurs {n}",
   "guild.voice.outputUnsupported":
     "Ce navigateur ne permet pas de choisir les haut-parleurs. Celui du système est utilisé.",
   "guild.voice.micTest": "Tester le microphone",

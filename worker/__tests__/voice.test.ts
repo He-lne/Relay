@@ -524,6 +524,19 @@ describe("security review fixes", () => {
     socks.forEach((x) => x.ws.close());
   });
 
+  it("prunes expired server-mute keeps when someone leaves (nothing else runs on an empty channel)", async () => {
+    const s = await setup();
+    const sock = await connect(s.friend, s.g);
+    await inDo(s.g, (i) =>
+      i.sql.exec("INSERT INTO voice_mod (user_id, srv_muted, srv_deafened, until) VALUES ('old', 1, 0, ?1)", 1),
+    );
+    await join(s.friend, s.g, s.voice);
+    await api(s.friend, "POST", `${base(s.g)}/voice/leave`, {});
+    const left = await inDo(s.g, (i) => i.sql.exec("SELECT user_id FROM voice_mod WHERE user_id = 'old'").toArray());
+    expect(left).toHaveLength(0);
+    sock.ws.close();
+  });
+
   it("caps repeated pulls of the same session so real egress cannot outgrow the meter", async () => {
     const s = await setup();
     const f = await connect(s.friend, s.g);

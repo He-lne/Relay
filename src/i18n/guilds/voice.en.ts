@@ -21,6 +21,8 @@ export default {
   "guild.voice.inputDevice": "Microphone",
   "guild.voice.outputDevice": "Speakers",
   "guild.voice.defaultDevice": "System default",
+  "guild.voice.micFallback": "Microphone {n}",
+  "guild.voice.speakerFallback": "Speakers {n}",
   "guild.voice.outputUnsupported": "This browser cannot choose speakers. It uses the system default.",
   "guild.voice.micTest": "Test microphone",
   "guild.voice.micTestStop": "Stop test",

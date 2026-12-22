@@ -21,6 +21,8 @@ export default {
   "guild.voice.inputDevice": "الميكروفون",
   "guild.voice.outputDevice": "السماعات",
   "guild.voice.defaultDevice": "افتراضي النظام",
+  "guild.voice.micFallback": "ميكروفون {n}",
+  "guild.voice.speakerFallback": "سماعات {n}",
   "guild.voice.outputUnsupported": "هذا المتصفح لا يتيح اختيار السماعات، وسيستخدم الافتراضي للنظام.",
   "guild.voice.micTest": "اختبار الميكروفون",
   "guild.voice.micTestStop": "إيقاف الاختبار",

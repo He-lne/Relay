@@ -1,7 +1,7 @@
 import { settingsStore } from "../settingsStore";
 import type { MicSettings } from "./audioGraph";
 
-export interface VoicePrefs extends MicSettings {
+interface VoicePrefs extends MicSettings {
   outputDevice: string;
   outputVolume: number;
   bitrateKbps: number;

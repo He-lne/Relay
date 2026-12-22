@@ -28,6 +28,7 @@ import {
   remoteSessions,
   resetVoiceForTests,
   setPttHeld,
+  setUserPref,
   toggleDeafen,
   toggleMute,
   voiceDeps,
@@ -72,6 +73,14 @@ describe("voice reducers", () => {
     c = applyVoiceEvent(c, "c1", "b", P("b", "c1"));
     c = applyVoiceEvent(c, "c2", "x", P("x", "c2"));
     expect(remoteSessions(c, "c1", "me")).toEqual(["sess-b"]);
+  });
+  it("leaves out server-muted people, and everyone when I am server-deafened (the server would refuse the batch)", () => {
+    let c = applyVoiceEvent({}, "c1", "me", P("me", "c1"));
+    c = applyVoiceEvent(c, "c1", "b", P("b", "c1"));
+    c = applyVoiceEvent(c, "c1", "m", P("m", "c1", { srvMuted: true }));
+    expect(remoteSessions(c, "c1", "me")).toEqual(["sess-b"]);
+    c = applyVoiceEvent(c, "c1", "me", P("me", "c1", { srvDeafened: true }));
+    expect(remoteSessions(c, "c1", "me")).toEqual([]);
   });
   it("decides when the mic transmits", () => {
     const base = {
@@ -230,6 +239,44 @@ describe("voice store flow", () => {
     await vi.advanceTimersByTimeAsync(300);
     expect(sfuCalls.some((c) => c.op === "close")).toBe(true);
     expect(playback.remove).toHaveBeenCalledWith("d");
+  });
+
+  it("switching channels reuses the AudioContext instead of leaking a second one", async () => {
+    const made: { close: ReturnType<typeof vi.fn> }[] = [];
+    voiceDeps.createContext = (() => {
+      const c = { close: vi.fn(async () => {}) };
+      made.push(c);
+      return c;
+    }) as never;
+    await joinVoice("c1");
+    await joinVoice("c2");
+    expect(made).toHaveLength(1);
+    expect(made[0].close).not.toHaveBeenCalled();
+    leaveVoice();
+    expect(made[0].close).toHaveBeenCalled();
+  });
+
+  it("closing the guild while a join is still in flight cancels it and frees the context and mic", async () => {
+    const ctx = { close: vi.fn(async () => {}) };
+    voiceDeps.createContext = (() => ctx) as never;
+    let release!: () => void;
+    voiceDeps.createMic = (() => new Promise((r) => (release = () => r(mic)))) as never;
+    const joining = joinVoice("c1");
+    expect(voiceSnapshot().phase).toBe("joining");
+    h.hooks.close.forEach((fn) => fn("g1"));
+    expect(voiceSnapshot().phase).toBe("idle");
+    release();
+    await joining;
+    expect(mic.stop).toHaveBeenCalled();
+    expect(ctx.close).toHaveBeenCalled();
+    expect(voiceSnapshot().channelId).toBeNull();
+  });
+
+  it("forgets per-person choices that are back at the defaults", () => {
+    setUserPref("u1", { volume: 150 });
+    expect(JSON.parse(localStorage.getItem("relay:voice:users:v1") ?? "{}")).toHaveProperty("u1");
+    setUserPref("u1", { volume: 100 });
+    expect(JSON.parse(localStorage.getItem("relay:voice:users:v1") ?? "{}")).not.toHaveProperty("u1");
   });
 
   it("shows the not-set-up state on 503 and keeps no seat", async () => {

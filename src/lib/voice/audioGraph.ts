@@ -38,7 +38,7 @@ export function meterPercent(level: number): number {
   return clamp(((db + 60) / 60) * 100, 0, 100);
 }
 
-export interface GateState {
+interface GateState {
   open: boolean;
   /** Last time the level was above the threshold. */
   lastAbove: number;
@@ -52,7 +52,7 @@ export function gateStep(prev: GateState, level: number, threshold: number, now:
 }
 
 /** Speaking indicator with a short hold so it does not flicker between syllables. */
-export const SPEAKING_FLOOR = 0.015;
+const SPEAKING_FLOOR = 0.015;
 export function speakingStep(prev: GateState, level: number, now: number, holdMs = 300): GateState {
   return gateStep(prev, level, SPEAKING_FLOOR, now, holdMs);
 }
@@ -230,6 +230,7 @@ export class Playback {
   private outputVolume = 100;
   private deaf = false;
   private lastSpeaking = "";
+  private buf = new Uint8Array(512);
   onSpeaking: ((speaking: Record<string, boolean>) => void) | null = null;
 
   constructor(ctx: AudioContext) {
@@ -312,10 +313,9 @@ export class Playback {
   private tick() {
     const now = performance.now();
     const speaking: Record<string, boolean> = {};
-    const buf = new Uint8Array(512);
     for (const [id, n] of this.remotes) {
-      n.analyser.getByteTimeDomainData(buf);
-      n.state = speakingStep(n.state, n.muted || this.deaf ? 0 : rmsLevel(buf), now);
+      n.analyser.getByteTimeDomainData(this.buf);
+      n.state = speakingStep(n.state, n.muted || this.deaf ? 0 : rmsLevel(this.buf), now);
       if (n.state.open) speaking[id] = true;
     }
     const key = Object.keys(speaking).sort().join(",");
@@ -340,8 +340,15 @@ export class Playback {
 
 /** Standalone live meter for the mic test in the voice settings. */
 export async function startMicTest(s: MicSettings, onLevel: (percent: number) => void): Promise<() => void> {
+  // The context is made before the first await (iPhones need that inside the click), so close it if the mic fails.
   const ctx = createAudioContext();
-  const stream = await openMic(s);
+  let stream: MediaStream;
+  try {
+    stream = await openMic(s);
+  } catch (e) {
+    void ctx.close().catch(() => {});
+    throw e;
+  }
   const source = ctx.createMediaStreamSource(stream);
   const analyser = ctx.createAnalyser();
   analyser.fftSize = 1024;

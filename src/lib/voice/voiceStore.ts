@@ -11,7 +11,7 @@ import type { Participant, VoiceChannels } from "./types";
 import { readVoiceSettings } from "./voiceSettings";
 import { playVoiceSound } from "./voiceSounds";
 
-export type VoicePhase = "idle" | "joining" | "connected" | "reconnecting" | "failed";
+type VoicePhase = "idle" | "joining" | "connected" | "reconnecting" | "failed";
 
 export interface UserPref {
   volume: number;
@@ -24,7 +24,7 @@ export interface Announcement {
   userId?: string;
 }
 
-export interface VoiceState {
+interface VoiceState {
   /** Live participants of every voice channel in the open server (GET state once per connect, then events). */
   channels: VoiceChannels;
   maxParticipants: number;
@@ -93,11 +93,17 @@ export const findParticipant = (channels: VoiceChannels, userId: string): Partic
   return null;
 };
 
-/** Session ids to pull: everyone else in my channel who has one. */
-export const remoteSessions = (channels: VoiceChannels, channelId: string, meId: string): string[] =>
-  (channels[channelId] ?? []).filter((p) => p.userId !== meId && p.sessionId).map((p) => p.sessionId);
+/**
+ * Session ids to pull: everyone else in my channel who has one and may be heard. The server refuses a whole pull
+ * batch that names a server-muted (or no-speak) person, or comes from a server-deafened listener, so they are left out.
+ */
+export const remoteSessions = (channels: VoiceChannels, channelId: string, meId: string): string[] => {
+  const list = channels[channelId] ?? [];
+  if (list.some((p) => p.userId === meId && p.srvDeafened)) return [];
+  return list.filter((p) => p.userId !== meId && p.sessionId && !p.srvMuted).map((p) => p.sessionId);
+};
 
-export interface TalkInputs {
+interface TalkInputs {
   selfMuted: boolean;
   selfDeafened: boolean;
   srvMuted: boolean;
@@ -179,6 +185,7 @@ function loadPrefs(): Record<string, UserPref> {
     return {};
   }
 }
+const isDefaultPref = (p: UserPref) => p.volume === 100 && !p.muted;
 function savePrefs(prefs: Record<string, UserPref>) {
   try {
     localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
@@ -325,7 +332,8 @@ export async function joinVoice(channelId: string, reuse?: AudioContext): Promis
   const uid = g.meId;
   if (!guildId || !uid) return;
   if (session?.channelId === channelId && session.guildId === guildId) return;
-  const ctx = reuse ?? voiceDeps.createContext();
+  // Switching channels reuses the running AudioContext (a second one per switch would leak, and may start suspended).
+  const ctx = reuse ?? session?.ctx ?? voiceDeps.createContext();
   if (session) teardown(true, true);
   const my = ++gen;
   set({ phase: "joining", channelId, error: null, notConfigured: false, speaking: {} });
@@ -350,6 +358,7 @@ export async function joinVoice(channelId: string, reuse?: AudioContext): Promis
   }
   if (my !== gen) {
     mic.stop();
+    void ctx.close().catch(() => {});
     return;
   }
   let joined;
@@ -361,6 +370,7 @@ export async function joinVoice(channelId: string, reuse?: AudioContext): Promis
   }
   if (my !== gen) {
     mic.stop();
+    void ctx.close().catch(() => {});
     void voiceDeps.api.voiceLeave(guildId).catch(() => {});
     return;
   }
@@ -468,7 +478,9 @@ export function setUserPref(userId: string, patch: Partial<UserPref>): void {
     ...patch,
     volume: Math.min(200, Math.max(0, Math.round((patch.volume ?? cur.volume) / 5) * 5)),
   };
+  // Back at the defaults: forget the person, so the stored list only holds real choices.
   const userPrefs = { ...state.userPrefs, [userId]: next };
+  if (isDefaultPref(next)) delete userPrefs[userId];
   savePrefs(userPrefs);
   set({ userPrefs });
   session?.playback.setUser(userId, next.volume, next.muted);
@@ -538,5 +550,10 @@ guildHooks.open.add((guildId) => {
 });
 guildHooks.close.add((guildId) => {
   if (session && session.guildId === guildId) teardown(true);
+  else if (!session && state.phase === "joining") {
+    // A join still opening the microphone or asking the server: cancel it (it cleans up when it notices).
+    gen++;
+    set({ phase: "idle", channelId: null });
+  }
   set({ channels: {}, error: null, notConfigured: false });
 });

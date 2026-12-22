@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { can, P } from "../../../shared/permissions";
 import type { Structure } from "../../../shared/types/guilds";
 import { useDynamicT } from "../../i18n/core";
@@ -10,7 +10,7 @@ import { HeadphonesOffIcon } from "./VoiceIcons";
 
 type UserLite = { displayName?: string; username?: string };
 
-export interface ModRights {
+interface ModRights {
   mute: boolean;
   deafen: boolean;
   move: boolean;
@@ -210,7 +210,14 @@ export function VoiceParticipantList({
 /** Store-connected list for one channel in the tree. */
 export function VoiceParticipants({ channelId, channelName }: { channelId: string; channelName: string }) {
   const participants = useVoice((s) => s.channels[channelId]);
-  const speaking = useVoice((s) => s.speaking);
+  // A string, so only a change among THIS channel's speakers re-renders (the speaking map changes often).
+  const speakingKey = useVoice((s) =>
+    (s.channels[channelId] ?? [])
+      .filter((p) => s.speaking[p.userId])
+      .map((p) => p.userId)
+      .join(","),
+  );
+  const speaking = useMemo(() => Object.fromEntries(speakingKey.split(",").map((id) => [id, true])), [speakingKey]);
   const prefs = useVoice((s) => s.userPrefs);
   const users = useGuilds((s) => s.users);
   const meId = useGuilds((s) => s.meId);
