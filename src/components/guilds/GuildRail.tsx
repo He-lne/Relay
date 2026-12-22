@@ -1,6 +1,8 @@
 import type { GuildSummary } from "../../../shared/types/guilds";
 import { useDynamicT } from "../../i18n/core";
+import { useGuilds } from "../../lib/guilds/guildStore";
 import { guildInitials } from "../../lib/guilds/shellActions";
+import { UnreadBadge } from "./ChannelTree";
 import { ChatIcon, PlusIcon } from "../ui";
 
 const tile =
@@ -21,6 +23,9 @@ export function GuildRail({
   onDms: () => void;
 }) {
   const t = useDynamicT();
+  // Only the open server's unread state is known (the others are fetched when opened).
+  const unread = useGuilds((s) => s.structure?.channels.reduce((n, c) => n + c.unread, 0) ?? 0);
+  const mentions = useGuilds((s) => s.structure?.channels.reduce((n, c) => n + c.mentions, 0) ?? 0);
   return (
     <nav
       aria-label={t("guild.shell.rail")}
@@ -50,6 +55,11 @@ export function GuildRail({
               >
                 {guildInitials(g.name)}
               </button>
+              {on && (mentions > 0 || unread > 0) && (
+                <span className="pointer-events-none absolute -end-1 -bottom-1 flex">
+                  {mentions > 0 ? <UnreadBadge count={mentions} mention /> : <UnreadBadge count={unread} />}
+                </span>
+              )}
             </li>
           );
         })}

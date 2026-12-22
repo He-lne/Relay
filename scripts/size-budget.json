@@ -1,6 +1,6 @@
 {
-  "note": "Bundle budget for the main JS chunk (dist/client/assets/index-*.js). Baseline 2026-12-21: 496 kB raw, 146 kB gzip. After Phase 0 step 5: 449 kB raw, 131 kB gzip. Phase 0 step 9: 460.2 kB raw (string-pack loader in i18n core), budget raw raised 2 kB. Phase 1: 462.0 kB raw / 134.8 gzip (auth v2, recovery key, safety numbers), budget raised 4 kB / 2 kB gzip. Target: 180000 bytes gzip total (lower this as phases land).",
-  "mainJsBytes": 466000,
-  "mainJsGzipBytes": 137000,
+  "note": "Budget for the initial JS: main chunk plus its static imports (scripts/size.mjs). Before 2026-12-22 only index-*.js was measured (466 kB raw / 137 kB gzip), which let the bundler move shared code between chunks and fake growth. Re-baselined at Phase 7 on the same code: 514.0 kB raw / 153.0 kB gzip, budget set 6 kB / 2 kB above. Target: 180000 bytes gzip total.",
+  "mainJsBytes": 520000,
+  "mainJsGzipBytes": 155000,
   "targetGzipBytes": 180000
 }

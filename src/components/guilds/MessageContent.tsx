@@ -2,6 +2,7 @@ import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { useDynamicT } from "../../i18n/core";
 import { useGuilds } from "../../lib/guilds/guildStore";
 import { parseMarkdown, safeHref, type Block, type Inline } from "../../lib/guilds/markdown";
+import { shownName } from "../../lib/guilds/names";
 import { settingsStore } from "../../lib/settingsStore";
 
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500";
@@ -109,7 +110,7 @@ export function MessageContent({ text }: { text: string }) {
           const mine = x.id === meId;
           return (
             <span key={i} data-mention="user" className={`${CHIP} ${mine ? MINE : OTHER}`}>
-              @{u ? u.displayName || u.username || unknown : unknown}
+              @{shownName(u, unknown)}
             </span>
           );
         }

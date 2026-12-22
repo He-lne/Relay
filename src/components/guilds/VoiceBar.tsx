@@ -1,3 +1,4 @@
+import { shownName } from "../../lib/guilds/names";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { P } from "../../../shared/permissions";
@@ -57,7 +58,7 @@ export function VoiceRuntime() {
   let text = "";
   if (announcement) {
     const u = announcement.userId ? users[announcement.userId] : undefined;
-    const name = u?.displayName || u?.username || t("guild.voice.unknownUser");
+    const name = shownName(u, t("guild.voice.unknownUser"));
     if (announcement.kind === "joined") text = t("guild.voice.live.joined", { name });
     else if (announcement.kind === "left") text = t("guild.voice.live.left", { name });
     else if (announcement.kind === "connected") text = t("guild.voice.live.connected", { name: channelName });

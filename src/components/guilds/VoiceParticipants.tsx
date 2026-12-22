@@ -1,3 +1,4 @@
+import { shownName } from "../../lib/guilds/names";
 import { useMemo, useState } from "react";
 import { can, P } from "../../../shared/permissions";
 import type { Structure } from "../../../shared/types/guilds";
@@ -8,7 +9,7 @@ import { moderateMember, setUserPref, useVoice, type UserPref } from "../../lib/
 import { MicOffIcon, MoreIcon } from "../ui";
 import { HeadphonesOffIcon } from "./VoiceIcons";
 
-type UserLite = { displayName?: string; username?: string };
+type UserLite = { displayName?: string; username?: string; nickname?: string | null };
 
 interface ModRights {
   mute: boolean;
@@ -72,7 +73,7 @@ export function VoiceParticipantList({
     <ul aria-label={t("guild.voice.list", { name: channelName })} className="mb-1 ms-6 space-y-0.5">
       {participants.map((p) => {
         const u = users[p.userId];
-        const name = u?.displayName || u?.username || t("guild.voice.unknownUser");
+        const name = shownName(u, t("guild.voice.unknownUser"));
         const mine = p.userId === meId;
         const isOpen = open === p.userId;
         const pref = prefs[p.userId] ?? { volume: 100, muted: false };

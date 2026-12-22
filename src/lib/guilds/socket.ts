@@ -4,6 +4,7 @@ import type { Participant } from "../voice/types";
 export type GuildEvent =
   | { type: "structure" }
   | { type: "member-join" | "member-leave"; userId: string }
+  | { type: "member-nick"; userId: string; nickname: string | null }
   | { type: "rotated"; channelId: string; epoch: number }
   | { type: "message" | "edit"; message: GuildMessage }
   | { type: "delete"; channelId: string; id: number }

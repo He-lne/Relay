@@ -301,8 +301,19 @@ export const api = {
   iceServers: () => request<{ iceServers: RTCIceServer[]; relay: boolean }>("/api/calls/ice"),
 
   account: {
-    update: (data: { displayName?: string; bio?: string; statusText?: string; settings?: Partial<Settings> }) =>
-      request<{ user: Me }>("/api/account", { method: "PATCH", body: data }),
+    update: (data: {
+      displayName?: string;
+      bio?: string;
+      /** null clears an optional field. */
+      statusText?: string | null;
+      statusEmoji?: string | null;
+      /** Epoch ms, in the future, at most 30 days ahead. */
+      statusExpiresAt?: number | null;
+      pronouns?: string | null;
+      bannerColor?: string | null;
+      profileAccent?: string | null;
+      settings?: Partial<Settings>;
+    }) => request<{ user: Me }>("/api/account", { method: "PATCH", body: data }),
     uploadAvatar: (file: Blob) => request<{ user: Me }>("/api/account/avatar", { method: "PUT", raw: file }),
     removeAvatar: () => request<{ user: Me }>("/api/account/avatar", { method: "DELETE", body: {} }),
     changePassword: (body: ChangePasswordV2Body) =>

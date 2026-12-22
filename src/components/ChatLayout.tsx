@@ -27,6 +27,7 @@ import { shouldRefreshRooms } from "../lib/roomsSync";
 import { useT } from "../i18n";
 import { loadSettingsStrings } from "../i18n/settingsStrings";
 import { loadGuildStrings } from "../i18n/guildStrings";
+import { loadSocialStrings } from "../i18n/socialStrings";
 import { roomTitle } from "./RoomAvatar";
 import { Sidebar } from "./sidebar/Sidebar";
 import { ChatIcon, KeyIcon, LockIcon, Logo, WrenchIcon, XIcon } from "./ui";
@@ -42,7 +43,7 @@ const SettingsDialog = lazy(async () => {
 });
 /** Servers: the whole area, its code and its strings load together on first open. */
 const GuildShell = lazy(async () => {
-  const [m] = await Promise.all([import("./guilds/GuildShell"), loadGuildStrings()]);
+  const [m] = await Promise.all([import("./guilds/GuildShell"), loadGuildStrings(), loadSocialStrings()]);
   return { default: m.GuildShell };
 });
 const CallScreen = lazy(() => import("./CallScreen").then((m) => ({ default: m.CallScreen })));
@@ -720,7 +721,15 @@ function postCallRecord(roomId: string, call: CallInfo) {
 /** Sound + notification for a message in a chat you're not looking at. Do Not Disturb silences everything but security alerts. */
 function notify(me: Me, from: string, body: string, onClick: () => void, important = false) {
   if (me.settings.presence === "dnd" && !important) return;
-  if (me.settings.sounds) playMessageSound();
+  // Global notification preferences (Phase 7c): "nothing" and quiet hours silence chats too; security alerts always pass.
+  void import("../lib/notify/dmGate").then(({ dmGate }) => {
+    const gate = dmGate(important);
+    if (!gate.silent) deliver(me, from, body, onClick, gate.volume);
+  });
+}
+
+function deliver(me: Me, from: string, body: string, onClick: () => void, volume: number) {
+  if (me.settings.sounds) playMessageSound(volume);
   if (!me.settings.notifications || !("Notification" in window) || Notification.permission !== "granted") return;
   if (document.visibilityState === "visible" && document.hasFocus()) return;
   const text = me.settings.notificationPreview ? plainText(body) : "New message";

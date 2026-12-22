@@ -36,7 +36,7 @@ vi.mock("../socket", () => ({
   },
 }));
 
-import { initGuilds, loadPins, openChannel, openGuild, resetGuilds, togglePin } from "../guildStore";
+import { guildSnapshot, initGuilds, loadPins, openChannel, openGuild, resetGuilds, togglePin } from "../guildStore";
 
 const chan = (id: string) => ({ id, name: id, type: "text", categoryId: null, position: 0, unread: 0, lastReadId: 0 });
 const structure = { channels: [chan("a"), chan("b")], categories: [], roles: [], me: {} };
@@ -149,5 +149,32 @@ describe("guildStore network behaviour", () => {
     expect(h.api.unpin).toHaveBeenCalledWith("g1", "a", 1);
     await togglePin("a", 1);
     expect(h.api.pin).toHaveBeenCalledWith("g1", "a", 1);
+  });
+
+  it("merges nicknames into users on load and follows member-nick events (set, change, clear)", async () => {
+    h.api.members.mockResolvedValue({
+      members: [
+        { userId: "u1", joinedAt: 1, roleIds: [], nickname: null },
+        { userId: "u2", joinedAt: 2, roleIds: [], nickname: "Annie" },
+      ],
+      users: [
+        { id: "u1", username: "me", displayName: "Me", x25519: null, ed25519: null },
+        { id: "u2", username: "ana", displayName: "Ana", x25519: null, ed25519: null },
+      ],
+    });
+    await openGuild("g1");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(guildSnapshot().users.u2.nickname).toBe("Annie");
+    expect(guildSnapshot().users.u1.nickname).toBeNull();
+    h.sock.handlers!.onEvent({ type: "member-nick", userId: "u1", nickname: "Boss" });
+    await flush();
+    expect(guildSnapshot().users.u1.nickname).toBe("Boss");
+    expect(guildSnapshot().members.find((x) => x.userId === "u1")?.nickname).toBe("Boss");
+    h.sock.handlers!.onEvent({ type: "member-nick", userId: "u2", nickname: null });
+    await flush();
+    expect(guildSnapshot().users.u2.nickname).toBeNull();
+    h.sock.handlers!.onEvent({ type: "member-nick", userId: "ghost", nickname: "x" });
+    await flush();
+    expect(guildSnapshot().users.ghost).toBeUndefined();
   });
 });

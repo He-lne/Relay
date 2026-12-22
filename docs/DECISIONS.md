@@ -68,3 +68,4 @@
 ## Phase 7 scope
 
 - Shipped: theme builder + accessibility options, profile fields and per-server nickname, notification levels for servers, region and device options. Deferred (listed in BLOCKED.md): local fonts, scheduled themes, per-channel wallpapers, custom emoji/stickers, slash commands, saved replies, translate, shortcut editor, banner images/animated avatars (R2 asset cost needs an audit), activity line, birthday, email digest. Why: only settings with real behaviour ship; each deferred item needs infrastructure or its own audit.
+- 2026-12-22: size gate now measures main + static imports (514.0/153.0 kB baseline, budget 520/155); the old main-only number moved with chunk splitting, no real growth in Phase 7.

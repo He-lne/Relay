@@ -1,30 +1,136 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { PROFILE_LIMITS } from "../../../shared/profile";
+import { normalizeHex } from "../../../shared/theme/contrast";
 import { LIMITS, type Me } from "../../../shared/types";
+import { loadSocialStrings } from "../../i18n/socialStrings";
+import { liveStatus, presetExpiry, useStatusClock, type ExpiryPreset } from "../../lib/profileStatus";
+import { ProfileView } from "../guilds/ProfileView";
 import { api } from "../../lib/api";
 import { prepareAvatar } from "../../lib/media";
 import { useDynamicT } from "../../i18n";
 import { Avatar, CameraIcon, Spinner } from "../ui";
 import { inputClass, primaryButton, type Status, errText, StatusLine } from "./settingsShared";
 
+/** Small built-in set (a picker for the one emoji of a status; each is a single grapheme). */
+export const STATUS_EMOJI = [
+  "😀",
+  "😊",
+  "😴",
+  "🎮",
+  "📚",
+  "💻",
+  "🎧",
+  "🍕",
+  "☕",
+  "🏖️",
+  "🤒",
+  "🚗",
+  "🎉",
+  "💤",
+  "🔥",
+  "❤️",
+  "✈️",
+  "🏃",
+];
+const PRESETS: ExpiryPreset[] = ["30m", "1h", "4h", "today", "never"];
+
+/** Shape of a profile save: only what changed, null clears. Pure so it can be tested. */
+export function profilePatch(
+  me: Pick<Me, "displayName" | "bio" | "pronouns" | "bannerColor" | "profileAccent">,
+  f: {
+    displayName: string;
+    bio: string;
+    pronouns: string;
+    banner: string;
+    accent: string;
+    status?: { text: string; emoji: string; preset: ExpiryPreset };
+  },
+  now: number,
+) {
+  const patch: Parameters<typeof api.account.update>[0] = {};
+  if (f.displayName.trim() && f.displayName.trim() !== me.displayName) patch.displayName = f.displayName;
+  if (f.bio.trim() !== me.bio) patch.bio = f.bio;
+  if (f.pronouns.trim() !== (me.pronouns ?? "")) patch.pronouns = f.pronouns.trim() || null;
+  const banner = normalizeHex(f.banner);
+  if (banner !== (me.bannerColor ?? null)) patch.bannerColor = banner;
+  const accent = normalizeHex(f.accent);
+  if (accent !== (me.profileAccent ?? null)) patch.profileAccent = accent;
+  if (f.status) {
+    const text = f.status.text.trim();
+    const has = !!(text || f.status.emoji);
+    patch.statusText = text || null;
+    patch.statusEmoji = f.status.emoji || null;
+    patch.statusExpiresAt = has ? presetExpiry(f.status.preset, now) : null;
+  }
+  return patch;
+}
+
 export function ProfileTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) => void }) {
   const t = useDynamicT();
   const [displayName, setDisplayName] = useState(me.displayName);
   const [bio, setBio] = useState(me.bio);
+  const [pronouns, setPronouns] = useState(me.pronouns ?? "");
+  const [banner, setBanner] = useState(me.bannerColor ?? "");
+  const [accent, setAccent] = useState(me.profileAccent ?? "");
+  const [statusText, setStatusText] = useState(me.statusText ?? "");
+  const [statusEmoji, setStatusEmoji] = useState(me.statusEmoji ?? "");
+  const [preset, setPreset] = useState<ExpiryPreset>("4h");
+  const [statusDirty, setStatusDirty] = useState(false);
+  useEffect(() => void loadSocialStrings(), []);
+  // The status clears on screen when it expires (no polling: one timer to the nearest expiry).
+  const now = useStatusClock([me.statusExpiresAt]);
+  const current = liveStatus(me, now);
+  useEffect(() => {
+    if (me.statusExpiresAt && me.statusExpiresAt <= now && (me.statusText || me.statusEmoji)) {
+      onMeUpdated({ ...me, statusText: "", statusEmoji: null, statusExpiresAt: null });
+      setStatusText("");
+      setStatusEmoji("");
+    }
+  }, [now, me, onMeUpdated]);
   const [busy, setBusy] = useState<"save" | "avatar" | null>(null);
   const [status, setStatus] = useState<Status>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const changed = (displayName.trim() !== me.displayName && displayName.trim() !== "") || bio.trim() !== me.bio;
+  const badBanner = banner !== "" && !normalizeHex(banner);
+  const badAccent = accent !== "" && !normalizeHex(accent);
+  const patch = profilePatch(
+    me,
+    {
+      displayName,
+      bio,
+      pronouns,
+      banner,
+      accent,
+      status: statusDirty ? { text: statusText, emoji: statusEmoji, preset } : undefined,
+    },
+    Date.now(),
+  );
+  const changed = Object.keys(patch).length > 0 && !badBanner && !badAccent;
 
   async function save(e: FormEvent) {
     e.preventDefault();
     setBusy("save");
     setStatus(null);
     try {
-      const { user } = await api.account.update({ displayName, bio });
+      const { user } = await api.account.update(
+        profilePatch(
+          me,
+          {
+            displayName,
+            bio,
+            pronouns,
+            banner,
+            accent,
+            status: statusDirty ? { text: statusText, emoji: statusEmoji, preset } : undefined,
+          },
+          Date.now(),
+        ),
+      );
       onMeUpdated(user);
       setDisplayName(user.displayName);
       setBio(user.bio);
+      setPronouns(user.pronouns ?? "");
+      setStatusDirty(false);
       setStatus({ kind: "success", text: t("tab.profile.saved") });
     } catch (err) {
       setStatus({ kind: "error", text: errText(err) });
@@ -128,7 +234,7 @@ export function ProfileTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) 
         <span className="mb-1.5 flex justify-between text-sm font-medium">
           {t("tab.profile.bio")}
           <span className="font-normal text-zinc-500 tabular-nums dark:text-zinc-400">
-            {bio.length}/{LIMITS.bioMax}
+            {bio.length}/{PROFILE_LIMITS.bioMax}
           </span>
         </span>
         <textarea
@@ -136,10 +242,146 @@ export function ProfileTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) 
           rows={3}
           value={bio}
           onChange={(e) => setBio(e.target.value)}
-          maxLength={LIMITS.bioMax}
+          maxLength={PROFILE_LIMITS.bioMax}
           placeholder={t("tab.profile.bioPlaceholder")}
+          aria-describedby="profile-bio-help"
+        />
+        <span id="profile-bio-help" className="mt-1 block text-xs text-zinc-600 dark:text-zinc-300">
+          {t("social.profile.bioHelp")}
+        </span>
+      </label>
+      <label className="block">
+        <span className="mb-1.5 block text-sm font-medium">{t("social.profile.pronouns")}</span>
+        <input
+          className={inputClass}
+          value={pronouns}
+          onChange={(e) => setPronouns(e.target.value)}
+          maxLength={PROFILE_LIMITS.pronounsMax}
+          placeholder={t("social.profile.pronounsPlaceholder")}
         />
       </label>
+
+      <fieldset className="space-y-3 rounded-2xl bg-zinc-50 p-4 dark:bg-zinc-800/60">
+        <legend className="px-1 text-sm font-semibold">{t("social.profile.status")}</legend>
+        {current && (
+          <p role="status" className="text-sm text-zinc-700 dark:text-zinc-200">
+            {t("social.profile.statusNow", { status: `${current.emoji} ${current.text}`.trim() })}
+            {me.statusExpiresAt
+              ? " · " + t("social.profile.statusUntil", { time: new Date(me.statusExpiresAt).toLocaleString() })
+              : ""}
+          </p>
+        )}
+        <label className="block">
+          <span className="mb-1.5 flex justify-between text-sm font-medium">
+            {t("social.profile.statusText")}
+            <span className="font-normal text-zinc-600 tabular-nums dark:text-zinc-300">
+              {[...statusText].length}/{PROFILE_LIMITS.statusTextMax}
+            </span>
+          </span>
+          <input
+            className={inputClass}
+            value={statusText}
+            maxLength={PROFILE_LIMITS.statusTextMax * 2}
+            onChange={(e) => {
+              setStatusText([...e.target.value].slice(0, PROFILE_LIMITS.statusTextMax).join(""));
+              setStatusDirty(true);
+            }}
+            placeholder={t("social.profile.statusPlaceholder")}
+          />
+        </label>
+        <div role="group" aria-label={t("social.profile.statusEmoji")}>
+          <span className="mb-1 block text-sm font-medium">{t("social.profile.statusEmoji")}</span>
+          <div className="flex flex-wrap gap-1">
+            {STATUS_EMOJI.map((e) => (
+              <button
+                key={e}
+                type="button"
+                aria-pressed={statusEmoji === e}
+                aria-label={e}
+                onClick={() => {
+                  setStatusEmoji(statusEmoji === e ? "" : e);
+                  setStatusDirty(true);
+                }}
+                className={`flex size-11 items-center justify-center rounded-xl text-xl ring-1 transition ${
+                  statusEmoji === e
+                    ? "bg-accent/15 ring-2 ring-accent"
+                    : "ring-zinc-200 hover:bg-zinc-100 dark:ring-zinc-700 dark:hover:bg-zinc-800"
+                }`}
+              >
+                {e}
+              </button>
+            ))}
+          </div>
+        </div>
+        <label className="block">
+          <span className="mb-1.5 block text-sm font-medium">{t("social.profile.expires")}</span>
+          <select
+            className={`${inputClass} min-h-11`}
+            value={preset}
+            onChange={(e) => {
+              setPreset(e.target.value as ExpiryPreset);
+              setStatusDirty(true);
+            }}
+          >
+            {PRESETS.map((p) => (
+              <option key={p} value={p}>
+                {t(`social.profile.expires.${p}`)}
+              </option>
+            ))}
+          </select>
+        </label>
+        {(statusText || statusEmoji || current) && (
+          <button
+            type="button"
+            onClick={() => {
+              setStatusText("");
+              setStatusEmoji("");
+              setStatusDirty(true);
+            }}
+            className="min-h-11 rounded-xl px-3 text-sm font-medium text-accent-fg ring-1 ring-accent/30 hover:bg-accent/10"
+          >
+            {t("social.profile.statusClear")}
+          </button>
+        )}
+      </fieldset>
+
+      <fieldset className="space-y-3 rounded-2xl bg-zinc-50 p-4 dark:bg-zinc-800/60">
+        <legend className="px-1 text-sm font-semibold">{t("social.profile.colours")}</legend>
+        <ColourField
+          label={t("social.profile.banner")}
+          value={banner}
+          onChange={setBanner}
+          bad={badBanner}
+          fallback="#52525b"
+        />
+        <ColourField
+          label={t("social.profile.accent")}
+          value={accent}
+          onChange={setAccent}
+          bad={badAccent}
+          fallback="#4f46e5"
+        />
+        <div>
+          <p className="mb-1.5 text-sm font-medium">{t("social.profile.preview")}</p>
+          <ProfileView
+            bannerColor={normalizeHex(banner)}
+            accent={normalizeHex(accent)}
+            avatar={<Avatar name={me.displayName} seed={me.id} user={me} size="lg" />}
+            name={displayName.trim() || me.displayName}
+            username={me.username}
+            pronouns={pronouns.trim() || null}
+            status={
+              statusDirty
+                ? statusText.trim() || statusEmoji
+                  ? { text: statusText.trim(), emoji: statusEmoji }
+                  : null
+                : current
+            }
+            bio={bio.trim() ? <p className="text-sm break-words whitespace-pre-wrap">{bio.trim()}</p> : null}
+            dark={document.documentElement.classList.contains("dark")}
+          />
+        </div>
+      </fieldset>
       <StatusLine status={status} />
       <div className="flex justify-end">
         <button type="submit" disabled={!changed || busy !== null} className={primaryButton}>
@@ -152,3 +394,59 @@ export function ProfileTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) 
 }
 
 // ---------- Saving settings ----------
+
+/** A colour as a picker plus a hex field (#rgb or #rrggbb); empty means "none". */
+function ColourField({
+  label,
+  value,
+  onChange,
+  bad,
+  fallback,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  bad: boolean;
+  fallback: string;
+}) {
+  const t = useDynamicT();
+  return (
+    <div>
+      <span className="mb-1.5 block text-sm font-medium">{label}</span>
+      <div className="flex items-center gap-2">
+        <input
+          type="color"
+          aria-label={t("social.profile.pick", { name: label })}
+          value={normalizeHex(value) ?? fallback}
+          onChange={(e) => onChange(e.target.value)}
+          className="size-11 shrink-0 cursor-pointer rounded-xl border border-zinc-200 bg-transparent p-1 dark:border-zinc-700"
+        />
+        <input
+          className={inputClass}
+          value={value}
+          onChange={(e) => onChange(e.target.value.trim())}
+          maxLength={7}
+          spellCheck={false}
+          dir="ltr"
+          aria-label={t("social.profile.hex", { name: label })}
+          aria-invalid={bad || undefined}
+          placeholder="#rrggbb"
+        />
+        {value && (
+          <button
+            type="button"
+            onClick={() => onChange("")}
+            className="min-h-11 shrink-0 rounded-xl px-3 text-sm font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800"
+          >
+            {t("social.profile.none")}
+          </button>
+        )}
+      </div>
+      {bad && (
+        <p role="alert" className="mt-1 text-xs text-red-700 dark:text-red-300">
+          {t("social.profile.hexBad")}
+        </p>
+      )}
+    </div>
+  );
+}

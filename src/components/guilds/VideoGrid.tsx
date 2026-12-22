@@ -1,3 +1,4 @@
+import { shownName } from "../../lib/guilds/names";
 import type { ReactNode } from "react";
 import { useState, useSyncExternalStore } from "react";
 import { useDynamicT } from "../../i18n/core";
@@ -193,7 +194,7 @@ export function VideoStage() {
   for (const pr of people ?? []) {
     if (!pr.sessionId || pr.sessionId === me?.sessionId) continue;
     const u = users[pr.userId];
-    const name = u?.displayName || u?.username || t("guild.voice.unknownUser");
+    const name = shownName(u, t("guild.voice.unknownUser"));
     for (const kind of ["screen", "camera"] as const) {
       if (!pr.media?.some((m) => m.kind === kind)) continue;
       const key = tileKey(pr.sessionId, kind);

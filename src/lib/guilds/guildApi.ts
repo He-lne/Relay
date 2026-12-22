@@ -28,6 +28,9 @@ export const guildApi = {
   transfer: (id: string, userId: string) => request<{ ok: true }>(`${g(id)}/owner`, body("POST", { userId })),
 
   members: (id: string) => request<{ members: MemberEntry[]; users: MemberUser[] }>(`${g(id)}/members`),
+  /** Self always; others need manageRoles and rank. 409 code "nickname_taken", 429 when rate limited. */
+  setNickname: (id: string, userId: string, nickname: string | null) =>
+    request<{ nickname: string | null }>(`${g(id)}/members/${userId}/nickname`, body("PATCH", { nickname })),
   kick: (id: string, userId: string) => request<{ ok: true }>(`${g(id)}/members/${userId}`, { method: "DELETE" }),
   setRole: (id: string, userId: string, roleId: string, add: boolean) =>
     request<{ ok: true }>(`${g(id)}/members/${userId}/roles/${roleId}`, body("PUT", { add })),

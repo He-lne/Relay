@@ -1,3 +1,4 @@
+import { shownName } from "../../lib/guilds/names";
 import { useEffect, useMemo, useState } from "react";
 import { intlLocale, useDynamicT } from "../../i18n/core";
 import { getSearchIndex, searchIndexEnabled } from "../../lib/guilds/searchIndex";
@@ -31,7 +32,7 @@ export function SearchPanel({ onClose, onPicked }: { onClose: () => void; onPick
     return {
       namesOf: (id: string) => {
         const u = users[id];
-        return u ? [u.username, u.displayName].filter(Boolean) : [];
+        return u ? [u.username, u.displayName, u.nickname].filter((x): x is string => !!x) : [];
       },
       channelName: (id: string) => names.get(id) ?? "",
     };
@@ -128,7 +129,7 @@ export function SearchPanel({ onClose, onPicked }: { onClose: () => void; onPick
                     >
                       <span className="flex flex-wrap items-baseline gap-x-2 text-xs text-zinc-500 dark:text-zinc-400">
                         <span className="font-semibold text-zinc-800 dark:text-zinc-100">
-                          {u?.displayName || u?.username || t("guild.search.unknownUser")}
+                          {shownName(u, t("guild.search.unknownUser"))}
                         </span>
                         <span>{ch ? t("guild.search.in", { channel: ch }) : t("guild.search.unknownChannel")}</span>
                         <time dateTime={new Date(m.createdAt).toISOString()}>{dateFmt.format(m.createdAt)}</time>

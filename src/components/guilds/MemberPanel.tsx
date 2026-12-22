@@ -13,10 +13,13 @@ import {
   viewerContext,
 } from "../../lib/guilds/manageActions";
 import { acceptChange } from "../../lib/guilds/pins";
+import { openProfileCard } from "../../lib/guilds/profileCard";
+import { liveStatus, useStatusClock } from "../../lib/profileStatus";
 import { PopMenu, type MenuItem } from "../Dialogs";
 import { AlertIcon, Avatar, MoreIcon, SearchIcon, XIcon } from "../ui";
 import { ConfirmDialog, ErrorLine, errorText } from "./dialogs";
 
+const NicknameDialog = lazy(() => import("./NicknameDialog").then((m) => ({ default: m.NicknameDialog })));
 const SafetyNumberDialog = lazy(() => import("../SafetyNumberDialog").then((m) => ({ default: m.SafetyNumberDialog })));
 
 const hasBit = (perms: number, bit: number) => (perms & bit) === bit;
@@ -37,6 +40,7 @@ export function MemberPanel({ onClose }: { onClose?: () => void }) {
   const [menu, setMenu] = useState<{ member: MemberEntry; at: { x: number; y: number } } | null>(null);
   const [confirm, setConfirm] = useState<{ kind: "kick" | "ban"; userId: string } | null>(null);
   const [compare, setCompare] = useState<string | null>(null);
+  const [nick, setNick] = useState<string | null>(null);
   const [accepted, setAccepted] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
 
@@ -53,11 +57,20 @@ export function MemberPanel({ onClose }: { onClose?: () => void }) {
     };
   }, [users]);
 
+  // Statuses disappear on screen when they expire.
+  const now = useStatusClock(Object.values(users).map((u) => u.statusExpiresAt));
+
   const groups = useMemo(() => {
     if (!structure) return [];
     const needle = q.trim().toLocaleLowerCase();
     const shown = needle
-      ? members.filter((m) => displayName(users[m.userId], m.userId).toLocaleLowerCase().includes(needle))
+      ? members.filter((m) =>
+          [
+            displayName(users[m.userId], m.userId),
+            users[m.userId]?.displayName ?? "",
+            users[m.userId]?.username ?? "",
+          ].some((n) => n.toLocaleLowerCase().includes(needle)),
+        )
       : members;
     return groupMembers(shown, structure.roles, users);
   }, [structure, members, users, q]);
@@ -81,6 +94,11 @@ export function MemberPanel({ onClose }: { onClose?: () => void }) {
       items.push({ label: t("guild.manage.members.compare"), onClick: () => setCompare(id) });
       items.push({ label: t("guild.manage.members.accept"), onClick: () => acceptKey(id) });
     }
+    if (isMe || (above && hasBit(perms, P.manageRoles)))
+      items.push({
+        label: t(isMe ? "social.nick.menuSelf" : "social.nick.menuOther"),
+        onClick: () => setNick(id),
+      });
     if (above && hasBit(perms, P.manageRoles)) {
       for (const r of [...structure.roles].sort((a, b) => b.position - a.position)) {
         if (!canAssignRole(ctx, r)) continue;
@@ -186,31 +204,43 @@ export function MemberPanel({ onClose }: { onClose?: () => void }) {
                     key={m.userId}
                     className="flex min-h-11 items-center gap-2 rounded-xl px-2 hover:bg-zinc-100 dark:hover:bg-zinc-800"
                   >
-                    <Avatar name={name} seed={m.userId} size="sm" />
-                    <span className="min-w-0 flex-1 text-sm">
-                      <span
-                        className="block truncate font-medium"
-                        style={g.role?.color ? { color: g.role.color } : undefined}
-                      >
-                        {name}
-                        {m.userId === meId && (
-                          <span className="ms-1 text-xs font-normal text-zinc-500">
-                            {t("guild.manage.members.you")}
-                          </span>
-                        )}
-                        {m.userId === ownerId && (
-                          <span className="ms-1 text-xs font-normal text-zinc-500">
-                            {t("guild.manage.members.owner")}
+                    <button
+                      type="button"
+                      aria-haspopup="dialog"
+                      onClick={(e) => openProfileCard(m.userId, e.currentTarget)}
+                      className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500"
+                    >
+                      <Avatar name={name} seed={m.userId} size="sm" />
+                      <span className="min-w-0 flex-1 text-sm">
+                        <span
+                          className="block truncate font-medium"
+                          style={g.role?.color ? { color: g.role.color } : undefined}
+                        >
+                          {liveStatus(users[m.userId], now)?.emoji && (
+                            <span className="me-1" aria-hidden="true" data-testid="member-status-emoji">
+                              {liveStatus(users[m.userId], now)?.emoji}
+                            </span>
+                          )}
+                          {name}
+                          {m.userId === meId && (
+                            <span className="ms-1 text-xs font-normal text-zinc-500">
+                              {t("guild.manage.members.you")}
+                            </span>
+                          )}
+                          {m.userId === ownerId && (
+                            <span className="ms-1 text-xs font-normal text-zinc-500">
+                              {t("guild.manage.members.owner")}
+                            </span>
+                          )}
+                        </span>
+                        {changed && (
+                          <span className="flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400">
+                            <AlertIcon className="size-3.5 shrink-0" />
+                            {t("guild.manage.members.keyChanged")}
                           </span>
                         )}
                       </span>
-                      {changed && (
-                        <span className="flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400">
-                          <AlertIcon className="size-3.5 shrink-0" />
-                          {t("guild.manage.members.keyChanged")}
-                        </span>
-                      )}
-                    </span>
+                    </button>
                     {items.length > 0 && (
                       <button
                         className="flex size-11 shrink-0 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-200 dark:hover:bg-zinc-700"
@@ -254,6 +284,11 @@ export function MemberPanel({ onClose }: { onClose?: () => void }) {
           onClose={() => setConfirm(null)}
           onConfirm={() => (confirm.kind === "kick" ? kickMember(confirm.userId) : banMember(confirm.userId))}
         />
+      )}
+      {nick && (
+        <Suspense fallback={null}>
+          <NicknameDialog userId={nick} self={nick === meId} onClose={() => setNick(null)} />
+        </Suspense>
       )}
       {compare && users[compare] && (
         <Suspense fallback={null}>

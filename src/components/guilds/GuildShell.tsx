@@ -1,4 +1,5 @@
 import { settingsStore } from "../../lib/settingsStore";
+import { legacy } from "../../lib/notify/dispatch";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useDynamicT } from "../../i18n/core";
 import { initGuilds, leaveGuild, openChannel, openGuild, resetGuilds, useGuilds } from "../../lib/guilds/guildStore";
@@ -21,6 +22,9 @@ import { VideoStage } from "./VideoGrid";
 import { VoiceBar, VoiceRuntime } from "./VoiceBar";
 
 const SearchPanel = lazy(() => import("./SearchPanel"));
+const ProfileCardHost = lazy(() => import("./ProfileCard").then((m) => ({ default: m.ProfileCardHost })));
+const NicknameDialog = lazy(() => import("./NicknameDialog").then((m) => ({ default: m.NicknameDialog })));
+const NotifyDialog = lazy(() => import("./NotifyDialog").then((m) => ({ default: m.NotifyDialog })));
 
 type Dlg =
   | { k: "create" }
@@ -30,7 +34,9 @@ type Dlg =
   | { k: "leave" }
   | { k: "perms"; channelId: string }
   | { k: "switcher" }
-  | { k: "search" };
+  | { k: "search" }
+  | { k: "nick" }
+  | { k: "notify"; channelId?: string };
 
 /**
  * The whole servers area: rail + channel tree | channel | members. On phones the tree is the first screen and a
@@ -41,7 +47,7 @@ export function GuildShell({
   onExit,
   joinCode,
 }: {
-  me: { id: string };
+  me: { id: string; settings?: Partial<typeof legacy> };
   onExit: () => void;
   joinCode?: string | null;
 }) {
@@ -55,6 +61,17 @@ export function GuildShell({
   const [view, setView] = useState<"tree" | "channel">("tree");
   const [members, setMembers] = useState(false);
   const [dlg, setDlg] = useState<Dlg | null>(joinCode ? { k: "join", code: joinCode } : null);
+
+  // Keep the notification resolver in step with the account toggles (Do Not Disturb, sounds, previews, desktop alerts).
+  const prefs = me.settings;
+  useEffect(() => {
+    Object.assign(legacy, {
+      presence: prefs?.presence,
+      sounds: prefs?.sounds,
+      notificationPreview: prefs?.notificationPreview,
+      notifications: prefs?.notifications,
+    });
+  }, [prefs?.presence, prefs?.sounds, prefs?.notificationPreview, prefs?.notifications]);
 
   useEffect(() => {
     let live = true;
@@ -137,6 +154,8 @@ export function GuildShell({
                 onSettings={() => setDlg({ k: "settings" })}
                 onLeave={() => setDlg({ k: "leave" })}
                 onChannelPerms={(channelId) => setDlg({ k: "perms", channelId })}
+                onNickname={() => setDlg({ k: "nick" })}
+                onNotify={(channelId) => setDlg({ k: "notify", channelId })}
               />
               <VoiceBar />
             </div>
@@ -177,6 +196,24 @@ export function GuildShell({
       )}
 
       <SearchIndexer />
+      <Suspense fallback={null}>
+        <ProfileCardHost />
+      </Suspense>
+      {dlg?.k === "nick" && (
+        <Suspense fallback={null}>
+          <NicknameDialog userId={me.id} self onClose={close} />
+        </Suspense>
+      )}
+      {dlg?.k === "notify" && guild && (
+        <Suspense fallback={null}>
+          <NotifyDialog
+            guildId={guild.id}
+            channelId={dlg.channelId}
+            title={dlg.channelId ? (structure?.channels.find((c) => c.id === dlg.channelId)?.name ?? "") : guild.name}
+            onClose={close}
+          />
+        </Suspense>
+      )}
       <VoiceRuntime />
       {dlg?.k === "search" && (
         <Suspense fallback={null}>

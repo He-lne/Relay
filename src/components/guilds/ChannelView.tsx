@@ -19,6 +19,8 @@ import {
 } from "../../lib/guilds/guildStore";
 import { createDraftSaver, loadGuildDraft } from "../../lib/guilds/guildDraftsStore";
 import { extractMentions } from "../../lib/guilds/markdown";
+import { shownName } from "../../lib/guilds/names";
+import { openProfileCard } from "../../lib/guilds/profileCard";
 import { Avatar, PinIcon, ReplyIcon, SearchIcon, XIcon } from "../ui";
 import { MentionPicker, type MentionOption } from "./MentionPicker";
 import { MessageActions } from "./MessageActions";
@@ -217,13 +219,19 @@ const MessageRow = memo(function MessageRow(p: RowProps) {
         )}
         {!p.grouped && (
           <header className="flex items-baseline gap-2">
-            <span
-              className="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100"
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              onClick={(e) => openProfileCard(m.authorId, e.currentTarget)}
+              className={
+                "-my-2.5 truncate py-2.5 text-start text-sm font-semibold text-zinc-900 hover:underline dark:text-zinc-100 " +
+                FOCUS
+              }
               style={p.nameColor ? { color: p.nameColor } : undefined}
               data-name-color={p.nameColor ? "" : undefined}
             >
               {p.name}
-            </span>
+            </button>
             <time dateTime={new Date(m.createdAt).toISOString()} className="text-xs text-zinc-500 dark:text-zinc-400">
               {p.timeFmt.format(m.createdAt)}
             </time>
@@ -469,8 +477,7 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
   };
 
   const nameOf = (id: string) => {
-    const u = users[id];
-    return u ? u.displayName || u.username || t("guild.chan.unknownUser") : t("guild.chan.unknownUser");
+    return shownName(users[id], t("guild.chan.unknownUser"));
   };
 
   // Mention suggestions for the word being typed at the caret.
@@ -493,7 +500,7 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
       for (const u of Object.values(users))
         all.push({
           key: "u" + u.id,
-          label: u.displayName || u.username,
+          label: shownName(u, ""),
           kind: "user",
           hint: u.username ? "@" + u.username : t("guild.chan.mentionMember"),
         });

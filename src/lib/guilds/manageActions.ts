@@ -9,6 +9,7 @@ import {
   type Role,
 } from "../../../shared/permissions";
 import type { MemberEntry, MemberUser, Structure } from "../../../shared/types/guilds";
+import { shownName } from "./names";
 
 /** Pure helpers for the server management UI (no I/O, no React) so the rules can be unit tested. */
 
@@ -74,8 +75,8 @@ interface MemberGroup {
   members: MemberEntry[];
 }
 
-export const displayName = (u: MemberUser | undefined, fallback: string): string =>
-  u?.displayName?.trim() || u?.username || fallback;
+/** The name shown for a member: nickname in this server, else display name, else username. */
+export const displayName = (u: MemberUser | undefined, fallback: string): string => shownName(u, fallback);
 
 /** Groups members by their highest-position role; roleless members go last. Names sorted inside each group. */
 export function groupMembers(

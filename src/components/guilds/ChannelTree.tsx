@@ -6,9 +6,11 @@ import { joinVoice, useVoice } from "../../lib/voice/voiceStore";
 import { canInvite, canManageChannels, canManageServer, channelSections } from "../../lib/guilds/shellActions";
 import { PopMenu, type MenuItem } from "../Dialogs";
 import { useDialog } from "../useDialog";
+import { useBadgeStyle } from "../../lib/notify/useNotifyPrefs";
 import { SpeakerIcon } from "./VoiceIcons";
 import { VoiceParticipants } from "./VoiceParticipants";
 import {
+  BellIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   LockIcon,
@@ -37,10 +39,20 @@ function Hash({ c }: { c: ChannelInfo }) {
 
 export function UnreadBadge({ count, mention = false }: { count: number; mention?: boolean }) {
   const t = useDynamicT();
-  if (count <= 0) return null;
+  const style = useBadgeStyle();
+  if (count <= 0 || style === "none") return null;
+  const label = mention ? t("guild.chan.mentionsBadge", { count }) : t("guild.shell.unread", { count });
+  if (style === "dot")
+    return (
+      <span
+        role="img"
+        aria-label={label}
+        className={`size-2.5 shrink-0 rounded-full ${mention ? "bg-red-700" : "ms-auto bg-accent"}`}
+      />
+    );
   return (
     <span
-      aria-label={mention ? t("guild.chan.mentionsBadge", { count }) : t("guild.shell.unread", { count })}
+      aria-label={label}
       className={`min-w-5 shrink-0 rounded-full px-1.5 py-0.5 text-center text-[0.7rem] leading-none font-semibold ${
         mention ? "bg-red-700 text-white" : "ms-auto bg-accent text-accent-ink"
       }`}
@@ -63,6 +75,8 @@ export function ChannelTree({
   onSettings,
   onLeave,
   onChannelPerms,
+  onNickname,
+  onNotify,
 }: {
   guildName: string;
   structure: Structure | null;
@@ -74,6 +88,10 @@ export function ChannelTree({
   onSettings: () => void;
   onLeave: () => void;
   onChannelPerms: (id: string) => void;
+  /** Change my nickname in this server. */
+  onNickname: () => void;
+  /** Notification settings for the server (no id) or one channel. */
+  onNotify: (channelId?: string) => void;
 }) {
   const t = useDynamicT();
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -83,7 +101,12 @@ export function ChannelTree({
   const voiceChannel = useVoice((s) => s.channelId);
   const voiceChannels = useVoice((s) => s.channels);
 
+  const [chanMenu, setChanMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const items: MenuItem[] = [];
+  if (structure) {
+    items.push({ icon: <BellIcon />, label: t("social.notify.menu"), onClick: () => onNotify() });
+    items.push({ icon: <UsersIcon />, label: t("social.nick.menu"), onClick: onNickname });
+  }
   if (canInvite(structure?.me))
     items.push({ icon: <UserPlusIcon />, label: t("guild.shell.menu.invite"), onClick: onInvite });
   if (canManageServer(structure?.me))
@@ -115,6 +138,7 @@ export function ChannelTree({
           aria-haspopup="menu"
           aria-label={t("guild.shell.serverMenu", { name: guildName })}
           disabled={items.length === 0}
+          aria-expanded={menu ? true : undefined}
           onClick={(e) => {
             const r = e.currentTarget.getBoundingClientRect();
             setMenu({ x: r.left, y: r.bottom + 4 });
@@ -177,7 +201,15 @@ export function ChannelTree({
                       const on = isVoice ? c.id === voiceChannel : c.id === activeChannel;
                       const here = voiceChannels[c.id]?.length ?? 0;
                       return (
-                        <li key={c.id} className="group flex flex-wrap items-center">
+                        <li
+                          key={c.id}
+                          className="group flex flex-wrap items-center"
+                          onContextMenu={(e) => {
+                            if (isVoice) return;
+                            e.preventDefault();
+                            setChanMenu({ id: c.id, x: e.clientX, y: e.clientY });
+                          }}
+                        >
                           <button
                             // Voice channels join on click (phone and desktop); they have no message view.
                             onClick={() => (isVoice ? void joinVoice(c.id) : onSelect(c.id))}
@@ -207,6 +239,16 @@ export function ChannelTree({
                               <UnreadBadge count={c.unread} />
                             )}
                           </button>
+                          {!isVoice && (
+                            <button
+                              onClick={() => onNotify(c.id)}
+                              aria-label={t("social.notify.channel", { name: c.name })}
+                              title={t("social.notify.channel", { name: c.name })}
+                              className={`${iconBtn} md:opacity-0 md:group-focus-within:opacity-100 md:group-hover:opacity-100`}
+                            >
+                              <BellIcon className="size-4" />
+                            </button>
+                          )}
                           {manage && (
                             <button
                               onClick={() => onChannelPerms(c.id)}
@@ -234,6 +276,14 @@ export function ChannelTree({
       </div>
 
       {menu && <PopMenu at={menu} title={guildName} items={items} onClose={() => setMenu(null)} />}
+      {chanMenu && (
+        <PopMenu
+          at={chanMenu}
+          title={structure?.channels.find((c) => c.id === chanMenu.id)?.name}
+          items={[{ icon: <BellIcon />, label: t("social.notify.menu"), onClick: () => onNotify(chanMenu.id) }]}
+          onClose={() => setChanMenu(null)}
+        />
+      )}
       {creating && structure && (
         <CreateChannelDialog
           categories={structure.categories}

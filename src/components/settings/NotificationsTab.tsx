@@ -13,6 +13,7 @@ import {
 import { playMessageSound } from "../../lib/sound";
 import { useDynamicT } from "../../i18n";
 import { DownloadIcon } from "../ui";
+import { NotifyGlobal } from "./NotifyGlobal";
 import { primaryButton, errText, useSettingSaver, SectionTitle, ToggleRow, StatusLine } from "./settingsShared";
 
 export function NotificationsTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) => void }) {
@@ -100,6 +101,8 @@ export function NotificationsTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me
         />
         <p className="text-xs text-zinc-500 dark:text-zinc-400">{t("tab.notif.muteHint")}</p>
       </section>
+
+      <NotifyGlobal />
 
       <section className="rounded-2xl bg-zinc-50 p-4 dark:bg-zinc-800/60">
         <div className="flex items-center justify-between gap-3">

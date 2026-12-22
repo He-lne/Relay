@@ -33,6 +33,17 @@ const KEYS = [
   "dateFormat",
   "lowPowerMode",
   "experimentalFlags",
+  "notifyLevel",
+  "notifySuppressEveryone",
+  "notifySuppressRoles",
+  "notifyMuteUntil",
+  "notifyQuiet",
+  "notifyQuietStart",
+  "notifyQuietEnd",
+  "notifyQuietDays",
+  "notifyQuietTz",
+  "notifyVolume",
+  "notifyBadge",
 ];
 
 function walk(dir: string, out: string[] = []): string[] {

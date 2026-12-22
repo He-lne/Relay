@@ -9,6 +9,8 @@ import type {
   Structure,
 } from "../../../shared/types/guilds";
 import { loadIdentity } from "../identity";
+import { notifyGuildMessage } from "../notify/dispatch";
+import { shownName } from "./names";
 import { guildApi, keyringApi } from "./guildApi";
 import { Keyring } from "./keyring";
 import { KeyChangedError } from "./pins";
@@ -126,6 +128,12 @@ function coalesced(fn: () => Promise<void>, wait = 300) {
   };
 }
 
+/** Users by id, each carrying this server's nickname from the member row. */
+function usersOf(roster: { members: MemberEntry[]; users: MemberUser[] }): Record<string, MemberUser> {
+  const nick = new Map(roster.members.map((m) => [m.userId, m.nickname ?? null]));
+  return Object.fromEntries(roster.users.map((u) => [u.id, { ...u, nickname: nick.get(u.id) ?? null }]));
+}
+
 const structureSync = coalesced(async () => {
   const guildId = state.activeGuild;
   if (!guildId) return;
@@ -141,7 +149,7 @@ const rosterSync = coalesced(async () => {
   const roster = await guildApi.members(guildId);
   if (gen !== generation) return;
   ring?.refreshMembers().catch(() => {});
-  set({ members: roster.members, users: Object.fromEntries(roster.users.map((u) => [u.id, u])) });
+  set({ members: roster.members, users: usersOf(roster) });
   if (state.activeChannel) void shareKeys(state.activeChannel, true);
 });
 
@@ -215,7 +223,7 @@ export async function openGuild(guildId: string): Promise<void> {
   try {
     const [structure, roster] = await Promise.all([guildApi.structure(guildId), guildApi.members(guildId)]);
     if (gen !== generation) return;
-    set({ structure, members: roster.members, users: Object.fromEntries(roster.users.map((u) => [u.id, u])) });
+    set({ structure, members: roster.members, users: usersOf(roster) });
     const first = structure.channels.find((c) => c.type !== "voice");
     if (first) await openChannel(first.id);
   } catch (e) {
@@ -351,8 +359,19 @@ async function onEvent(guildId: string, e: GuildEvent): Promise<void> {
     case "rotated":
       if (e.channelId === state.activeChannel) await openChannel(e.channelId);
       return;
+    case "member-nick": {
+      if (!state.members.some((m) => m.userId === e.userId)) return;
+      const nickname = typeof e.nickname === "string" && e.nickname ? e.nickname : null;
+      const u = state.users[e.userId];
+      set({
+        members: state.members.map((m) => (m.userId === e.userId ? { ...m, nickname } : m)),
+        users: u ? { ...state.users, [e.userId]: { ...u, nickname } } : state.users,
+      });
+      return;
+    }
     case "message": {
       const channelId = e.message.channelId;
+      announce(guildId, e.message);
       // Channels that are not open only get a badge; their messages are fetched when opened.
       if (channelId !== state.activeChannel) return bumpUnread(channelId, pingsMe(e.message));
       const [shown] = await open([e.message], channelId);
@@ -410,6 +429,32 @@ function patchMessages(channelId: string, fn: (list: ShownMessage[]) => ShownMes
 
 function patchPins(channelId: string, fn: (list: ShownMessage[]) => ShownMessage[]): void {
   set({ pins: { ...state.pins, [channelId]: fn(state.pins[channelId] ?? []) } });
+}
+
+/** Sound and desktop notification for a message from someone else, decided by the notification resolver. */
+function announce(guildId: string, m: GuildMessage): void {
+  if (!me || m.authorId === me.id) return;
+  const channel = state.structure?.channels.find((c) => c.id === m.channelId);
+  const roles = state.structure?.me.roleIds ?? [];
+  const focused = typeof document !== "undefined" && document.visibilityState === "visible" && document.hasFocus();
+  void notifyGuildMessage({
+    guildId,
+    channelId: m.channelId,
+    title: `${shownName(state.users[m.authorId], "")} · #${channel?.name ?? ""}`.replace(/^ · /, ""),
+    pings: {
+      user: !!m.mentions?.users.includes(me.id),
+      role: !!m.mentions?.roles.some((r) => roles.includes(r)),
+      everyone: !!m.mentions?.everyone,
+    },
+    focusedHere: focused && state.activeChannel === m.channelId,
+    getText: async () => {
+      const r = ring;
+      if (!r) return null;
+      if (!r.hasCurrentKey(m.channelId)) await r.load(m.channelId).catch(() => {});
+      return r.decrypt(m.channelId, m);
+    },
+    onClick: () => void openChannel(m.channelId),
+  }).catch(() => {});
 }
 
 /** True when a message from someone else pings me: by id, by one of my roles, or @everyone. */
@@ -511,6 +556,20 @@ async function fetchPins(channelId: string): Promise<void> {
   );
   if (gen !== generation) return;
   set({ pins: { ...state.pins, [channelId]: shown } });
+}
+
+/** Sets or clears a nickname (yours, or someone's you may manage) and shows it at once; the socket event confirms for others. */
+export async function setNickname(userId: string, nickname: string | null): Promise<void> {
+  const guildId = state.activeGuild;
+  if (!guildId) return;
+  const res = await guildApi.setNickname(guildId, userId, nickname);
+  if (state.activeGuild !== guildId) return;
+  const next = res.nickname ?? null;
+  const u = state.users[userId];
+  set({
+    members: state.members.map((m) => (m.userId === userId ? { ...m, nickname: next } : m)),
+    users: u ? { ...state.users, [userId]: { ...u, nickname: next } } : state.users,
+  });
 }
 
 export const sendTyping = (channelId: string) => socket?.sendTyping(channelId);

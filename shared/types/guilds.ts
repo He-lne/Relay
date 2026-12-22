@@ -78,6 +78,8 @@ export interface MemberEntry {
   userId: string;
   joinedAt: number;
   roleIds: string[];
+  /** Per-server nickname (null or absent = none). */
+  nickname?: string | null;
 }
 
 /** A member's public identity keys (base64url raw), as the server lists them. Clients pin these on first sight. */
@@ -87,6 +89,15 @@ export interface MemberUser {
   displayName: string;
   x25519: string | null;
   ed25519: string | null;
+  /** Public profile fields carried by the members list (no bio; an expired status is already filtered out). */
+  pronouns?: string | null;
+  bannerColor?: string | null;
+  profileAccent?: string | null;
+  statusText?: string | null;
+  statusEmoji?: string | null;
+  statusExpiresAt?: number | null;
+  /** This server's nickname for them, merged in by the client from the member row. */
+  nickname?: string | null;
 }
 
 export interface GuildSummary {
