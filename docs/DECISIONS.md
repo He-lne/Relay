@@ -201,3 +201,20 @@
 - Count and size strings use plural keys and `Intl.NumberFormat` units (en, fr, ar with all Arabic plural forms).
 - PBKDF2 raised to 600k for new verifiers and the seal key, derived in parallel; see SECURITY_NOTES.md for measured latency and the short-PIN limit.
 - **Skipped (pure nits or not cheap):** Escape/Cancel in the share picker still discards the shared item (that is what Cancel means; the item expires in 10 minutes anyway). Allowing a longer passphrase instead of a 4 to 8 digit PIN (the lock screen keypad is numeric; a design change, not a fix). Re-keying existing 310k verifiers automatically (they are upgraded when the PIN is next changed; the PIN is never stored, so it cannot be done silently). `pwa.share.failed` and `pwa.share.sent` strings are now unused and left in the packs.
+
+## Phase 10 decisions (agent, 2026-12-22)
+
+- Audit agents' tests were never run before hand-over: 13 failed; triaged by hand (10 test bugs, rest real findings), see docs/PHASE10_FINDINGS.md.
+- `PEPPER` Worker secret, fail closed outside `MODE=test|dev`: a pepper stored in D1 next to the hashes protects nothing against a database dump. Local runs get a generated `.dev.vars` (`scripts/dev-vars.mjs`).
+- Only `ORIGIN` is a pin variable (no `RP_ID`): rpId is its hostname, one setting cannot drift from the other.
+- TOTP sealing uses AES-GCM with a key derived from the pepper (`v1.` prefix; legacy plaintext still readable) so no migration or wipe is needed.
+- Attempt counter claims an attempt before checking the code (atomic `UPDATE ... RETURNING`): five attempts total, the fifth wrong code ends the challenge with 401.
+- Socket limits: 10 per person per server, 300 frames per 10 s per socket (typing and voice flags are far below that).
+- Upload quota keeps a separate `reserved` column (guarded `ALTER TABLE` at Guild start) instead of a migration: the DO schema is created in code.
+- With an app passcode, guild drafts live in memory only: they are synchronous plaintext today and sealing needs async crypto on every keystroke.
+- Durable Objects are not wiped at first deploy: their ids come from the old D1 and are unreachable afterwards (DEPLOY.md explains).
+- `a12-audit.spec.ts` is opt-in (`A12=1`): it is a 10 minute data collector per project, not a pass/fail test.
+- Webhook/bot name collision check runs at creation (D1 query for usernames and display names plus the Guild's nicknames), not per posted message.
+- The D1 `LIMIT 1000` on blocks in the members list is a guard; a person with more blocks than that sees extras for the rest.
+- Production dependencies pinned exactly; `npm audit fix` applied (dev chain ws -> miniflare -> wrangler).
+- DEPLOY.md recommends deleting and recreating the D1 database for the wipe (one step, nothing left behind), with DROP TABLE as the alternative.

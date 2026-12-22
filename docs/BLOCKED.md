@@ -54,3 +54,14 @@ Local/custom fonts by name, scheduled themes, per-channel wallpapers, custom ser
 - CPU per push measured only locally (0.16 ms, workerd test runtime). Re-measure on the first deploy with `wrangler tail` CPU time for a message with 25 devices; if over about 0.4 ms each, lower `PUSH_FANOUT_CAP` in `shared/push.ts` and default more servers to mentions-only.
 - No real push service is contacted by tests (fetch is mocked). Real delivery, 410 clean-up and `Retry-After` behaviour need V2 on real devices after VAPID secrets are set (`node scripts/vapid-keys.mjs`, `wrangler secret put`). Migration 0021 must be applied remotely (`npm run db:migrate:remote`) before deploying this code.
 - Admin usage page does not show the new `pushSent/pushDropped/pushDead` fields yet (they are in `readUsage().today/days`); UI is a client task.
+
+## Phase 10: not done or needs real services
+
+- **Needs a deployed site or real devices** (docs/MANUAL_TESTS.md): SFU request paths and answer shapes (`worker/realtime.ts`), egress numbers, TURN, cameras and `getDisplayMedia`, two-network matrix, real push delivery and 410 handling, push CPU at 25 devices, gateway wall time, install/update on devices, screen readers, CSP report-only soak.
+- **F5 SFU revoke** (force-close already subscribed tracks on mute/kick/timeout): not coded; needs the real pull answer shape. Documented in SECURITY.md residual risk 2.
+- **F6 not done:** splitting `src/components/guilds/dialogs.tsx` into lazy dialogs (the Servers chunk stays at its current size, initial JS is within budget); English literals in ChatLayout, CallScreen, ChatInfo and the admin screens (the A12 audit lists the untranslated strings in `ar` and `fr`); touch targets under 24 px (A12 listed 412 buttons, mostly small icon buttons in dialogs; the Saved Messages button and bare `text-zinc-400` were fixed); the per-key registry behaviour table; gradient banner contrast.
+- **A12 audit coverage:** the collector (`A12=1 npm run e2e -- e2e/a12-audit.spec.ts`, about 10 minutes per project) only produced complete data for desktop light; the guild screen timed out and later projects hit the 10 minute limit. It is now opt-in so the normal e2e run no longer takes an hour.
+- **Load test (L1)** `scripts/load/*`: not written. Run a few friends through a real session and watch `wrangler tail` and the admin Overview instead.
+- **F2 items documented instead of fixed:** legacy epoch seal poisoning (no legacy channels after the first-deploy wipe), limiters that reset on Durable Object sleep, display-name change vs nickname across servers (needs a fan-out to every server).
+- **Not run:** trufflehog, knip/depcheck, a CSP report-only soak.
+- Supply chain: dev-tool licences LGPL (sharp-libvips) and MPL-2.0 (lightningcss) are not distributed.
