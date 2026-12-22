@@ -140,7 +140,11 @@ export function VoiceBar() {
               <CameraIcon className="size-4" />
               {t("guild.video.testCamera")}
             </button>
-            {videoPanel && <CameraPanel />}
+            {videoPanel && (
+              <div className="max-h-[60dvh] overflow-y-auto">
+                <CameraPanel />
+              </div>
+            )}
           </>
         )}
       </div>
@@ -165,8 +169,8 @@ export function VoiceBar() {
       className="space-y-2 border-t border-zinc-200 bg-white p-2 dark:border-zinc-800 dark:bg-zinc-900"
     >
       {banner}
-      <div className="flex items-center gap-2">
-        <div className="min-w-0 flex-1">
+      <div className="min-w-0">
+        <div className="min-w-0">
           <p className="truncate text-sm font-semibold">{t("guild.voice.inChannel", { name: channelName })}</p>
           <p
             className={`flex items-center gap-1 text-xs ${
@@ -179,6 +183,8 @@ export function VoiceBar() {
             <span>{status}</span>
           </p>
         </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
           aria-pressed={mutedNow}
@@ -239,6 +245,16 @@ export function VoiceBar() {
           <PhoneOffIcon className="size-5" />
         </button>
       </div>
+      {(gateFor(perms, P.video) !== "ok" || gateFor(perms, P.stream) !== "ok") && (
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+          {[
+            gateFor(perms, P.video) !== "ok" ? t("guild.video.needsVideo") : "",
+            gateFor(perms, P.stream) !== "ok" ? t("guild.video.needsStream") : "",
+          ]
+            .filter(Boolean)
+            .join(" ")}
+        </p>
+      )}
       {me?.srvMuted && <p className="text-xs text-red-700 dark:text-red-400">{t("guild.voice.serverMutedYou")}</p>}
       {me?.srvDeafened && (
         <p className="text-xs text-red-700 dark:text-red-400">{t("guild.voice.serverDeafenedYou")}</p>
@@ -253,11 +269,11 @@ export function VoiceBar() {
       )}
       <p className="text-xs text-zinc-500 dark:text-zinc-400">{t("guild.voice.notice")}</p>
       {panel && (
-        <>
+        <div className="max-h-[60dvh] space-y-2 overflow-y-auto">
           <VoiceSettingsPanel />
           <CameraPanel />
           <ShareSettingsPanel />
-        </>
+        </div>
       )}
     </section>
   );
