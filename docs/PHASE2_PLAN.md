@@ -23,3 +23,16 @@ G. **Load test** `scripts/loadtest.mjs`: 30 simulated users, accelerated hour, a
 
 ## Gates
 check + e2e (1440/390, light/dark), code-slop, ui-slop, a11y, security-auditor, pen-test, semgrep, differential, sharp-edges, supply-chain, performance, load test, verification-before-completion.
+
+## Auditor corrections (cf-free-tier-auditor, applied)
+
+1. Message budget: **8,000 msgs/day** (about 25% of the 85k row budget; the rest is reads, ledger, reactions, counters). The 25k figure is withdrawn.
+2. One index only: ordering by a monotonic integer id, so a message is **2 rows** (row + (channel,id) index). Load test asserts <= 2 rows per message including ledger and counter writes.
+3. Read state: marked only on channel switch, blur, send, or at most every 60 s; kept in memory and flushed with the next message transaction (or socket close). No standalone 10 s writes.
+4. WebSocket billing: incoming WS messages bill 20:1 as DO requests, outgoing are free. Typing events throttled client-side; ping/pong via `setWebSocketAutoResponse` so heartbeats never wake the DO.
+5. Counters: no in-memory hourly flush (hibernation loses it). Usage counters are one JSON row incremented inside the message transaction (+0 rows: same row update counted once per batch), plus a flush on socket close.
+6. R2 Class A: design to ~10% = 2.6k PUTs/day. 4 MB chunks, per-user daily upload cap, thumbnail PUT counted per file.
+7. Orphans: pending uploads are rows in the Guild DO ledger; the cron reads them and deletes by key in one `delete([...])` call (<= 1000 keys), batched per run to stay under 50 subrequests. No R2 list.
+8. Chunk upload: stream `request.body` straight to R2 (no buffering, hashing or JSON); membership via a cached lookup, not a D1 query per chunk.
+9. Delete/export: messages reference the author through the members table, so anonymizing is one write; export is built inside the DO, rate limited to 1/day.
+10. D1 directory: (guild_id, user_id) primary key; membership cached in the Worker isolate for 60 s.
