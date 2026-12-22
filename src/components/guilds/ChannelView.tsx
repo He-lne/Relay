@@ -37,6 +37,7 @@ import { createDraftSaver, loadGuildDraft } from "../../lib/guilds/guildDraftsSt
 import { extractMentions } from "../../lib/guilds/markdown";
 import { decodeRich, encodeRich, richPreview, type Rich } from "../../lib/guilds/rich";
 import { shownName } from "../../lib/guilds/names";
+import { StyledName } from "../look/StyledName";
 import { openProfileCard } from "../../lib/guilds/profileCard";
 import { isTimedOut } from "../../lib/guilds/modActions";
 import { Avatar, PinIcon, ReplyIcon, SearchIcon, TrashIcon, XIcon } from "../ui";
@@ -96,6 +97,8 @@ interface RowProps {
   layout: MessageLayout;
   /** Inline colour for the author name (role colour or own colour); undefined = normal text colour. */
   nameColor: string | undefined;
+  /** The author's stored profile look (name style). */
+  look: string | null | undefined;
   timeFmt: Intl.DateTimeFormat;
   cantDecrypt: string;
   edited: string;
@@ -283,7 +286,7 @@ const MessageRow = memo(function MessageRow(p: RowProps) {
                 style={p.nameColor ? { color: p.nameColor } : undefined}
                 data-name-color={p.nameColor ? "" : undefined}
               >
-                {p.name}
+                <StyledName look={p.look}>{p.name}</StyledName>
               </button>
             )}
             <time dateTime={new Date(m.createdAt).toISOString()} className="text-xs text-muted">
@@ -831,6 +834,7 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
         grouped={grouped && m.replyTo === null}
         layout={layout}
         nameColor={nameColorOf(m.authorId)}
+        look={users[m.authorId]?.profileLook}
         timeFmt={timeFmt}
         cantDecrypt={cantDecrypt}
         edited={edited}

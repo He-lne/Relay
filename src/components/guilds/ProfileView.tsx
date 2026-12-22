@@ -1,7 +1,10 @@
 import type { ReactNode } from "react";
 import { useDynamicT } from "../../i18n/core";
 import { bannerStyle, parseBanner } from "../../../shared/banner";
+import { parseLook } from "../../../shared/profileLook";
 import { DEFAULT_BANNER, legibleOn, readableOnAll } from "../../lib/profileColors";
+import { StyledAvatar } from "../look/StyledAvatar";
+import { StyledName } from "../look/StyledName";
 
 export interface ProfileViewProps {
   bannerColor?: string | null;
@@ -17,6 +20,8 @@ export interface ProfileViewProps {
   bio?: ReactNode;
   roles?: { id: string; name: string; color: string | null }[];
   joined?: string | null;
+  /** The stored profile look (name style, avatar frame/shape, layout, card tint, links). */
+  look?: string | null;
   /** Dark surface (for the legibility of the accent). */
   dark?: boolean;
 }
@@ -30,12 +35,23 @@ export function ProfileView(p: ProfileViewProps) {
   const parsed = parseBanner(p.bannerColor) ?? { kind: "solid" as const, color: DEFAULT_BANNER };
   const banner = bannerStyle(parsed);
   const bannerInk = readableOnAll(parsed.kind === "solid" ? [parsed.color] : parsed.colors);
-  const surface = p.dark ? "#18181b" : "#ffffff";
+  const look = parseLook(p.look);
+  const surface = look.card ?? (p.dark ? "#18181b" : "#ffffff");
   const accent = legibleOn(p.accent, surface, p.dark ? "#a5b4fc" : "#4338ca", 3);
   return (
-    <div className="overflow-hidden rounded-2xl bg-white text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100">
+    <div
+      className={
+        "overflow-hidden rounded-2xl " + (look.card ? "" : "bg-white text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100")
+      }
+      style={look.card ? { background: look.card, color: readableOnAll([look.card]) } : undefined}
+      data-layout={look.layout}
+    >
       <div
-        className={"flex h-16 items-start justify-start px-4 pt-2 " + banner.className}
+        className={
+          "flex items-start justify-start px-4 pt-2 " +
+          (look.layout === "compact" ? "h-10 " : look.layout === "wide" ? "h-28 " : "h-16 ") +
+          banner.className
+        }
         style={{ background: banner.background, backgroundSize: banner.size }}
         data-testid="profile-banner"
       >
@@ -47,18 +63,20 @@ export function ProfileView(p: ProfileViewProps) {
         )}
       </div>
       <div className="px-4 pb-4">
-        <div className="-mt-8 flex items-end gap-3">
+        <div className={`-mt-8 flex items-end gap-3 ${look.layout === "centered" ? "justify-center" : ""}`}>
           <div
-            className="shrink-0 rounded-full ring-4 ring-white dark:ring-zinc-900"
-            style={{ boxShadow: `0 0 0 6px ${accent}33` }}
+            className={`shrink-0 ${look.shape === "circle" ? "rounded-full" : ""} ${look.card ? "" : "ring-4 ring-white dark:ring-zinc-900"}`}
+            style={{ boxShadow: look.frame === "none" ? `0 0 0 6px ${accent}33` : undefined }}
           >
-            {p.avatar}
+            <StyledAvatar look={look}>{p.avatar}</StyledAvatar>
           </div>
         </div>
-        <h3 className="mt-2 text-lg leading-tight font-semibold break-words">
-          <bdi>{p.name}</bdi>
+        <h3
+          className={`mt-2 text-lg leading-tight font-semibold break-words ${look.layout === "centered" ? "text-center" : ""}`}
+        >
+          <StyledName look={look}>{p.name}</StyledName>
         </h3>
-        <p className="text-sm text-zinc-600 dark:text-zinc-300">
+        <p className={`text-sm opacity-80 ${look.layout === "centered" ? "text-center" : ""}`}>
           {p.alias && p.alias !== p.name && (
             <>
               <bdi>{p.alias}</bdi> ·{" "}
@@ -99,6 +117,24 @@ export function ProfileView(p: ProfileViewProps) {
               ))}
             </ul>
           </section>
+        )}
+        {look.links.length > 0 && (
+          <ul className="mt-3 flex flex-wrap gap-1.5" aria-label={t("look.links")}>
+            {look.links.map((l) => (
+              <li key={l.url}>
+                <a
+                  href={l.url}
+                  target="_blank"
+                  rel="noopener noreferrer nofollow"
+                  className="inline-flex max-w-full items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium hover:bg-black/5 dark:hover:bg-white/10"
+                  style={{ borderColor: accent }}
+                >
+                  <bdi className="truncate">{l.label}</bdi>
+                  <span aria-hidden="true">↗</span>
+                </a>
+              </li>
+            ))}
+          </ul>
         )}
         {p.joined && <p className="mt-3 text-xs text-zinc-600 dark:text-zinc-300">{p.joined}</p>}
       </div>

@@ -121,7 +121,7 @@ export async function getSessionUser(request: Request, env: Env): Promise<Sessio
 /** The signed-in user's full profile including private settings. */
 export async function loadMe(env: Env, userId: string): Promise<Me> {
   const row = await env.DB.prepare(
-    "SELECT id, username, display_name, role, super_admin, avatar_version, bio, settings, status_text, pronouns, status_emoji, status_expires_at, banner_color, profile_accent, totp_secret IS NOT NULL AS two_factor FROM users WHERE id = ?1",
+    "SELECT id, username, display_name, role, super_admin, avatar_version, bio, settings, status_text, pronouns, status_emoji, status_expires_at, banner_color, profile_accent, profile_look, totp_secret IS NOT NULL AS two_factor FROM users WHERE id = ?1",
   )
     .bind(userId)
     .first<{
@@ -139,6 +139,7 @@ export async function loadMe(env: Env, userId: string): Promise<Me> {
       status_expires_at: number | null;
       banner_color: string | null;
       profile_accent: string | null;
+      profile_look: string | null;
       two_factor: number;
     }>();
   if (!row) throw new HttpError(401, "Please sign in.");
@@ -159,6 +160,7 @@ export async function loadMe(env: Env, userId: string): Promise<Me> {
     statusExpiresAt: live ? row.status_expires_at : null,
     bannerColor: row.banner_color,
     profileAccent: row.profile_accent,
+    profileLook: row.profile_look,
     twoFactor: row.two_factor === 1,
   };
 }

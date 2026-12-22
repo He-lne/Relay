@@ -116,6 +116,7 @@ export interface MemberUser {
   pronouns?: string | null;
   bannerColor?: string | null;
   profileAccent?: string | null;
+  profileLook?: string | null;
   statusText?: string | null;
   statusEmoji?: string | null;
   statusExpiresAt?: number | null;

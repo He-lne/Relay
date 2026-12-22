@@ -168,3 +168,39 @@ describe("settings blob 413", () => {
     expect((await api(a, "PUT", "/api/settings", { blob: "x".repeat(16 * 1024), version: 0 })).status).toBe(200);
   });
 });
+
+describe("profile look", () => {
+  it("stores only allowlisted values, shows them to others, and clears with null", async () => {
+    const a = await register("alice");
+    const b = await register("bobby");
+    const r = await patch(a, {
+      profileLook: {
+        font: "serif",
+        fx: "glow",
+        frame: "neon",
+        color: "g:#ff0000:#0000ff",
+        evil: "<script>",
+        links: [
+          { label: "Site", url: "https://example.com/a" },
+          { label: "bad", url: "javascript:alert(1)" },
+        ],
+      },
+    });
+    expect(r.status).toBe(200);
+    const stored = JSON.parse(r.body.user.profileLook);
+    expect(stored).toEqual({
+      font: "serif",
+      fx: "glow",
+      frame: "neon",
+      color: "g:#ff0000:#0000ff",
+      links: [{ label: "Site", url: "https://example.com/a" }],
+    });
+    expect(r.body.user.profileLook).not.toContain("script");
+    const seen = (await api(b, "GET", `/api/users/${a.userId}`)).body.profile.profileLook;
+    expect(JSON.parse(seen).frame).toBe("neon");
+    // The default look clears the column; null clears it too.
+    expect((await patch(a, { profileLook: {} })).body.user.profileLook).toBeNull();
+    await patch(a, { profileLook: { frame: "gold" } });
+    expect((await patch(a, { profileLook: null })).body.user.profileLook).toBeNull();
+  });
+});

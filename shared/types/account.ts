@@ -31,6 +31,8 @@ export interface Me extends User {
   statusExpiresAt: number | null;
   bannerColor: string | null;
   profileAccent: string | null;
+  /** Name style, avatar frame, card layout, links (shared/profileLook.ts). Always re-parsed on read. */
+  profileLook: string | null;
   /** Two-step verification is on. */
   twoFactor: boolean;
 }
@@ -67,6 +69,7 @@ export interface Profile extends User {
   statusExpiresAt: number | null;
   bannerColor: string | null;
   profileAccent: string | null;
+  profileLook: string | null;
   /** They turned on Do Not Disturb. */
   dnd: boolean;
 }

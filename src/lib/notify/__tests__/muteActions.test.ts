@@ -5,6 +5,7 @@ import { ApiError } from "../../api";
 import { settingsStore } from "../../settingsStore";
 import { mute, MUTE_FOREVER, muteUntilFor, unmute, writeNotify } from "../muteActions";
 import { nicknameErrorKey } from "../../../components/guilds/NicknameDialog";
+import { EMPTY_LOOK, parseLook } from "../../../../shared/profileLook";
 import { profilePatch } from "../../../components/settings/ProfileTab";
 
 const id = (n: number) => `${String(n).padStart(8, "0")}-1111-4111-8111-111111111111`;
@@ -81,6 +82,14 @@ describe("profilePatch", () => {
       pronouns: null,
       bannerColor: "#aabbcc",
       profileAccent: "#336699",
+    });
+  });
+  it("a look is sent as an object (never the stored string) and only when it changed", () => {
+    const look = parseLook('{"frame":"gold","shape":"hex"}');
+    expect(profilePatch(me, { ...form, look }, now)).toEqual({ profileLook: { frame: "gold", shape: "hex" } });
+    expect(profilePatch({ ...me, profileLook: '{"frame":"gold","shape":"hex"}' }, { ...form, look }, now)).toEqual({});
+    expect(profilePatch({ ...me, profileLook: '{"frame":"gold"}' }, { ...form, look: EMPTY_LOOK }, now)).toEqual({
+      profileLook: null,
     });
   });
   it("a status carries a future expiry from the preset; clearing sends nulls", () => {

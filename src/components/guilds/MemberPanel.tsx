@@ -1,4 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { StyledAvatar } from "../look/StyledAvatar";
+import { StyledName } from "../look/StyledName";
 import { P } from "../../../shared/permissions";
 import { isTimedOut } from "../../lib/guilds/modActions";
 import type { MemberEntry } from "../../../shared/types/guilds";
@@ -268,7 +270,9 @@ export function MemberPanel({ onClose }: { onClose?: () => void }) {
                       onClick={(e) => openProfileCard(m.userId, e.currentTarget)}
                       className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500"
                     >
-                      <Avatar name={name} seed={m.userId} size="sm" />
+                      <StyledAvatar look={users[m.userId]?.profileLook}>
+                        <Avatar name={name} seed={m.userId} size="sm" />
+                      </StyledAvatar>
                       <span className="min-w-0 flex-1 text-sm">
                         <span
                           className="block truncate font-medium"
@@ -279,7 +283,7 @@ export function MemberPanel({ onClose }: { onClose?: () => void }) {
                               {liveStatus(users[m.userId], now)?.emoji}
                             </span>
                           )}
-                          {name}
+                          <StyledName look={users[m.userId]?.profileLook}>{name}</StyledName>
                           {m.userId === meId && (
                             <span className="ms-1 text-xs font-normal text-zinc-500">
                               {t("guild.manage.members.you")}

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from "react";
+import { parseLook, storableLook, type Look } from "../../../shared/profileLook";
 import { cleanBanner } from "../../../shared/banner";
 import { BannerPicker } from "./BannerPicker";
 import { PROFILE_LIMITS } from "../../../shared/profile";
@@ -12,6 +13,8 @@ import { prepareAvatar } from "../../lib/media";
 import { useDynamicT } from "../../i18n";
 import { Avatar, CameraIcon, Spinner } from "../ui";
 import { inputClass, primaryButton, type Status, errText, StatusLine } from "./settingsShared";
+
+const LookEditor = lazy(() => import("./LookEditor"));
 
 /** Small built-in set (a picker for the one emoji of a status; each is a single grapheme). */
 const STATUS_EMOJI = [
@@ -38,13 +41,14 @@ const PRESETS: ExpiryPreset[] = ["30m", "1h", "4h", "today", "never"];
 
 /** Shape of a profile save: only what changed, null clears. Pure so it can be tested. */
 export function profilePatch(
-  me: Pick<Me, "displayName" | "bio" | "pronouns" | "bannerColor" | "profileAccent">,
+  me: Pick<Me, "displayName" | "bio" | "pronouns" | "bannerColor" | "profileAccent"> & { profileLook?: string | null },
   f: {
     displayName: string;
     bio: string;
     pronouns: string;
     banner: string;
     accent: string;
+    look?: Look;
     status?: { text: string; emoji: string; preset: ExpiryPreset };
   },
   now: number,
@@ -57,6 +61,12 @@ export function profilePatch(
   if (banner !== (me.bannerColor ?? null)) patch.bannerColor = banner;
   const accent = normalizeHex(f.accent);
   if (accent !== (me.profileAccent ?? null)) patch.profileAccent = accent;
+  if (f.look) {
+    const next = storableLook(f.look);
+    // The API takes the look as an object; the server stores its own canonical string.
+    if (next !== (storableLook(parseLook(me.profileLook)) ?? null))
+      patch.profileLook = next === null ? null : JSON.parse(next);
+  }
   if (f.status) {
     const text = f.status.text.trim();
     const has = !!(text || f.status.emoji);
@@ -74,6 +84,7 @@ export function ProfileTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) 
   const [pronouns, setPronouns] = useState(me.pronouns ?? "");
   const [banner, setBanner] = useState(me.bannerColor ?? "");
   const [accent, setAccent] = useState(me.profileAccent ?? "");
+  const [look, setLook] = useState<Look>(() => parseLook(me.profileLook));
   const [statusText, setStatusText] = useState(me.statusText ?? "");
   const [statusEmoji, setStatusEmoji] = useState(me.statusEmoji ?? "");
   const [preset, setPreset] = useState<ExpiryPreset>("4h");
@@ -103,6 +114,7 @@ export function ProfileTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) 
       pronouns,
       banner,
       accent,
+      look,
       status: statusDirty ? { text: statusText, emoji: statusEmoji, preset } : undefined,
     },
     Date.now(),
@@ -123,6 +135,7 @@ export function ProfileTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) 
             pronouns,
             banner,
             accent,
+            look,
             status: statusDirty ? { text: statusText, emoji: statusEmoji, preset } : undefined,
           },
           Date.now(),
@@ -132,6 +145,7 @@ export function ProfileTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) 
       setDisplayName(user.displayName);
       setBio(user.bio);
       setPronouns(user.pronouns ?? "");
+      setLook(parseLook(user.profileLook));
       setStatusDirty(false);
       setStatus({ kind: "success", text: t("tab.profile.saved") });
     } catch (err) {
@@ -365,6 +379,7 @@ export function ProfileTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) 
             avatar={<Avatar name={me.displayName} seed={me.id} user={me} size="lg" />}
             name={displayName.trim() || me.displayName}
             username={me.username}
+            look={storableLook(look)}
             pronouns={pronouns.trim() || null}
             status={
               statusDirty
@@ -378,6 +393,19 @@ export function ProfileTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) 
           />
         </div>
       </fieldset>
+      <Suspense fallback={<div className="h-24 animate-pulse rounded-2xl bg-zinc-100 dark:bg-zinc-800" />}>
+        <LookEditor
+          look={look}
+          onChange={setLook}
+          banner={normalizeHex(banner) ?? cleanBanner(banner)}
+          accent={normalizeHex(accent)}
+          onImport={(v) => {
+            setLook(v.look);
+            setBanner(v.banner ?? "");
+            setAccent(v.accent ?? "");
+          }}
+        />
+      </Suspense>
       <StatusLine status={status} />
       <div className="flex justify-end">
         <button type="submit" disabled={!changed || busy !== null} className={primaryButton}>

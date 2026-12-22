@@ -1531,8 +1531,12 @@ export class Guild extends DurableObject<Env> {
     this.take(userId);
     if (!this.messageRow(channelId, id)) fail(404, "Not found.");
     const row = this.sql.exec("SELECT data FROM reactions WHERE message_id = ?1", id).toArray()[0];
-    const data: Record<string, string[]> = row ? JSON.parse(row.data as string) : {};
-    const users = new Set(data[emoji] ?? []);
+    // Null prototype: an emoji key like "constructor" or "__proto__" must be an ordinary key, never an inherited member.
+    const data: Record<string, string[]> = Object.assign(
+      Object.create(null),
+      row ? JSON.parse(row.data as string) : {},
+    );
+    const users = new Set(Object.hasOwn(data, emoji) ? data[emoji] : []);
     if (users.has(userId)) users.delete(userId);
     else {
       if (!(emoji in data) && Object.keys(data).length >= GUILD_LIMITS.reactionKinds) {
@@ -1549,8 +1553,9 @@ export class Guild extends DurableObject<Env> {
         JSON.stringify(data),
       );
     } else this.sql.exec("DELETE FROM reactions WHERE message_id = ?1", id);
-    this.broadcastTo(channelId, { type: "reactions", channelId, id, reactions: data });
-    return data;
+    const out = { ...data };
+    this.broadcastTo(channelId, { type: "reactions", channelId, id, reactions: out });
+    return out;
   }
 
   /** Never moves backwards, and writes nothing when nothing changed. */

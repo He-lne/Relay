@@ -136,6 +136,7 @@ function Card({
             <ProfileView
               bannerColor={user?.bannerColor}
               accent={user?.profileAccent}
+              look={user?.profileLook}
               avatar={<Avatar name={name} seed={userId} size="lg" />}
               name={name}
               alias={user?.nickname ? user.displayName : null}
@@ -154,6 +155,7 @@ function Card({
           <ProfileView
             bannerColor={src?.bannerColor}
             accent={src?.profileAccent}
+            look={src?.profileLook}
             avatar={
               <Avatar
                 name={name}

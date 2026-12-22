@@ -124,20 +124,19 @@ export async function routeMembers(request: Request, env: Env, url: URL, me: Ses
   if (rest === "/members" && m === "GET") {
     const list = await call(() => stub.members(me.id));
     const ids = list.map((x) => x.userId);
-    const placeholders = ids.map((_, i) => `?${i + 1}`).join(",");
+    // The ids ride one JSON parameter: D1 allows 100 bound parameters, and a full server has 100 members.
+    // Profile fields ride the same row (no extra query, no bio: the card fetches it). An expired status is
+    // filtered here at read time and never written back.
     const { results } = await env.DB.prepare(
-      // placeholders are generated from the id count only; the ids themselves are bound.
-      // nosemgrep: relay-sql-not-literal
-      // Profile fields ride the same row (no extra query, no bio: the card fetches it). An expired status is
-      // filtered here at read time and never written back.
       `SELECT u.id, u.username, u.display_name AS displayName, k.x25519, k.ed25519,
-              u.pronouns, u.banner_color AS bannerColor, u.profile_accent AS profileAccent,
-              CASE WHEN u.status_expires_at IS NULL OR u.status_expires_at > ?${ids.length + 1} THEN u.status_text ELSE '' END AS statusText,
-              CASE WHEN u.status_expires_at IS NULL OR u.status_expires_at > ?${ids.length + 1} THEN u.status_emoji END AS statusEmoji,
-              CASE WHEN u.status_expires_at > ?${ids.length + 1} THEN u.status_expires_at END AS statusExpiresAt
-         FROM users u LEFT JOIN user_keys k ON k.user_id = u.id WHERE u.id IN (${placeholders})`,
+              u.pronouns, u.banner_color AS bannerColor, u.profile_accent AS profileAccent, u.profile_look AS profileLook,
+              CASE WHEN u.status_expires_at IS NULL OR u.status_expires_at > ?1 THEN u.status_text ELSE '' END AS statusText,
+              CASE WHEN u.status_expires_at IS NULL OR u.status_expires_at > ?1 THEN u.status_emoji END AS statusEmoji,
+              CASE WHEN u.status_expires_at > ?1 THEN u.status_expires_at END AS statusExpiresAt
+         FROM users u LEFT JOIN user_keys k ON k.user_id = u.id
+        WHERE u.id IN (SELECT value FROM json_each(?2))`,
     )
-      .bind(...ids, Date.now())
+      .bind(Date.now(), JSON.stringify(ids))
       .all<Record<string, unknown> & { id: string }>();
     // While either side blocks the other, pronouns, status and banner stay hidden here, as in the profile card.
     const blocks = await env.DB.prepare(
@@ -153,6 +152,7 @@ export async function routeMembers(request: Request, env: Env, url: URL, me: Ses
             pronouns: null,
             bannerColor: null,
             profileAccent: null,
+            profileLook: null,
             statusText: "",
             statusEmoji: null,
             statusExpiresAt: null,

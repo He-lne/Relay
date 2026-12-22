@@ -110,6 +110,17 @@ describe("guild messages", () => {
     expect(m.reactions).toEqual({ "👍": [owner.userId] });
   });
 
+  it("a reaction named like an Object.prototype member is just a reaction, never a 500", async () => {
+    const { owner, g } = await setup();
+    const mid = (await say(owner, g, "x")).body.message.id;
+    for (const emoji of ["constructor", "toString", "__proto__", "hasOwnProperty"]) {
+      const r = await api(owner, "POST", `${url(g)}/${mid}/reactions`, { emoji });
+      expect(r.status, emoji).toBe(200);
+    }
+    const m = (await api(owner, "GET", url(g))).body.messages[0];
+    expect(Object.keys(m.reactions).sort()).toEqual(["__proto__", "constructor", "hasOwnProperty", "toString"].sort());
+  });
+
   it("read state keeps one row per user and channel and never moves backwards", async () => {
     const { owner, friend, guildId, g } = await setup();
     const a = (await say(owner, g, "a")).body.message.id;

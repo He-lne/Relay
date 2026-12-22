@@ -1,5 +1,6 @@
 import { frag, joinFrags, sql, type Frag } from "./sql";
 import { cleanBanner } from "../shared/banner";
+import { LOOK_MAX, storableLook } from "../shared/profileLook";
 import {
   isBubbleStyle,
   isAccentColor,
@@ -76,6 +77,8 @@ const profileBody = object({
   pronouns: optionalNullable(string(PROFILE_LIMITS.pronounsMax * 4, { raw: true })),
   bannerColor: optionalNullable(string(40, { raw: true })),
   profileAccent: optionalNullable(string(16, { raw: true })),
+  /** The look is an object; the server rebuilds it from allowlisted values and stores the canonical string. */
+  profileLook: optionalNullable(anyValue),
   settings: optionalNullable(anyValue),
 });
 
@@ -161,6 +164,13 @@ async function updateProfile(request: Request, env: Env, me: User): Promise<Resp
       bad(key === "bannerColor" ? "That banner is not allowed." : "Colors must be hex like #aabbcc.");
     sets.push(col);
     binds.push(clean);
+  }
+  if (body.profileLook !== undefined) {
+    const stored = body.profileLook === null ? null : storableLook(body.profileLook);
+    if (stored !== null && stored.length > LOOK_MAX) bad("That profile look is too long.");
+    sets.push(frag("profile_look = ?"));
+    binds.push(stored);
+    publicChange = true;
   }
   if (body.settings !== undefined && body.settings !== null) {
     if (typeof body.settings !== "object" || Array.isArray(body.settings))

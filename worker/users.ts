@@ -30,7 +30,7 @@ export async function getProfile(request: Request, env: Env, userId: string): Pr
   // (not strangers, and not someone whose message request you haven't accepted).
   const row = await env.DB.prepare(
     `SELECT id, username, display_name, avatar_version, bio, last_seen_at, created_at, settings, status_text,
-            pronouns, status_emoji, status_expires_at, banner_color, profile_accent,
+            pronouns, status_emoji, status_expires_at, banner_color, profile_accent, profile_look,
             (SELECT settings FROM users WHERE id = ?2) AS my_settings,
             (id = ?2 OR EXISTS (
               SELECT 1 FROM room_members a
@@ -57,6 +57,7 @@ export async function getProfile(request: Request, env: Env, userId: string): Pr
       status_expires_at: number | null;
       banner_color: string | null;
       profile_accent: string | null;
+      profile_look: string | null;
       my_settings: string | null;
       contact: number;
     }>();
@@ -81,6 +82,7 @@ export async function getProfile(request: Request, env: Env, userId: string): Pr
     statusExpiresAt: live ? row.status_expires_at : null,
     bannerColor: row.banner_color,
     profileAccent: row.profile_accent,
+    profileLook: row.profile_look,
     dnd: parseSettings(row.settings).presence === "dnd",
   };
   return json({ profile });

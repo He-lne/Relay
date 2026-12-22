@@ -311,6 +311,8 @@ export const api = {
       pronouns?: string | null;
       bannerColor?: string | null;
       profileAccent?: string | null;
+      /** A look object (the server rebuilds it from allowlisted values); null clears. */
+      profileLook?: unknown;
       settings?: Partial<Settings>;
     }) => request<{ user: Me }>("/api/account", { method: "PATCH", body: data }),
     uploadAvatar: (file: Blob) => request<{ user: Me }>("/api/account/avatar", { method: "PUT", raw: file }),
