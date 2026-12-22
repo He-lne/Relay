@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { DeepLink } from "../lib/deepLink";
 import {
   isMuted,
   type CallInfo,
@@ -64,10 +65,15 @@ export function ChatLayout({
   me,
   onLogout,
   onMeUpdated,
+  deepLink,
+  onDeepLinkDone,
 }: {
   me: Me;
   onLogout: () => void;
   onMeUpdated: (me: Me) => void;
+  /** A notification tap, already past the lock screen. */
+  deepLink?: DeepLink | null;
+  onDeepLinkDone?: () => void;
 }) {
   const t = useT();
   const [rooms, setRooms] = useState<Room[]>([]);
@@ -75,6 +81,7 @@ export function ChatLayout({
   const [activeId, setActiveId] = useState<string | null>(null);
   const [adminOpen, setAdminOpen] = useState(false);
   const [serversOpen, setServersOpen] = useState(() => new URL(location.href).searchParams.has("guild-join"));
+  const [guildTarget, setGuildTarget] = useState<{ guildId: string; channelId: string } | null>(null);
   const [guildJoin, setGuildJoin] = useState(() => new URL(location.href).searchParams.get("guild-join"));
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [newGroupOpen, setNewGroupOpen] = useState(false);
@@ -278,14 +285,39 @@ export function ChatLayout({
       setAppBadge?: (n?: number) => Promise<void>;
       clearAppBadge?: () => Promise<void>;
     };
-    if (totalUnread) nav.setAppBadge?.(totalUnread).catch(() => {});
-    else nav.clearAppBadge?.().catch(() => {});
+    // The settings engine stays out of the initial bundle: read the appBadge switch when the count changes.
+    let live = true;
+    void import("../lib/settingsStore").then((m) => {
+      if (!live) return;
+      const badgeOn = m.settingsStore().resolved().appBadge?.value !== false;
+      if (totalUnread && badgeOn) nav.setAppBadge?.(totalUnread).catch(() => {});
+      else nav.clearAppBadge?.().catch(() => {});
+    });
+    return () => {
+      live = false;
+    };
   }, [totalUnread]);
 
   const selectRoom = useCallback((id: string | null) => {
     setActiveId(id);
     if (id) setRooms((prev) => prev.map((r) => (r.id === id ? { ...r, unreadCount: 0, mentions: 0 } : r)));
   }, []);
+
+  // A notification tap (after unlock): open that chat. A chat that is gone or not mine leaves the home view as it is.
+  useEffect(() => {
+    if (!deepLink) return;
+    if (deepLink.kind === "guild") {
+      setGuildTarget({ guildId: deepLink.guildId, channelId: deepLink.channelId });
+      setServersOpen(true);
+    } else {
+      if (!roomsLoaded) return;
+      if (rooms.some((r) => r.id === deepLink.roomId)) {
+        setServersOpen(false);
+        selectRoom(deepLink.roomId);
+      }
+    }
+    onDeepLinkDone?.();
+  }, [deepLink, roomsLoaded, rooms, selectRoom, onDeepLinkDone]);
 
   // Keyboard shortcuts (like Discord): Ctrl/⌘+K jumps to any chat, Alt+↑/↓ moves between chats.
   useEffect(() => {
@@ -466,6 +498,7 @@ export function ChatLayout({
       }
       setSwitcherOpen(false);
       setGuildJoin(null);
+      setGuildTarget(null);
       setServersOpen(false);
     };
     return (
@@ -477,7 +510,7 @@ export function ChatLayout({
             </div>
           }
         >
-          <GuildShell me={me} onExit={exitServers} joinCode={guildJoin} />
+          <GuildShell me={me} onExit={exitServers} joinCode={guildJoin} target={guildTarget} />
         </Suspense>
         {callScreen}
       </>

@@ -13,6 +13,7 @@ import {
   ChatIcon,
   ChevronRightIcon,
   DatabaseIcon,
+  DownloadIcon,
   GlobeIcon,
   LockIcon,
   LogoutIcon,
@@ -34,12 +35,14 @@ import { PrivacyTab, StatusSection } from "./PrivacyTab";
 import { DataTab } from "./DataTab";
 
 /** The generated page and its strings are two separate chunks, fetched only when this entry opens. */
+const AboutPanel = lazy(() => import("./AboutPanel").then((m) => ({ default: m.AboutPanel })));
 const AllSettingsPage = lazy(async () => {
   const [page] = await Promise.all([import("./all/AllSettingsPage"), loadSettingsStrings()]);
   return page;
 });
 
-type Section = "profile" | "appearance" | "chats" | "notifications" | "privacy" | "voice" | "language" | "data" | "all";
+type Section =
+  "profile" | "appearance" | "chats" | "notifications" | "privacy" | "voice" | "language" | "data" | "about" | "all";
 
 const SECTIONS: { id: Section; label: BaseKey; hint: BaseKey; icon: ReactNode; color: string }[] = [
   {
@@ -97,6 +100,13 @@ const SECTIONS: { id: Section; label: BaseKey; hint: BaseKey; icon: ReactNode; c
     hint: "settings.section.dataHint",
     icon: <DatabaseIcon />,
     color: "bg-zinc-500",
+  },
+  {
+    id: "about",
+    label: "settings.section.about",
+    hint: "settings.section.aboutHint",
+    icon: <DownloadIcon />,
+    color: "bg-indigo-500",
   },
   {
     id: "all",
@@ -261,6 +271,11 @@ export function SettingsDialog({
             {section === "voice" && <VoiceTab me={me} onMeUpdated={onMeUpdated} />}
             {section === "language" && <LanguagePicker />}
             {section === "data" && <DataTab me={me} />}
+            {section === "about" && (
+              <Suspense fallback={null}>
+                <AboutPanel me={me} />
+              </Suspense>
+            )}
             {section === "all" && (
               <Suspense
                 fallback={

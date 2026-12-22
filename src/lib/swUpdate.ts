@@ -38,6 +38,7 @@ const RELOADED = "relay.update.reloadedAt";
 const ESCALATE_MS = 7 * 86_400_000;
 const CHECK_MS = 30 * 60_000;
 const LOOP_GUARD_MS = 10_000;
+const CHECKED = "relay.update.checkedAt";
 
 /** Build stamps are sortable digits (YYYYMMDDHHmm); anything else (dev, empty) never counts as older. */
 export function isOlderBuild(mine: string, min: unknown): boolean {
@@ -125,6 +126,7 @@ export function createSwUpdate(d: SwUpdateDeps) {
     lastCheck = d.now();
     await d.reg.update().catch(() => {});
     const v = await d.fetchVersion().catch(() => null);
+    d.local.setItem(CHECKED, String(d.now()));
     if (v?.kill === true) {
       d.reg.active?.postMessage({ type: "KILL" });
       reloadOnce();
@@ -158,6 +160,9 @@ export const subscribeUpdate = (fn: () => void) => {
 };
 export const updateSnapshot = (): UpdateState => instance?.getState() ?? IDLE;
 export const applyUpdate = () => instance?.apply();
+/** "Check for updates" in About: always checks now, and says when it last did. */
+export const checkNow = async (): Promise<void> => void (await instance?.check(true));
+export const lastCheckedAt = (): number | null => Number(localStorage.getItem(CHECKED)) || null;
 
 /** Wires the real browser: checks every 30 minutes while visible, and again when the tab becomes visible. */
 export function initSwUpdate(reg: ServiceWorkerRegistration): SwUpdate {

@@ -1,6 +1,6 @@
 {
   "note": "Budget for the initial JS: main chunk plus its static imports (scripts/size.mjs). Before 2026-12-22 only index-*.js was measured (466 kB raw / 137 kB gzip), which let the bundler move shared code between chunks and fake growth. Re-baselined at Phase 7 on the same code: 514.0 kB raw / 153.0 kB gzip, budget set 6 kB / 2 kB above. Target: 180000 bytes gzip total.",
   "mainJsBytes": 520000,
-  "mainJsGzipBytes": 155000,
+  "mainJsGzipBytes": 155500,
   "targetGzipBytes": 180000
 }

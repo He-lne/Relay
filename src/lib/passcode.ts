@@ -44,6 +44,9 @@ function read(): Stored | null {
   }
 }
 
+/** True when any passcode is set on this device. */
+export const hasPasscode = (): boolean => read() !== null;
+
 /** The passcode set on this device for this account, if any. */
 export function passcodeFor(userId: string): { autoLockMinutes: number } | null {
   const s = read();
@@ -61,6 +64,9 @@ export async function setPasscode(userId: string, pin: string, autoLockMinutes: 
   };
   localStorage.setItem(KEY, JSON.stringify(stored));
   localStorage.removeItem(FAILS_KEY);
+  // Offline caches written under the old protection (or none) are erased; the seal key is held while unlocked.
+  void import("./offline/clear").then((m) => m.onPasscodeChanged()).catch(() => {});
+  await import("./offline/seal").then((m) => m.setSealFromPin(pin)).catch(() => {});
 }
 
 export function setAutoLock(minutes: number): void {
@@ -75,6 +81,8 @@ export function clearPasscode(): void {
   } catch {
     // storage blocked
   }
+  void import("./offline/seal").then((m) => m.dropSealKey()).catch(() => {});
+  void import("./offline/clear").then((m) => m.onPasscodeChanged()).catch(() => {});
 }
 
 /** After 5 wrong tries, each further try has to wait longer (30 s, 1 min, 2 min… up to 30 min). */
@@ -99,6 +107,7 @@ export async function checkPasscode(pin: string): Promise<boolean> {
   }
   if (ok) {
     localStorage.removeItem(FAILS_KEY);
+    await import("./offline/seal").then((m) => m.setSealFromPin(pin)).catch(() => {});
     return true;
   }
   fails.count += 1;

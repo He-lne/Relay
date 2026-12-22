@@ -142,6 +142,8 @@ export const en = {
   "settings.sections": "Settings sections",
   "settings.backTo": "Back to settings",
   "settings.close": "Close settings",
+  "settings.section.about": "About",
+  "settings.section.aboutHint": "Version, updates and offline data",
   "settings.section.profile": "Profile",
   "settings.section.profileHint": "Photo, name and bio",
   "settings.section.appearance": "Appearance",

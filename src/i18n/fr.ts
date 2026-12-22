@@ -145,6 +145,8 @@ const fr: Dict = {
   "settings.sections": "Sections des paramètres",
   "settings.backTo": "Retour aux paramètres",
   "settings.close": "Fermer les paramètres",
+  "settings.section.about": "À propos",
+  "settings.section.aboutHint": "Version, mises à jour et données hors ligne",
   "settings.section.profile": "Profil",
   "settings.section.profileHint": "Photo, nom et bio",
   "settings.section.appearance": "Apparence",

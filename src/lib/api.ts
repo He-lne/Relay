@@ -275,8 +275,6 @@ export const api = {
     request<{ preview: LinkPreview | null }>(`/api/link-preview?url=${encodeURIComponent(url)}`),
   site: () => request<{ site: SiteSettings }>("/api/site"),
   pushKey: () => request<{ key: string | null }>("/api/push/key"),
-  pushSubscribe: (sub: PushSubscriptionJSON) =>
-    request<{ ok: true }>("/api/push/subscribe", { method: "POST", body: sub }),
   pushUnsubscribe: (endpoint: string) =>
     request<{ ok: true }>("/api/push/unsubscribe", { method: "POST", body: { endpoint } }),
   deleteAccount: (authKey: string) => request<{ ok: true }>("/api/account", { method: "DELETE", body: { authKey } }),

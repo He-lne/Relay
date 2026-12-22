@@ -2,7 +2,15 @@ import { settingsStore } from "../../lib/settingsStore";
 import { legacy } from "../../lib/notify/dispatch";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useDynamicT } from "../../i18n/core";
-import { initGuilds, leaveGuild, openChannel, openGuild, resetGuilds, useGuilds } from "../../lib/guilds/guildStore";
+import {
+  guildSnapshot,
+  initGuilds,
+  leaveGuild,
+  openChannel,
+  openGuild,
+  resetGuilds,
+  useGuilds,
+} from "../../lib/guilds/guildStore";
 import { ChannelTree } from "./ChannelTree";
 import { ChannelView } from "./ChannelView";
 import { ChannelPermissionsDialog, CreateGuildDialog, GuildSettingsDialog, JoinGuildDialog } from "./dialogs";
@@ -41,10 +49,13 @@ export function GuildShell({
   me,
   onExit,
   joinCode,
+  target,
 }: {
   me: { id: string; settings?: Partial<typeof legacy> };
   onExit: () => void;
   joinCode?: string | null;
+  /** A notification tap: open this server and channel. Unknown or forbidden ids leave the normal first server. */
+  target?: { guildId: string; channelId: string } | null;
 }) {
   const t = useDynamicT();
   const guilds = useGuilds((s) => s.guilds);
@@ -79,8 +90,32 @@ export function GuildShell({
 
   // Open the first server once the list arrives.
   useEffect(() => {
-    if (ready && !activeGuild && guilds.length > 0 && !joinCode) void openGuild(guilds[0].id);
-  }, [ready, activeGuild, guilds, joinCode]);
+    if (ready && !activeGuild && guilds.length > 0 && !joinCode && !target) void openGuild(guilds[0].id);
+  }, [ready, activeGuild, guilds, joinCode, target]);
+
+  // Notification tap: open that server, then that channel if I can see it (otherwise the server's first channel).
+  const [targetDone, setTargetDone] = useState<string | null>(null);
+  useEffect(() => {
+    if (!ready || !target) return;
+    const key = target.guildId + target.channelId;
+    if (targetDone === key) return;
+    setTargetDone(key);
+    const known = guilds.some((g) => g.id === target.guildId);
+    if (!known) return onExit(); // not a server of mine: back to the home view
+    void (async () => {
+      await openGuild(target.guildId);
+      const s = guildSnapshot();
+      if (s.activeGuild !== target.guildId || !s.structure?.channels.some((c) => c.id === target.channelId)) return;
+      await openChannel(target.channelId);
+      setView("channel");
+    })();
+  }, [ready, target, guilds, targetDone, onExit]);
+
+  // Keep this server's push preferences in step with the notification settings (only when push is on).
+  const presenceNow = me.settings?.presence;
+  useEffect(() => {
+    void import("../../lib/pwaPush").then((m) => m.startPrefsMirror(presenceNow));
+  }, [presenceNow]);
 
   // Ctrl/Cmd+K: jump to a channel.
   useEffect(() => {

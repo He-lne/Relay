@@ -412,7 +412,15 @@ const ar: Record<string, string> = {
   "settings.confirmModActions.help": "اطلب تأكيداً ثانياً قبل الطرد أو الحظر أو الحذف الجماعي للرسائل.",
   "settings.searchIndexEnabled.label": "البحث في الرسائل على هذا الجهاز",
   "settings.searchIndexEnabled.help":
-    "يحتفظ بنسخة خاصة قابلة للبحث من رسائل الخوادم التي رأيتها على هذا الجهاز فقط. تُمحى عند تسجيل الخروج.",
+    "يحتفظ بنسخة خاصة قابلة للبحث من رسائل الخوادم التي رأيتها على هذا الجهاز فقط. تُمحى عند تسجيل الخروج. هذه النسخة نص عادي: لا تُقفل إلا إذا عيّنت رمز قفل للتطبيق.",
+  "settings.pushEnabled.label": "الإشعارات الفورية على هذا الجهاز",
+  "settings.pushEnabled.help":
+    "احصل على تنبيه عام عند إغلاق Relay. يخبرك فقط بوصول شيء جديد، دون ذكر من أو ماذا. فعّلها من الإشعارات.",
+  "settings.appBadge.label": "عدد غير المقروء على أيقونة التطبيق",
+  "settings.appBadge.help": "اعرض عدد الرسائل غير المقروءة على أيقونة التطبيق المثبّت، حتى عند إغلاق Relay.",
+  "settings.offlineCache.label": "قراءة الرسائل الأخيرة دون اتصال",
+  "settings.offlineCache.help":
+    "يحتفظ بالنص المشفّر للرسائل الأخيرة على هذا الجهاز لتقرأها دون اتصال. يُمحى عند تسجيل الخروج. وإذا كان لديك رمز قفل للتطبيق فهو يقفله أيضًا.",
   "settings.messageGrouping.label": "تخطيط الرسائل",
   "settings.messageGrouping.help": "طريقة تباعد رسائل الخوادم.",
   "settings.messageGrouping.option.cozy": "مريح",

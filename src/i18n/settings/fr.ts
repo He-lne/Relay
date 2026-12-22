@@ -423,7 +423,16 @@ const fr: Record<string, string> = {
     "Demande une seconde confirmation avant d'expulser, de bannir ou de supprimer des messages en masse.",
   "settings.searchIndexEnabled.label": "Rechercher les messages sur cet appareil",
   "settings.searchIndexEnabled.help":
-    "Garde une copie privée et consultable des messages de serveur vus, sur cet appareil uniquement. Effacée à la déconnexion.",
+    "Garde une copie privée et consultable des messages de serveur vus, sur cet appareil uniquement. Effacée à la déconnexion. Cette copie est en clair : elle n'est verrouillée que si vous définissez un code de verrouillage.",
+  "settings.pushEnabled.label": "Notifications push sur cet appareil",
+  "settings.pushEnabled.help":
+    "Recevez une alerte générique quand Relay est fermé. Elle indique seulement que quelque chose est arrivé, jamais qui ni quoi. Activez-les depuis Notifications.",
+  "settings.appBadge.label": "Compteur de non lus sur l'icône",
+  "settings.appBadge.help":
+    "Affiche le nombre de messages non lus sur l'icône de l'application installée, même quand Relay est fermé.",
+  "settings.offlineCache.label": "Lire les messages récents hors ligne",
+  "settings.offlineCache.help":
+    "Garde sur cet appareil le texte chiffré des messages récents pour les lire sans connexion. Effacé à la déconnexion. Si vous avez un code de verrouillage, il le protège aussi.",
   "settings.messageGrouping.label": "Disposition des messages",
   "settings.messageGrouping.help": "Espacement des messages de serveur.",
   "settings.messageGrouping.option.cozy": "Confortable",

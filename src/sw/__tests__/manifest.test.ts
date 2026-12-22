@@ -30,8 +30,15 @@ describe("web app manifest", () => {
       for (const i of s.icons) expect(existsSync(`public${i.src}`)).toBe(true);
     }
   });
-  it("does not declare a share_target or screenshots that nothing implements yet", () => {
-    expect(manifest.share_target).toBeUndefined();
-    expect(manifest.screenshots).toBeUndefined();
+  it("share_target posts multipart to /share-target, which the service worker answers", () => {
+    const st = manifest.share_target;
+    expect(st.action).toBe("/share-target");
+    expect(st.method).toBe("POST");
+    expect(st.enctype).toBe("multipart/form-data");
+    expect(st.params).toMatchObject({ title: "title", text: "text", url: "url" });
+    expect(st.params.files[0].name).toBe("files");
+    expect(st.params.files[0].accept.length).toBeGreaterThan(0);
+    expect(readFileSync("public/sw.js", "utf8")).toContain('"/share-target"');
+    expect(manifest.screenshots).toBeUndefined(); // still no real images to point at
   });
 });

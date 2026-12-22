@@ -151,6 +151,8 @@ const ar: Dict = {
   "settings.sections": "أقسام الإعدادات",
   "settings.backTo": "العودة إلى الإعدادات",
   "settings.close": "إغلاق الإعدادات",
+  "settings.section.about": "حول التطبيق",
+  "settings.section.aboutHint": "الإصدار والتحديثات وبيانات عدم الاتصال",
   "settings.section.profile": "الملف الشخصي",
   "settings.section.profileHint": "الصورة والاسم والنبذة",
   "settings.section.appearance": "المظهر",

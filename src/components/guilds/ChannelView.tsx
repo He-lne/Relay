@@ -19,9 +19,11 @@ import { hasClientRules } from "../../../shared/automod";
 import { intlLocale, useDynamicT } from "../../i18n/core";
 import {
   deleteMessage,
+  deleteQueued,
   editMessage,
   loadOlder,
   refreshStructure,
+  retryQueued,
   runCommand,
   sendMessage,
   sendTyping,
@@ -37,6 +39,7 @@ import { shownName } from "../../lib/guilds/names";
 import { openProfileCard } from "../../lib/guilds/profileCard";
 import { isTimedOut } from "../../lib/guilds/modActions";
 import { Avatar, PinIcon, ReplyIcon, SearchIcon, TrashIcon, XIcon } from "../ui";
+import { OfflineBanner, PendingStatus } from "./OfflineBanner";
 import { MentionPicker, type MentionOption } from "./MentionPicker";
 import { MessageActions } from "./MessageActions";
 import { MessageContent } from "./MessageContent";
@@ -341,6 +344,13 @@ const MessageRow = memo(function MessageRow(p: RowProps) {
             })}
           </div>
         )}
+        {m.pending && (
+          <PendingStatus
+            state={m.pending}
+            onRetry={() => void retryQueued(m.clientId)}
+            onDelete={() => void deleteQueued(m.clientId)}
+          />
+        )}
         {p.confirmingDelete && (
           <div
             role="alert"
@@ -365,7 +375,7 @@ const MessageRow = memo(function MessageRow(p: RowProps) {
           </div>
         )}
       </div>
-      {!p.editing && (
+      {!p.editing && !m.pending && (
         <MessageActions
           canEdit={p.canEdit && m.text !== null}
           canDelete={p.canDelete}
@@ -911,6 +921,7 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
         </button>
       </header>
 
+      <OfflineBanner />
       {waiting && (
         <div
           role="status"

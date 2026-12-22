@@ -414,7 +414,16 @@ const en: Record<string, string> = {
   "settings.confirmModActions.help": "Ask for a second confirmation before kicking, banning or bulk deleting messages.",
   "settings.searchIndexEnabled.label": "Search messages on this device",
   "settings.searchIndexEnabled.help":
-    "Keeps a private, searchable copy of server messages you have seen on this device only. It is erased when you sign out.",
+    "Keeps a private, searchable copy of server messages you have seen on this device only. It is erased when you sign out. This copy is plain text: it is only locked if you set an app passcode.",
+  "settings.pushEnabled.label": "Push notifications on this device",
+  "settings.pushEnabled.help":
+    "Get a generic alert when Relay is closed. It says only that something new arrived, never who or what. Turn it on from Notifications.",
+  "settings.appBadge.label": "Unread count on the app icon",
+  "settings.appBadge.help":
+    "Show the number of unread messages on the installed app's icon, including while Relay is closed.",
+  "settings.offlineCache.label": "Read recent messages offline",
+  "settings.offlineCache.help":
+    "Keeps the encrypted text of recent messages on this device so you can read them without a connection. It is wiped when you sign out. If you use an app passcode it is locked with it.",
   "settings.messageGrouping.label": "Message layout",
   "settings.messageGrouping.help": "How server messages are spaced.",
   "settings.messageGrouping.option.cozy": "Cozy",

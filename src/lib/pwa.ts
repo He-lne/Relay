@@ -1,5 +1,7 @@
 import { scriptUrl } from "./trustedTypes";
-import { api, ApiError } from "./api";
+import { api } from "./api";
+
+// Subscribe, status, device list and prefs live in pwaPush.ts (lazy). Only sign-out needs this in the main bundle.
 
 /*
  * Installable app (PWA) + push notifications (install UI: pwaInstall.ts, updates: swUpdate.ts).
@@ -37,42 +39,7 @@ export function registerServiceWorker(): Promise<ServiceWorkerRegistration | nul
   return registration;
 }
 
-function urlBase64ToBytes(s: string): Uint8Array<ArrayBuffer> {
-  const b64 = s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4);
-  return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-}
-
-export type PushStatus = "unsupported" | "unconfigured" | "denied" | "off" | "on";
-
-export async function pushStatus(): Promise<PushStatus> {
-  if (!("PushManager" in window) || !("Notification" in window)) return "unsupported";
-  const reg = await registerServiceWorker();
-  if (!reg) return "unsupported";
-  if (Notification.permission === "denied") return "denied";
-  const sub = await reg.pushManager.getSubscription();
-  if (sub) return "on";
-  const { key } = await api.pushKey().catch(() => ({ key: null }));
-  return key ? "off" : "unconfigured";
-}
-
-export async function enablePush(): Promise<PushStatus> {
-  const reg = await registerServiceWorker();
-  if (!reg || !("PushManager" in window)) return "unsupported";
-  const { key } = await api.pushKey();
-  if (!key) return "unconfigured";
-  const permission = await Notification.requestPermission();
-  if (permission !== "granted") return "denied";
-  const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToBytes(key) });
-  try {
-    await api.pushSubscribe(sub.toJSON());
-  } catch (err) {
-    await sub.unsubscribe().catch(() => {});
-    throw err instanceof ApiError ? err : new Error("Couldn't turn on push notifications.");
-  }
-  return "on";
-}
-
-export async function disablePush(): Promise<PushStatus> {
+export async function disablePush(): Promise<"off"> {
   const reg = await registerServiceWorker();
   const sub = await reg?.pushManager.getSubscription();
   if (sub) {

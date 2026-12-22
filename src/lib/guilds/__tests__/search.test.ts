@@ -140,3 +140,27 @@ describe("SearchIndex", () => {
     expect(await store.count()).toBe(0);
   });
 });
+
+describe("sealed search index rows", () => {
+  const doc = {
+    guildId: "g",
+    channelId: "c",
+    id: 1,
+    authorId: "u",
+    text: "SEALED-CANARY hello",
+    createdAt: 5,
+    mentions: {},
+  } as never;
+  it("keeps the text out of the stored row and opens only with the right key", async () => {
+    const { sealDoc, openDoc } = await import("../searchIndex");
+    const { deriveSealKey } = await import("../../offline/seal");
+    const key = await deriveSealKey("1234", new Uint8Array(16));
+    const row = await sealDoc(doc, key);
+    expect(JSON.stringify(row)).not.toContain("SEALED-CANARY");
+    expect(row).toMatchObject({ guildId: "g", channelId: "c", id: 1, createdAt: 5 });
+    expect((await openDoc(row, key))?.text).toBe("SEALED-CANARY hello");
+    expect(await openDoc(row, null)).toBeNull();
+    expect(await openDoc(row, await deriveSealKey("9999", new Uint8Array(16)))).toBeNull();
+    expect((await openDoc(doc, null))?.text).toContain("hello"); // unsealed legacy row stays readable
+  });
+});

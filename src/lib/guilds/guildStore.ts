@@ -14,6 +14,9 @@ import { loadIdentity } from "../identity";
 import { translateDynamic } from "../../i18n/core";
 import { notifyGuildMessage } from "../notify/dispatch";
 import { automodSent, automodVerdict, forgetAutomod } from "./automodSend";
+import { offlineStore } from "../offline/store";
+import { outboxFor, OutboxError, type QueuedMessage } from "../offline/outbox";
+import { registerOutboxSync } from "../offline/sync";
 import { shownName } from "./names";
 import { guildApi, keyringApi } from "./guildApi";
 import { Keyring } from "./keyring";
@@ -48,6 +51,8 @@ export interface BotNotice {
 /** A message with its text opened (null while this device has no key for that epoch). */
 export interface ShownMessage extends GuildMessage {
   text: string | null;
+  /** Written without a connection and waiting in the outbox ("queued"), or refused by the server ("failed"). */
+  pending?: "queued" | "failed";
 }
 
 interface GuildState {
@@ -225,8 +230,11 @@ const addKeyChanged = (userId: string) => {
 
 const fail = (e: unknown) => set({ error: e instanceof Error ? e.message : "Something went wrong." });
 
+const onBackOnline = () => void flushOutbox().catch(() => {});
+
 export async function initGuilds(userId: string): Promise<void> {
   me = { id: userId };
+  window.addEventListener("online", onBackOnline);
   set({ meId: userId });
   try {
     set({ guilds: await guildApi.list() });
@@ -237,6 +245,7 @@ export async function initGuilds(userId: string): Promise<void> {
 
 /** Called when the servers area closes: drops the socket, keys and every cached message. */
 export function resetGuilds(): void {
+  window.removeEventListener("online", onBackOnline);
   closing(state.activeGuild);
   generation++;
   dropBackgroundWork();
@@ -295,6 +304,7 @@ export async function openGuild(guildId: string): Promise<void> {
     // The first open follows a fresh load; only a reconnect can have missed events.
     onOpen: () => {
       guildHooks.open.forEach((h) => h(guildId));
+      void flushOutbox().catch(() => {}); // anything written offline (or left from an earlier session) goes out now
       if (first) first = false;
       else void resync(guildId);
     },
@@ -347,7 +357,34 @@ async function loadMessages(channelId: string): Promise<void> {
   const guildId = state.activeGuild;
   if (!guildId) return;
   const gen = generation;
-  const raw = await guildApi.messages(guildId, channelId);
+  let raw: GuildMessage[];
+  let offline = false;
+  try {
+    raw = await guildApi.messages(guildId, channelId);
+    if (me)
+      void offlineStore(me.id)
+        .putMessages(channelId, raw)
+        .catch(() => {});
+  } catch (e) {
+    const status = (e as { status?: number }).status;
+    if (status === 404 && me)
+      void offlineStore(me.id)
+        .clearChannels([channelId])
+        .catch(() => {});
+    if (status !== 0 || !me) throw e;
+    // No connection: the ciphertext rows saved on this device, decrypted in memory like any other message.
+    raw = await offlineStore(me.id).getMessages(channelId);
+    if (
+      !raw.length &&
+      !(
+        await outboxFor(me.id)
+          .list({ channelId })
+          .catch(() => [])
+      ).length
+    )
+      throw e;
+    offline = true;
+  }
   const shown = await open(
     [...raw].sort((a, b) => a.id - b.id),
     channelId,
@@ -355,10 +392,157 @@ async function loadMessages(channelId: string): Promise<void> {
   if (gen !== generation || state.activeChannel !== channelId) return;
   // Keep anything the socket delivered while this request was in flight.
   const newest = shown[shown.length - 1]?.id ?? 0;
-  const merged = [...shown, ...(state.messages[channelId] ?? []).filter((x) => x.id > newest)];
-  set({ messages: { ...state.messages, [channelId]: merged } });
+  const merged = [...shown, ...(state.messages[channelId] ?? []).filter((x) => x.id > newest && !x.pending)];
+  const pending = await pendingFor(channelId, merged);
+  if (gen !== generation || state.activeChannel !== channelId) return;
+  set({ messages: { ...state.messages, [channelId]: [...merged, ...pending] } });
   const last = merged[merged.length - 1];
-  if (last) markRead(channelId, last.id);
+  if (last && !offline) markRead(channelId, last.id);
+}
+
+// ---- offline sending (outbox) ----
+
+/** Queued and failed items of a channel as messages on screen, decrypted in memory (the queue itself holds ciphertext). */
+async function pendingFor(channelId: string, shown: ShownMessage[]): Promise<ShownMessage[]> {
+  if (!me || !ring || typeof indexedDB === "undefined") return [];
+  try {
+    return await readPending(me.id, ring, channelId, shown);
+  } catch {
+    return []; // storage unavailable (private mode): the channel still opens
+  }
+}
+
+async function readPending(
+  uid: string,
+  ring: Keyring,
+  channelId: string,
+  shown: ShownMessage[],
+): Promise<ShownMessage[]> {
+  const box = outboxFor(uid);
+  const out: ShownMessage[] = [];
+  let n = 0;
+  for (const q of await box.list({ guildId: state.activeGuild ?? undefined, channelId })) {
+    // The server already has it (the response was lost): nothing is pending.
+    if (shown.some((x) => x.clientId === q.clientId)) {
+      await box.remove(q.clientId);
+      continue;
+    }
+    const text = await ring.decrypt(channelId, { body: q.body, epoch: q.epoch, authorId: uid, clientId: q.clientId });
+    out.push(pendingMessage(q, text, --n));
+  }
+  return out;
+}
+
+const pendingMessage = (q: QueuedMessage, text: string | null, id: number): ShownMessage => ({
+  id,
+  channelId: q.channelId,
+  authorId: q.userId,
+  body: q.body,
+  replyTo: q.replyTo,
+  createdAt: q.createdAt,
+  editedAt: null,
+  reactions: {},
+  epoch: q.epoch,
+  clientId: q.clientId,
+  mentions: q.mentions ?? { users: [], roles: [], everyone: false },
+  text,
+  pending: q.state,
+});
+
+async function queueSend(
+  guildId: string,
+  channelId: string,
+  text: string,
+  enc: { body: string; epoch: number; clientId: string },
+  replyTo: number | null,
+  mentions?: MessageMentions,
+): Promise<void> {
+  if (!me) return;
+  let q: QueuedMessage;
+  try {
+    q = await outboxFor(me.id).add({ ...enc, guildId, channelId, replyTo, mentions });
+  } catch (e) {
+    if (e instanceof OutboxError) throw new Error(translateDynamic(`pwa.outbox.${e.reason}`));
+    throw e;
+  }
+  void registerOutboxSync(me.id);
+  const list = state.messages[channelId] ?? [];
+  const lowest = Math.min(0, ...list.map((x) => x.id));
+  set({ messages: { ...state.messages, [channelId]: [...list, pendingMessage(q, text, lowest - 1)] } });
+}
+
+const patchPending = (clientId: string, fn: (m: ShownMessage) => ShownMessage | null) => {
+  const next: Record<string, ShownMessage[]> = {};
+  for (const [c, list] of Object.entries(state.messages))
+    next[c] = list.flatMap((m) => (m.clientId === clientId && m.pending ? (fn(m) ?? []) : [m]));
+  set({ messages: next });
+};
+
+/** Sends the queued messages of the open server, in order. Safe to call any time; one run at a time. */
+export async function flushOutbox(): Promise<void> {
+  const guildId = state.activeGuild;
+  const r = ring;
+  const uid = me?.id;
+  if (!guildId || !r || !uid || typeof indexedDB === "undefined") return;
+  const gen = generation;
+  const box = outboxFor(uid);
+  if (!(await box.list({ guildId })).some((i) => i.state === "queued")) return;
+  await box.flush(
+    {
+      send: (i) =>
+        guildApi.send(i.guildId, i.channelId, {
+          body: i.body,
+          epoch: i.epoch,
+          clientId: i.clientId,
+          replyTo: i.replyTo,
+          mentions: i.mentions,
+        }),
+      // The key rotated while offline: open my own message with the retained old key, seal it with the current one.
+      reencrypt: async (i) => {
+        await r.load(i.channelId);
+        const text = await r.decrypt(i.channelId, {
+          body: i.body,
+          epoch: i.epoch,
+          authorId: uid,
+          clientId: i.clientId,
+        });
+        if (text === null) return null;
+        const enc = await r.encrypt(i.channelId, text, "text", i.clientId);
+        return { ...i, body: enc.body, epoch: enc.epoch };
+      },
+      onSent: async (i, sent) => {
+        if (gen !== generation) return;
+        const [shown] = await open([sent as GuildMessage], i.channelId);
+        const list = state.messages[i.channelId];
+        if (!list) return;
+        const rest = list.filter((x) => !(x.pending && x.clientId === i.clientId));
+        const has = rest.some((x) => x.id === shown.id || x.clientId === shown.clientId);
+        set({
+          messages: { ...state.messages, [i.channelId]: has ? rest : [...rest, shown].slice(-MAX_LIVE_MESSAGES) },
+        });
+      },
+    },
+    { guildId },
+  );
+  if (gen !== generation) return;
+  // Items the server refused show as failed; items still waiting (no connection) stay queued.
+  for (const q of await box.list({ guildId }))
+    if (q.state === "failed") patchPending(q.clientId, (m) => ({ ...m, pending: "failed" }));
+}
+
+/** "Retry" on a message that was not sent. */
+export async function retryQueued(clientId: string): Promise<void> {
+  if (!me) return;
+  await outboxFor(me.id).retry(clientId);
+  patchPending(clientId, (m) => ({ ...m, pending: "queued" }));
+  await flushOutbox();
+}
+
+/** "Delete" on a message that was not sent. */
+export async function deleteQueued(clientId: string): Promise<void> {
+  if (!me) return;
+  await outboxFor(me.id).remove(clientId);
+  patchPending(clientId, () => null);
 }
 
 export async function loadOlder(channelId: string): Promise<boolean> {
@@ -445,24 +629,46 @@ async function onEvent(guildId: string, e: GuildEvent): Promise<void> {
       if (channelId !== state.activeChannel) return bumpUnread(channelId, pingsMe(e.message));
       const [shown] = await open([e.message], channelId);
       if (state.activeChannel !== channelId || state.activeGuild !== guildId) return;
-      const list = state.messages[channelId] ?? [];
+      // The server's copy replaces my "not sent yet" one (same clientId), whichever of the two arrives first.
+      const before = state.messages[channelId] ?? [];
+      const list = before.filter((x) => !(x.pending && x.clientId === shown.clientId));
       if (list.some((x) => x.id === shown.id || x.clientId === shown.clientId)) return;
+      if (me && list.length !== before.length)
+        void outboxFor(me.id)
+          .remove(shown.clientId)
+          .catch(() => {});
       set({ messages: { ...state.messages, [channelId]: [...list, shown].slice(-MAX_LIVE_MESSAGES) } });
       markRead(channelId, shown.id);
+      if (me)
+        void offlineStore(me.id)
+          .putMessages(channelId, [e.message])
+          .catch(() => {});
       return;
     }
     case "edit": {
       if (!state.messages[e.message.channelId]) return;
       const [shown] = await open([e.message], e.message.channelId);
       patchMessages(e.message.channelId, (list) => list.map((x) => (x.id === shown.id ? shown : x)));
+      if (me)
+        void offlineStore(me.id)
+          .putMessages(e.message.channelId, [e.message])
+          .catch(() => {});
       return;
     }
     case "delete":
       void unindexMessages(guildId, e.channelId, [e.id]);
+      if (me)
+        void offlineStore(me.id)
+          .remove(e.channelId, [e.id])
+          .catch(() => {});
       return patchMessages(e.channelId, (list) => list.filter((x) => x.id !== e.id));
     case "bulk-delete": {
       const gone = new Set(e.ids);
       void unindexMessages(guildId, e.channelId, e.ids);
+      if (me)
+        void offlineStore(me.id)
+          .remove(e.channelId, e.ids)
+          .catch(() => {});
       return patchMessages(e.channelId, (list) => list.filter((x) => !gone.has(x.id)));
     }
     case "message-removed":
@@ -620,8 +826,16 @@ export async function sendMessage(
   const gen = generation;
   const broke = await automodVerdict(state.structure, guildId, channelId, text);
   if (broke) throw new Error(translateDynamic(`guild.mod.automod.blocked.${broke}`));
-  const { body, epoch, clientId } = await ring.encrypt(channelId, text);
-  const sent = await guildApi.send(guildId, channelId, { body, epoch, clientId, replyTo, mentions });
+  const enc = await ring.encrypt(channelId, text);
+  const { body, epoch, clientId } = enc;
+  let sent: GuildMessage;
+  try {
+    sent = await guildApi.send(guildId, channelId, { body, epoch, clientId, replyTo, mentions });
+  } catch (e) {
+    // No connection: keep the already encrypted message in the outbox; it goes out when we are back (plaintext is never queued).
+    if ((e as { status?: number }).status === 0) return queueSend(guildId, channelId, text, enc, replyTo, mentions);
+    throw e;
+  }
   void automodSent(state.structure, guildId, channelId, text);
   const [shown] = await open([sent], channelId);
   if (gen !== generation) return;
@@ -862,6 +1076,11 @@ export async function joinWithCode(code: string): Promise<string> {
 
 export async function leaveGuild(guildId: string): Promise<void> {
   await guildApi.leave(guildId);
+  // No longer a member: the saved copy of this server's messages goes with it.
+  if (me && state.structure && state.activeGuild === guildId)
+    void offlineStore(me.id)
+      .clearChannels(state.structure.channels.map((c) => c.id))
+      .catch(() => {});
   if (state.activeGuild === guildId) {
     closing(guildId);
     generation++;

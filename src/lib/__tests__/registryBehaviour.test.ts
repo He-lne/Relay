@@ -48,6 +48,10 @@ const KEYS = [
   "automodHideMatches",
   "commandPickerEnabled",
   "confirmModActions",
+  // Phase 9 PWA settings
+  "pushEnabled",
+  "appBadge",
+  "offlineCache",
 ];
 
 function walk(dir: string, out: string[] = []): string[] {

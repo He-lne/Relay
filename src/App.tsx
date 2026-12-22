@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { Me } from "../shared/types";
 import { AuthScreen } from "./components/AuthScreen";
 import { ChatLayout } from "./components/ChatLayout";
@@ -9,29 +9,48 @@ import { forgetIdentity } from "./lib/authV2";
 import { wipeAllKeys } from "./lib/e2e";
 import { clearAllDrafts } from "./lib/drafts";
 import { clearGuildDrafts } from "./lib/guilds/guildDraftsStore";
+import { initDeepLinks, peekDeepLink, subscribeDeepLink, takeDeepLink, type DeepLink } from "./lib/deepLink";
 import { clearPasscode, LOCK_EVENT, passcodeFor } from "./lib/passcode";
 import { disablePush, registerServiceWorker } from "./lib/pwa";
 import { applyAppearance } from "./lib/theme";
 
 const PwaHost = lazy(() => import("./components/PwaHost"));
+const wipeOffline = () => import("./lib/offline/clear").then((m) => m.wipeAllOffline()).catch(() => {});
+
+// A notification tap or the share target opens the app with ids in the URL: hold them until the app is unlocked.
+initDeepLinks();
 
 export default function App() {
   const [ready, setReady] = useState(false);
+  const [meId, setMeId] = useState<string | null>(null);
   return (
     <>
-      <AppShell onReady={setReady} />
+      <AppShell onReady={setReady} onMe={setMeId} />
       <Suspense fallback={null}>
-        <PwaHost showInstall={ready} />
+        <PwaHost showInstall={ready} userId={meId} />
       </Suspense>
     </>
   );
 }
 
-function AppShell({ onReady }: { onReady: (ready: boolean) => void }) {
+function AppShell({ onReady, onMe }: { onReady: (ready: boolean) => void; onMe: (id: string | null) => void }) {
   const [me, setMe] = useState<Me | null>(null);
   const [loading, setLoading] = useState(true);
   const [locked, setLocked] = useState(false);
   useEffect(() => onReady(!!me && !locked), [me, locked, onReady]);
+  useEffect(() => onMe(me?.id ?? null), [me?.id, onMe]);
+
+  // Locking forgets the key that opens the offline caches; unlocking brings it back (passcode.ts).
+  useEffect(() => {
+    if (locked) void import("./lib/offline/seal").then((m) => m.dropSealKey());
+  }, [locked]);
+
+  // Notification taps wait for the unlock, then navigate (C7).
+  const waiting = useSyncExternalStore(subscribeDeepLink, peekDeepLink);
+  const [nav, setNav] = useState<DeepLink | null>(null);
+  useEffect(() => {
+    if (me && !locked && waiting) setNav(takeDeepLink());
+  }, [me, locked, waiting]);
 
   const updateMe = useCallback((next: Me) => {
     setMe(next);
@@ -56,6 +75,7 @@ function AppShell({ onReady }: { onReady: (ready: boolean) => void }) {
       clearAllDrafts();
       clearGuildDrafts();
       void import("./lib/guilds/searchIndex").then((m) => m.wipeSearchIndex()).catch(() => {});
+      void wipeOffline();
       void forgetIdentity().catch(() => {});
       setMe(null);
     };
@@ -105,6 +125,7 @@ function AppShell({ onReady }: { onReady: (ready: boolean) => void }) {
     clearAllDrafts();
     clearGuildDrafts();
     await import("./lib/guilds/searchIndex").then((m) => m.wipeSearchIndex()).catch(() => {});
+    await wipeOffline();
     await api.logout().catch(() => {});
     await forgetIdentity().catch(() => {});
     setLocked(false);
@@ -127,7 +148,13 @@ function AppShell({ onReady }: { onReady: (ready: boolean) => void }) {
     <>
       {/* While locked, the app keeps running underneath (calls, messages) but can't be seen or used. */}
       <div className={`h-full ${locked ? "invisible" : ""}`} inert={locked} aria-hidden={locked || undefined}>
-        <ChatLayout me={me} onMeUpdated={updateMe} onLogout={logout} />
+        <ChatLayout
+          me={me}
+          onMeUpdated={updateMe}
+          onLogout={logout}
+          deepLink={nav}
+          onDeepLinkDone={() => setNav(null)}
+        />
       </div>
       {locked && <LockScreen onUnlock={() => setLocked(false)} onForgot={logout} />}
     </>

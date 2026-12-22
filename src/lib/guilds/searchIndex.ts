@@ -1,6 +1,8 @@
 import { settingsStore } from "../settingsStore";
 import type { MessageMentions } from "../../../shared/types/guilds";
 import type { IndexedMessage } from "./searchQuery";
+import { hasPasscode } from "../passcode";
+import { currentSealKey, openJson, sealJson, type Sealed } from "../offline/seal";
 
 /**
  * Local message search index: decrypted messages this device has already shown, kept in IndexedDB on this
@@ -47,6 +49,34 @@ export class MemoryStorage implements IndexStorage {
   }
 }
 
+/** What a sealed index row keeps in the clear: only what the keys and the eviction order need. */
+interface SealedRow {
+  guildId: string;
+  channelId: string;
+  id: number;
+  createdAt: number;
+  sealed: Sealed;
+}
+type Secret = Pick<IndexedMessage, "authorId" | "text" | "mentions">;
+
+/** With an app passcode the message text, author and mentions are sealed with the passcode key (docs/PHASE9_PLAN.md 9.2). */
+export async function sealDoc(d: IndexedMessage, key: CryptoKey): Promise<SealedRow> {
+  const secret: Secret = { authorId: d.authorId, text: d.text, mentions: d.mentions };
+  return {
+    guildId: d.guildId,
+    channelId: d.channelId,
+    id: d.id,
+    createdAt: d.createdAt,
+    sealed: await sealJson(key, secret),
+  };
+}
+export async function openDoc(row: IndexedMessage | SealedRow, key: CryptoKey | null): Promise<IndexedMessage | null> {
+  if (!("sealed" in row)) return row;
+  if (!key) return null;
+  const s = await openJson<Secret>(key, row.sealed);
+  return s ? { guildId: row.guildId, channelId: row.channelId, id: row.id, createdAt: row.createdAt, ...s } : null;
+}
+
 const wrap = <T>(r: IDBRequest<T>) =>
   new Promise<T>((res, rej) => {
     r.onsuccess = () => res(r.result);
@@ -81,24 +111,27 @@ export class IdbStorage implements IndexStorage {
       throw e;
     }));
   }
+  private passcodeSet = hasPasscode;
   async put(docs: IndexedMessage[]) {
+    let rows: (IndexedMessage | SealedRow)[] = docs;
+    if (this.passcodeSet()) {
+      const key = currentSealKey();
+      if (!key) return; // locked: nothing is written, and never in the clear
+      rows = await Promise.all(docs.map((d) => sealDoc(d, key)));
+    }
     const tx = (await this.db()).transaction(STORE, "readwrite");
-    for (const d of docs) tx.objectStore(STORE).put(d);
+    for (const d of rows) tx.objectStore(STORE).put(d);
     await done(tx);
   }
   async scan(guildId: string, visit: (m: IndexedMessage) => void) {
     const store = (await this.db()).transaction(STORE).objectStore(STORE);
     // Array keys sort after strings and numbers, so [guildId, []] is the upper bound of this server.
-    const cursor = store.openCursor(IDBKeyRange.bound([guildId], [guildId, []]));
-    await new Promise<void>((res, rej) => {
-      cursor.onsuccess = () => {
-        const c = cursor.result;
-        if (!c) return res();
-        visit(c.value as IndexedMessage);
-        c.continue();
-      };
-      cursor.onerror = () => rej(cursor.error);
-    });
+    const rows = await wrap(store.getAll(IDBKeyRange.bound([guildId], [guildId, []])));
+    const key = currentSealKey();
+    for (const r of rows as (IndexedMessage | SealedRow)[]) {
+      const doc = await openDoc(r, key);
+      if (doc) visit(doc);
+    }
   }
   async count() {
     return wrap((await this.db()).transaction(STORE).objectStore(STORE).count());
