@@ -38,14 +38,6 @@ Make owner: `wrangler d1 execute relay-chat-db --remote --command "UPDATE users 
 - Same-origin only (assertSameOrigin on writes + WS upgrades), strict CSP/HSTS headers, parameterized SQL only.
 - Session tokens stored hashed; PBKDF2 100k passwords; uploads typed by magic bytes.
 
-## Scan results (2026-12-21)
-
-- Secrets: none found in tree or git history (.env/.dev.vars* are gitignored);
-  Grep hits were just "secret:" dm_key prefixes.
-- No TODO/FIXME markers. Latest commit 4a98c10 "README: link other projects".
-- Not done: npm install / typecheck / build (not run locally yet), no automated tests (roadmap item), no native app.
-- Known limits (documented): no per-message forward secrecy in secret chats; screenshots can't be blocked.
-
 ## Status / next
 
 Phases 0-1 done (tests, settings engine, i18n, Argon2id login v2, passkeys, key hierarchy, strict CSP). Next: Phase 2 per docs/PROGRESS.md.
