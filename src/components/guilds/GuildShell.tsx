@@ -17,6 +17,7 @@ import { MemberPanel } from "./MemberPanel";
 import { useDialog } from "../useDialog";
 import { PlusIcon, Spinner, UserPlusIcon } from "../ui";
 import { SearchIndexer } from "./SearchIndexer";
+import { VideoStage } from "./VideoGrid";
 import { VoiceBar, VoiceRuntime } from "./VoiceBar";
 
 const SearchPanel = lazy(() => import("./SearchPanel"));
@@ -151,6 +152,7 @@ export function GuildShell({
             {error}
           </p>
         )}
+        <VideoStage />
         {activeChannel ? (
           <div className="flex min-h-0 flex-1 flex-col bg-white dark:bg-zinc-900">
             <ChannelView onBack={() => setView("tree")} onSearch={() => setDlg({ k: "search" })} />

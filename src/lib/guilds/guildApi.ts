@@ -12,7 +12,7 @@ import type {
   Structure,
 } from "../../../shared/types/guilds";
 import type { KeyringApi, SealBody } from "./keyring";
-import type { Participant, SfuResponse, VoiceChannels, VoiceJoinResult } from "../voice/types";
+import type { Egress, Participant, SfuResponse, VoiceChannels, VoiceJoinResult } from "../voice/types";
 
 const g = (id: string) => `/api/guilds/${id}`;
 const body = (method: string, b: unknown) => ({ method, body: b });
@@ -130,7 +130,8 @@ export const guildApi = {
   voiceJoin: (id: string, channelId: string) =>
     request<VoiceJoinResult>(`${g(id)}/voice/join`, body("POST", { channelId })),
   voiceLeave: (id: string) => request<{ ok: true }>(`${g(id)}/voice/leave`, { method: "POST" }),
-  voiceState: (id: string) => request<{ channels: VoiceChannels; maxParticipants: number }>(`${g(id)}/voice/state`),
+  voiceState: (id: string) =>
+    request<{ channels: VoiceChannels; maxParticipants: number; egress?: Egress }>(`${g(id)}/voice/state`),
   voiceTracks: (
     id: string,
     b: { op: "new" | "renegotiate" | "close"; channelId: string; sessionId: string; token: string; body: unknown },

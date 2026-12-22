@@ -26,6 +26,11 @@ const voice = {
   ar: () => import("./guilds/voice.ar"),
   fr: () => import("./guilds/voice.fr"),
 };
+const video = {
+  en: () => import("./guilds/video.en"),
+  ar: () => import("./guilds/video.ar"),
+  fr: () => import("./guilds/video.fr"),
+};
 export const loadGuildStrings = () =>
   Promise.all([
     registerStrings(shell),
@@ -33,4 +38,5 @@ export const loadGuildStrings = () =>
     registerStrings(manage),
     registerStrings(search),
     registerStrings(voice),
+    registerStrings(video),
   ]).then(() => {});

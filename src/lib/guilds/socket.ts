@@ -12,7 +12,23 @@ export type GuildEvent =
   | { type: "typing"; channelId: string; userId: string }
   | { type: "voice"; channelId: string; userId: string; state: Participant | null }
   | { type: "voice-ended"; channelId: string; reason?: string }
-  | { type: "voice-moved"; channelId: string; fromChannelId?: string };
+  | { type: "voice-moved"; channelId: string; fromChannelId?: string }
+  | { type: "voice-media-error"; code: string; message?: string; trackName?: string }
+  | {
+      type: "voice-pull-closed";
+      sessionId: string;
+      trackName: string;
+      reason: "limit" | "withdrawn" | "permission" | "anomaly";
+    }
+  | { type: "voice-egress"; level: "ok" | "warn" | "critical" | "full" };
+
+/** Frames of `voice-media` (stream descriptors, rate reports). The server accepts up to 600 characters. */
+export type VoiceMediaMessage =
+  | { type: "voice-media"; op: "set"; media: unknown[] }
+  | { type: "voice-media"; op: "rate-report"; sessionId: string; trackName: string; kbps: number };
+
+/** Server limit: 6 voice-media messages per 10 s. */
+const VOICE_MEDIA_LIMIT = { max: 5, windowMs: 10_000 };
 
 /** Server limit: 6 voice-self messages per 10 s. We stay under it and keep only the latest flags. */
 const VOICE_SELF_LIMIT = { max: 5, windowMs: 10_000 };
@@ -26,7 +42,12 @@ export interface VoiceFlags {
 export function connectGuild(
   guildId: string,
   handlers: { onEvent: (e: GuildEvent) => void; onOpen?: () => void; onState?: (up: boolean) => void },
-): { sendTyping(channelId: string): void; sendVoiceSelf(flags: VoiceFlags): void; close(): void } {
+): {
+  sendTyping(channelId: string): void;
+  sendVoiceSelf(flags: VoiceFlags): void;
+  sendVoiceMedia(msg: VoiceMediaMessage): void;
+  close(): void;
+} {
   let ws: WebSocket | null = null;
   let closed = false;
   let tries = 0;
@@ -48,6 +69,24 @@ export function connectGuild(
     voiceSent.push(now);
     ws.send(JSON.stringify({ type: "voice-self", ...voicePending }));
     voicePending = null;
+  };
+
+  let mediaSent: number[] = [];
+  let mediaQueue: VoiceMediaMessage[] = [];
+  let mediaTimer: ReturnType<typeof setTimeout> | undefined;
+  const flushMedia = () => {
+    mediaTimer = undefined;
+    if (!mediaQueue.length || ws?.readyState !== WebSocket.OPEN) return;
+    const now = Date.now();
+    mediaSent = mediaSent.filter((t) => now - t < VOICE_MEDIA_LIMIT.windowMs);
+    while (mediaQueue.length) {
+      if (mediaSent.length >= VOICE_MEDIA_LIMIT.max) {
+        mediaTimer = setTimeout(flushMedia, VOICE_MEDIA_LIMIT.windowMs - (now - mediaSent[0]) + 20);
+        return;
+      }
+      mediaSent.push(now);
+      ws.send(JSON.stringify(mediaQueue.shift()));
+    }
   };
 
   const open = () => {
@@ -83,10 +122,18 @@ export function connectGuild(
       voicePending = { ...voicePending, ...flags };
       if (!voiceTimer) flushVoice();
     },
+    sendVoiceMedia(msg) {
+      // A newer `set` replaces an older one still waiting (the declaration is idempotent); rate reports queue (a few).
+      if (msg.op === "set") mediaQueue = mediaQueue.filter((m) => m.op !== "set");
+      else if (mediaQueue.length >= 4) mediaQueue.shift();
+      mediaQueue.push(msg);
+      if (!mediaTimer) flushMedia();
+    },
     close() {
       closed = true;
       clearTimeout(timer);
       clearTimeout(voiceTimer);
+      clearTimeout(mediaTimer);
       ws?.close();
     },
   };

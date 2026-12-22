@@ -42,6 +42,8 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
+    /** Machine-readable reason from the server (`code` next to `error`), when it sends one. */
+    public code?: string,
   ) {
     super(message);
   }
@@ -72,7 +74,12 @@ export async function request<T>(
   if (res.status === 401 && path !== "/api/me" && !path.startsWith("/api/auth/")) {
     window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
   }
-  if (!res.ok) throw new ApiError(res.status, data.error ?? "Something went wrong.");
+  if (!res.ok)
+    throw new ApiError(
+      res.status,
+      data.error ?? "Something went wrong.",
+      typeof data.code === "string" ? data.code : undefined,
+    );
   return data as T;
 }
 

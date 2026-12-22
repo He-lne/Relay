@@ -1,13 +1,13 @@
 import { useSyncExternalStore } from "react";
 import { ApiError } from "../api";
 import { guildApi } from "../guilds/guildApi";
-import { guildHooks, guildSnapshot, sendVoiceSelf } from "../guilds/guildStore";
+import { guildHooks, guildSnapshot, sendVoiceMedia, sendVoiceSelf } from "../guilds/guildStore";
 import type { GuildEvent } from "../guilds/socket";
 import { deviceProblem } from "../media";
 import { settingsStore } from "../settingsStore";
 import { createAudioContext, LocalMic, Playback } from "./audioGraph";
 import { SfuClient, type Quality, type SfuOptions, type SfuState } from "./sfuClient";
-import type { Participant, VoiceChannels } from "./types";
+import type { Egress, Participant, VoiceChannels } from "./types";
 import { readVoiceSettings } from "./voiceSettings";
 import { playVoiceSound } from "./voiceSounds";
 
@@ -20,7 +20,7 @@ export interface UserPref {
 
 export interface Announcement {
   seq: number;
-  kind: "joined" | "left" | "connected" | "disconnected";
+  kind: "joined" | "left" | "connected" | "disconnected" | "shareStarted" | "shareStopped" | "cameraOn" | "cameraOff";
   userId?: string;
 }
 
@@ -44,6 +44,27 @@ interface VoiceState {
   /** The server answered 503: voice is not configured. */
   notConfigured: boolean;
   announcement: Announcement | null;
+  // ---- video (written by videoStore only) ----
+  /** Today's egress level; at `warn` publishing falls back to 1080p30, at `critical` no video can be pulled. */
+  egress: Egress;
+  cameraOn: boolean;
+  cameraBusy: boolean;
+  /** My live camera track, for the local preview tile. */
+  cameraStream: MediaStream | null;
+  sharing: "off" | "starting" | "on";
+  shareStream: MediaStream | null;
+  /** Local camera test before or during the call. */
+  preview: MediaStream | null;
+  /** Tile keys (`sessionId|camera` or `sessionId|screen`) I am watching (explicit clicks plus auto-watch). */
+  watching: Record<string, true>;
+  /** Tile key -> its live media (video, plus the share's system audio). Only streams that actually arrived. */
+  streams: Record<string, MediaStream>;
+  /** Tile key -> its audio is muted for me (local only). */
+  streamMuted: Record<string, boolean>;
+  /** An i18n key for the last camera/share problem, or null. */
+  videoError: string | null;
+  /** The 4K confirmation dialog is open. */
+  confirm4k: boolean;
 }
 
 const initial: VoiceState = {
@@ -60,6 +81,18 @@ const initial: VoiceState = {
   error: null,
   notConfigured: false,
   announcement: null,
+  egress: "ok",
+  cameraOn: false,
+  cameraBusy: false,
+  cameraStream: null,
+  sharing: "off",
+  shareStream: null,
+  preview: null,
+  watching: {},
+  streams: {},
+  streamMuted: {},
+  videoError: null,
+  confirm4k: false,
 };
 
 // ---- pure helpers (unit tested) ----
@@ -145,6 +178,7 @@ export const voiceDeps = {
   createPlayback: (ctx: AudioContext) => new Playback(ctx),
   createSfu: (o: SfuOptions) => new SfuClient(o),
   sendSelf: sendVoiceSelf,
+  sendMedia: sendVoiceMedia,
   settings: readVoiceSettings,
   playSound: playVoiceSound,
 };
@@ -212,6 +246,32 @@ let seq = 0;
 const announce = (kind: Announcement["kind"], userId?: string) => set({ announcement: { seq: ++seq, kind, userId } });
 const meId = () => guildSnapshot().meId;
 const myRecord = () => (meId() ? findParticipant(state.channels, meId()!) : null);
+
+/** Extension points for videoStore (it imports this file; this file never imports it). */
+export const voiceHooks = {
+  /** Every guild-socket event, after the voice store handled it. */
+  event: new Set<(guildId: string, e: GuildEvent) => void>(),
+  /** The channel lists changed (an event, or a fresh state): re-derive what I watch. */
+  channels: new Set<() => void>(),
+  /** The call ended (leave, kick, failure, switch): stop camera/share tracks, forget streams. */
+  teardown: new Set<() => void>(),
+  /** The SFU connected after joining: nothing is published yet. */
+  joined: new Set<() => void>(),
+  /** Video callbacks handed to every new SfuClient. */
+  sfu: {} as Partial<SfuOptions>,
+};
+
+/** Internals for videoStore: current call, state writes, announcements. */
+export const voiceCore = {
+  patch: (p: Partial<VoiceState>) => set(p),
+  snap: () => state,
+  sfu: () => session?.sfu ?? null,
+  call: () =>
+    session ? { guildId: session.guildId, channelId: session.channelId, sessionId: session.sessionId } : null,
+  me: () => myRecord(),
+  meId,
+  announce,
+};
 
 /** Pushes mute, deafen, server flags and push-to-talk into the local audio chain. Local only: no network. */
 function applyLocalAudio(): void {
@@ -295,6 +355,7 @@ function teardown(notify: boolean, keepCtx = false): AudioContext | null {
   gen++;
   if (!s) return null;
   sessionUsers.clear();
+  voiceHooks.teardown.forEach((h) => h());
   s.unsubscribeSettings();
   s.sfu.close();
   s.playback.stop();
@@ -396,6 +457,7 @@ export async function joinVoice(channelId: string, reuse?: AudioContext): Promis
     },
     onState: sfuState,
     onQuality: (quality) => set({ quality }),
+    ...voiceHooks.sfu,
   });
   const s: Session = {
     guildId,
@@ -413,7 +475,7 @@ export async function joinVoice(channelId: string, reuse?: AudioContext): Promis
   // Our own record and everyone already there, before the first pull needs the session -> user mapping.
   let channels = applyVoiceEvent(state.channels, channelId, uid, joined.state);
   for (const p of joined.participants) channels = applyVoiceEvent(channels, channelId, p.userId, p);
-  set({ channels });
+  set({ channels, egress: joined.egress ?? "ok" });
   applySettings(s, prefs);
   if (state.selfMuted || state.selfDeafened)
     voiceDeps.sendSelf({ muted: state.selfMuted, deafened: state.selfDeafened });
@@ -428,6 +490,8 @@ export async function joinVoice(channelId: string, reuse?: AudioContext): Promis
   }
   if (session !== s) return;
   syncRemotes();
+  voiceHooks.joined.forEach((h) => h());
+  voiceHooks.channels.forEach((h) => h());
 }
 
 export function leaveVoice(): void {
@@ -502,10 +566,15 @@ async function loadState(guildId: string): Promise<void> {
   try {
     const res = await voiceDeps.api.voiceState(guildId);
     if (guildSnapshot().activeGuild !== guildId) return;
-    set({ channels: res.channels, maxParticipants: res.maxParticipants });
+    set({
+      channels: res.channels,
+      maxParticipants: res.maxParticipants,
+      ...(res.egress ? { egress: res.egress } : {}),
+    });
     // Events may have been missed while disconnected: line up the pulled tracks with the fresh list.
     syncRemotes();
     applyLocalAudio();
+    voiceHooks.channels.forEach((h) => h());
   } catch {
     /* the next (re)connect asks again; there is no polling */
   }
@@ -527,11 +596,21 @@ function onEvent(guildId: string, e: GuildEvent): void {
       syncRemotes();
     }
     if (e.userId === id) applyLocalAudio();
+    voiceHooks.channels.forEach((h) => h());
   } else if (e.type === "voice-ended") {
     if (session && session.channelId === e.channelId) {
       teardown(false);
-      set({ error: e.reason === "kicked" ? "guild.voice.ended.kicked" : "guild.voice.ended.other" });
+      set({
+        error:
+          e.reason === "kicked"
+            ? "guild.voice.ended.kicked"
+            : e.reason === "limit"
+              ? "guild.video.ended.limit"
+              : "guild.voice.ended.other",
+      });
     }
+  } else if (e.type === "voice-egress") {
+    set({ egress: e.level });
   } else if (e.type === "voice-moved") {
     if (session && (!e.fromChannelId || session.channelId === e.fromChannelId)) {
       // Keep the AudioContext: this is not a click, and a new one could start suspended.
@@ -539,6 +618,7 @@ function onEvent(guildId: string, e: GuildEvent): void {
       void joinVoice(e.channelId, ctx ?? undefined);
     }
   }
+  voiceHooks.event.forEach((h) => h(guildId, e));
 }
 
 guildHooks.event.add(onEvent);
@@ -555,5 +635,5 @@ guildHooks.close.add((guildId) => {
     gen++;
     set({ phase: "idle", channelId: null });
   }
-  set({ channels: {}, error: null, notConfigured: false });
+  set({ channels: {}, error: null, notConfigured: false, egress: "ok" });
 });

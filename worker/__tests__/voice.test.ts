@@ -522,7 +522,7 @@ describe("security review fixes", () => {
     // a muter muted by a higher rank cannot clear it on themselves
     await roleFor(s.owner, s.g, s.friend, "Muter", P.view | P.connect | P.speak | P.muteOthers | P.deafenOthers);
     expect((await api(s.friend, "PATCH", url, { srvMuted: false })).status).toBe(403);
-    expect((await api(s.owner, "PATCH", url, { srvMuted: false, ...{} })).status).toBe(200);
+    expect((await api(s.owner, "PATCH", url, { srvMuted: false })).status).toBe(200);
     await api(s.owner, "PATCH", url, { srvDeafened: false });
     await api(s.friend, "POST", `${base(s.g)}/voice/leave`, {});
     expect((await join(s.friend, s.g, s.voice)).body.state).toMatchObject({ srvMuted: false, srvDeafened: false });

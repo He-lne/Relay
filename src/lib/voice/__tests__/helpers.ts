@@ -5,15 +5,27 @@ export class FakePc {
   connectionState = "new";
   ontrack: ((ev: unknown) => void) | null = null;
   onconnectionstatechange: (() => void) | null = null;
-  transceivers: { mid: string; sender: ReturnType<typeof fakeSender> }[] = [];
+  transceivers: FakeTx[] = [];
   localDescription: { type: string; sdp: string } | null = null;
   remoteDescription: { type: string; sdp: string } | null = null;
   closed = false;
   restartCalls = 0;
   /** mids the next remote offer carries; setRemoteDescription(offer) fires ontrack for each. */
   offerMids: string[] = [];
-  addTransceiver() {
-    const tx = { mid: String(this.transceivers.length), sender: fakeSender() };
+  /** kind of the track each offered mid carries (default audio). */
+  offerKinds: Record<string, string> = {};
+  /** What getStats() returns (replace to feed inbound-rtp samples). */
+  stats: Map<string, Record<string, unknown>> = new Map([
+    ["a", { type: "candidate-pair", nominated: true, currentRoundTripTime: 0.04 }],
+  ]);
+  addTransceiver(track?: unknown) {
+    const tx: FakeTx = {
+      mid: String(this.transceivers.length),
+      sender: fakeSender(),
+      track,
+      setCodecPreferences: vi.fn(),
+      stop: vi.fn(),
+    };
     this.transceivers.push(tx);
     return tx;
   }
@@ -29,8 +41,10 @@ export class FakePc {
   async setRemoteDescription(d: { type: string; sdp: string }) {
     this.remoteDescription = d;
     if (d.type === "offer") {
-      for (const mid of this.offerMids)
-        this.ontrack?.({ transceiver: { mid }, track: { kind: "audio" }, streams: [{ id: `stream-${mid}` }] });
+      for (const mid of this.offerMids) {
+        const track = { kind: this.offerKinds[mid] ?? "audio" };
+        this.ontrack?.({ transceiver: { mid }, track, streams: [fakeStream([track])] });
+      }
       this.offerMids = [];
     }
   }
@@ -38,9 +52,7 @@ export class FakePc {
     this.restartCalls++;
   }
   async getStats() {
-    return new Map<string, Record<string, unknown>>([
-      ["a", { type: "candidate-pair", nominated: true, currentRoundTripTime: 0.04 }],
-    ]);
+    return this.stats;
   }
   close() {
     this.closed = true;
@@ -51,8 +63,26 @@ export class FakePc {
   }
 }
 
+/** A MediaStream stand-in: enough for the store (tracks by kind). */
+export function fakeStream(tracks: { kind: string }[] = []) {
+  return {
+    id: "stream",
+    getTracks: () => tracks,
+    getVideoTracks: () => tracks.filter((t) => t.kind === "video"),
+    getAudioTracks: () => tracks.filter((t) => t.kind === "audio"),
+  };
+}
+
+export interface FakeTx {
+  mid: string;
+  sender: ReturnType<typeof fakeSender>;
+  track?: unknown;
+  setCodecPreferences: ReturnType<typeof vi.fn>;
+  stop: ReturnType<typeof vi.fn>;
+}
+
 export function fakeSender() {
-  let params: { encodings: { maxBitrate?: number }[] } = { encodings: [{}] };
+  let params: { encodings: { maxBitrate?: number; maxFramerate?: number }[] } = { encodings: [{}] };
   return {
     getParameters: () => params,
     setParameters: vi.fn(async (p: typeof params) => {
@@ -61,6 +91,9 @@ export function fakeSender() {
     replaceTrack: vi.fn(async () => {}),
     get maxBitrate() {
       return params.encodings[0]?.maxBitrate;
+    },
+    get maxFramerate() {
+      return params.encodings[0]?.maxFramerate;
     },
   };
 }

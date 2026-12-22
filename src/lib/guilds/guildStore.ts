@@ -12,7 +12,7 @@ import { loadIdentity } from "../identity";
 import { guildApi, keyringApi } from "./guildApi";
 import { Keyring } from "./keyring";
 import { KeyChangedError } from "./pins";
-import { connectGuild, type GuildEvent, type VoiceFlags } from "./socket";
+import { connectGuild, type GuildEvent, type VoiceFlags, type VoiceMediaMessage } from "./socket";
 
 /** A message with its text opened (null while this device has no key for that epoch). */
 export interface ShownMessage extends GuildMessage {
@@ -516,6 +516,8 @@ async function fetchPins(channelId: string): Promise<void> {
 export const sendTyping = (channelId: string) => socket?.sendTyping(channelId);
 /** Self mute/deafen over the guild socket (never HTTP). Push-to-talk must not call this. */
 export const sendVoiceSelf = (flags: VoiceFlags) => socket?.sendVoiceSelf(flags);
+/** Declares or withdraws my camera/screen streams (and viewer rate reports) over the guild socket, coalesced under the 6 per 10 s limit. */
+export const sendVoiceMedia = (msg: VoiceMediaMessage) => socket?.sendVoiceMedia(msg);
 
 export async function createGuild(name: string, firstChannelName = "general"): Promise<string> {
   const found = await loadIdentity();

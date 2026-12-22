@@ -1,4 +1,6 @@
+import type { ReactNode } from "react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { P } from "../../../shared/permissions";
 import { useDynamicT } from "../../i18n/core";
 import { useGuilds } from "../../lib/guilds/guildStore";
 import { canChooseOutput, listDevices, startMicTest, type DeviceLists } from "../../lib/voice/audioGraph";
@@ -14,7 +16,20 @@ import {
   useVoice,
 } from "../../lib/voice/voiceStore";
 import { keyLabel, readVoiceSettings } from "../../lib/voice/voiceSettings";
-import { MicIcon, MicOffIcon, PhoneOffIcon, SettingsIcon, Spinner, XIcon } from "../ui";
+import { displayMediaSupported, gateFor } from "../../lib/voice/videoConfig";
+import { startShare, stopShare, toggleCamera } from "../../lib/voice/videoStore";
+import {
+  CameraIcon,
+  MicIcon,
+  MicOffIcon,
+  MonitorIcon,
+  PhoneOffIcon,
+  SettingsIcon,
+  Spinner,
+  VideoOffIcon,
+  XIcon,
+} from "../ui";
+import { CameraPanel, Confirm4kDialog, ShareSettingsPanel } from "./CameraPanel";
 import { HeadphonesIcon, HeadphonesOffIcon } from "./VoiceIcons";
 
 const round =
@@ -28,6 +43,7 @@ export function VoiceRuntime() {
   const phase = useVoice((s) => s.phase);
   const announcement = useVoice((s) => s.announcement);
   const users = useGuilds((s) => s.users);
+  const meId = useGuilds((s) => s.meId);
   const channelId = useVoice((s) => s.channelId);
   const channelName = useGuilds((s) => s.structure?.channels.find((c) => c.id === channelId)?.name ?? "");
   const snap = useSyncExternalStore(settingsStore().subscribe, settingsStore().getSnapshot);
@@ -45,12 +61,25 @@ export function VoiceRuntime() {
     if (announcement.kind === "joined") text = t("guild.voice.live.joined", { name });
     else if (announcement.kind === "left") text = t("guild.voice.live.left", { name });
     else if (announcement.kind === "connected") text = t("guild.voice.live.connected", { name: channelName });
+    else if (announcement.kind === "shareStarted")
+      text = t(announcement.userId === meId ? "guild.video.live.youShareStarted" : "guild.video.live.shareStarted", {
+        name,
+      });
+    else if (announcement.kind === "shareStopped")
+      text = t(announcement.userId === meId ? "guild.video.live.youShareStopped" : "guild.video.live.shareStopped", {
+        name,
+      });
+    else if (announcement.kind === "cameraOn") text = t("guild.video.live.cameraOn");
+    else if (announcement.kind === "cameraOff") text = t("guild.video.live.cameraOff");
     else text = t("guild.voice.live.disconnected");
   }
   return (
-    <div role="status" aria-live="polite" className="sr-only">
-      {text}
-    </div>
+    <>
+      <div role="status" aria-live="polite" className="sr-only">
+        {text}
+      </div>
+      <Confirm4kDialog />
+    </>
   );
 }
 
@@ -69,6 +98,12 @@ export function VoiceBar() {
   const me = useVoice((s) => (meId ? findParticipant(s.channels, meId) : null));
   const channelName = useGuilds((s) => s.structure?.channels.find((c) => c.id === channelId)?.name ?? "");
   const [panel, setPanel] = useState(false);
+  const [videoPanel, setVideoPanel] = useState(false);
+  const cameraOn = useVoice((s) => s.cameraOn);
+  const cameraBusy = useVoice((s) => s.cameraBusy);
+  const sharing = useVoice((s) => s.sharing);
+  const perms = useGuilds((s) => s.structure?.me.perms ?? null);
+  const hasVoiceChannel = useGuilds((s) => !!s.structure?.channels.some((c) => c.type === "voice"));
   useSyncExternalStore(settingsStore().subscribe, settingsStore().getSnapshot);
   const prefs = readVoiceSettings();
 
@@ -90,7 +125,26 @@ export function VoiceBar() {
     </div>
   ) : null;
 
-  if (phase === "idle") return banner || notConfigured ? <div className="p-2">{banner}</div> : null;
+  if (phase === "idle")
+    return banner || notConfigured || hasVoiceChannel ? (
+      <div className="space-y-2 p-2">
+        {banner}
+        {hasVoiceChannel && (
+          <>
+            <button
+              type="button"
+              aria-expanded={videoPanel}
+              onClick={() => setVideoPanel((v) => !v)}
+              className="inline-flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-sm text-zinc-600 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            >
+              <CameraIcon className="size-4" />
+              {t("guild.video.testCamera")}
+            </button>
+            {videoPanel && <CameraPanel />}
+          </>
+        )}
+      </div>
+    ) : null;
 
   const deaf = selfDeafened || !!me?.srvDeafened;
   const mutedNow = selfMuted || deaf || !!me?.srvMuted;
@@ -145,6 +199,26 @@ export function VoiceBar() {
         >
           {deaf ? <HeadphonesOffIcon className="size-5" /> : <HeadphonesIcon className="size-5" />}
         </button>
+        <VideoButton
+          pressed={cameraOn}
+          busy={cameraBusy}
+          gate={gateFor(perms, P.video)}
+          label={cameraOn ? t("guild.video.cameraOff") : t("guild.video.cameraOn")}
+          reason={t("guild.video.needsVideo")}
+          onClick={() => void toggleCamera()}
+          icon={cameraOn ? <CameraIcon className="size-5" /> : <VideoOffIcon className="size-5" />}
+        />
+        <VideoButton
+          pressed={sharing === "on"}
+          busy={sharing === "starting"}
+          gate={gateFor(perms, P.stream)}
+          unsupported={!displayMediaSupported()}
+          label={sharing === "on" ? t("guild.video.stopShare") : t("guild.video.startShare")}
+          reason={t("guild.video.needsStream")}
+          unsupportedReason={t("guild.video.err.share.unsupported")}
+          onClick={() => void (sharing === "on" ? stopShare() : startShare())}
+          icon={<MonitorIcon className="size-5" />}
+        />
         <button
           type="button"
           aria-expanded={panel}
@@ -178,8 +252,43 @@ export function VoiceBar() {
         </p>
       )}
       <p className="text-xs text-zinc-500 dark:text-zinc-400">{t("guild.voice.notice")}</p>
-      {panel && <VoiceSettingsPanel />}
+      {panel && (
+        <>
+          <VoiceSettingsPanel />
+          <CameraPanel />
+          <ShareSettingsPanel />
+        </>
+      )}
     </section>
+  );
+}
+
+/** Camera / share toggle. Without the permission it stays visible but disabled, with the reason in text. */
+function VideoButton(p: {
+  pressed: boolean;
+  busy: boolean;
+  gate: "ok" | "needsPermission";
+  unsupported?: boolean;
+  label: string;
+  reason: string;
+  unsupportedReason?: string;
+  onClick: () => void;
+  icon: ReactNode;
+}) {
+  const blocked = p.gate !== "ok" || !!p.unsupported;
+  const why = p.gate !== "ok" ? p.reason : p.unsupported ? p.unsupportedReason : undefined;
+  return (
+    <button
+      type="button"
+      aria-pressed={p.pressed}
+      aria-disabled={blocked || p.busy || undefined}
+      aria-label={why ? `${p.label}. ${why}` : p.label}
+      title={why ?? p.label}
+      onClick={blocked || p.busy ? undefined : p.onClick}
+      className={`${round} ${p.pressed ? "bg-emerald-600 text-white hover:bg-emerald-700" : idle} ${blocked ? "opacity-50" : ""}`}
+    >
+      {p.busy ? <Spinner className="size-5" /> : p.icon}
+    </button>
   );
 }
 

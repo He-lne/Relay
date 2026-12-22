@@ -12,7 +12,6 @@ import {
   type Member,
   type TestGuild,
 } from "./guild-helpers";
-import worker from "../index";
 
 const base = (g: TestGuild) => `/api/guilds/${g.guildId}`;
 const doStub = (g: TestGuild) => {

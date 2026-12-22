@@ -296,6 +296,61 @@ const fr: Record<string, string> = {
   "settings.voiceBitrate.option.64": "64 kbit/s (meilleur)",
   "settings.voiceJoinSounds.label": "Sons d'arrivée et de départ",
   "settings.voiceJoinSounds.help": "Joue un son discret quand quelqu'un rejoint ou quitte votre salon vocal.",
+  "settings.videoInputDevice.label": "Caméra (salons vocaux)",
+  "settings.videoInputDevice.help":
+    "Quelle caméra les salons vocaux utilisent sur cet appareil. Vide signifie celle du système.",
+  "settings.cameraResolution.label": "Résolution de la caméra",
+  "settings.cameraResolution.help":
+    "Plus élevée, c'est plus net et cela consomme plus de données pour ceux qui vous regardent.",
+  "settings.cameraResolution.option.360": "360p",
+  "settings.cameraResolution.option.480": "480p",
+  "settings.cameraResolution.option.720": "720p (recommandé)",
+  "settings.cameraResolution.option.1080": "1080p",
+  "settings.cameraFps.label": "Fréquence d'images de la caméra",
+  "settings.cameraFps.help":
+    "Images par seconde. 60 est plus fluide mais consomme plus ; au-dessus de 720p elle est limitée à 30.",
+  "settings.cameraFps.option.15": "15 i/s (économie de données)",
+  "settings.cameraFps.option.30": "30 i/s (recommandé)",
+  "settings.cameraFps.option.60": "60 i/s",
+  "settings.cameraMirror.label": "Aperçu de ma caméra en miroir",
+  "settings.cameraMirror.help": "Retourne seulement votre aperçu, comme un miroir. Les autres vous voient normalement.",
+  "settings.screenResolution.label": "Résolution du partage d'écran",
+  "settings.screenResolution.help":
+    "Plus grande, c'est plus détaillé et plus lourd. La 4K demande d'abord une confirmation.",
+  "settings.screenResolution.option.720": "720p",
+  "settings.screenResolution.option.1080": "1080p (recommandé)",
+  "settings.screenResolution.option.1440": "1440p",
+  "settings.screenResolution.option.2160": "4K",
+  "settings.screenFps.label": "Fréquence d'images du partage d'écran",
+  "settings.screenFps.help":
+    "Images par seconde. 60 pour les jeux et la vidéo, 15 ou 30 pour les documents. La 4K à 60 est limitée en qualité.",
+  "settings.screenFps.option.15": "15 i/s (économie de données)",
+  "settings.screenFps.option.30": "30 i/s (recommandé)",
+  "settings.screenFps.option.60": "60 i/s",
+  "settings.screenBitrateKbps.label": "Débit maximal du partage d'écran",
+  "settings.screenBitrateKbps.help":
+    "Limite en kbit/s. Au-dessus de 12000 il faut confirmer la 4K ; 20000 est le maximum du serveur.",
+  "settings.screenContentHint.label": "Partage d'écran optimisé pour",
+  "settings.screenContentHint.help":
+    "Le mouvement fluide garde la vidéo et les jeux fluides. Le détail net garde le texte et les diapositives nets.",
+  "settings.screenContentHint.option.motion": "Mouvement fluide",
+  "settings.screenContentHint.option.detail": "Détail net",
+  "settings.screenShareAudio.label": "Partager le son avec mon écran",
+  "settings.screenShareAudio.help":
+    "Si votre navigateur le permet, le son de l'écran ou de l'onglet partagé est partagé aussi.",
+  "settings.videoCodecPreference.label": "Codec vidéo",
+  "settings.videoCodecPreference.help":
+    "Quel format vidéo essayer en premier. Automatique préfère AV1, puis VP9, puis H.264, si votre navigateur les gère.",
+  "settings.videoCodecPreference.option.auto": "Automatique",
+  "settings.videoCodecPreference.option.av1": "AV1",
+  "settings.videoCodecPreference.option.vp9": "VP9",
+  "settings.videoCodecPreference.option.h264": "H.264",
+  "settings.autoWatchStreams.label": "Regarder les flux automatiquement",
+  "settings.autoWatchStreams.help":
+    "Désactivé : un flux ne démarre qu'après avoir appuyé sur Regarder, ce qui économise des données. Activé : jusqu'à 6 flux démarrent seuls.",
+  "settings.confirm4kShare.label": "Avertir avant un partage en 4K",
+  "settings.confirm4kShare.help":
+    "Affiche un avertissement avant un partage qui consomme beaucoup de données (4K ou plus de 12 Mbit/s).",
   "settings.lastSeen.label": "Dernière connexion",
   "settings.lastSeen.help": "Qui peut voir quand vous étiez en ligne pour la dernière fois.",
   "settings.lastSeen.option.contacts": "Mes contacts",

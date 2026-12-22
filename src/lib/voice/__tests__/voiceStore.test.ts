@@ -16,6 +16,7 @@ vi.mock("../../guilds/guildStore", () => ({
   guildHooks: h.hooks,
   guildSnapshot: () => ({ activeGuild: "g1", meId: "me" }),
   sendVoiceSelf: h.sendVoiceSelf,
+  sendVoiceMedia: vi.fn(),
 }));
 
 import {

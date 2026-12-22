@@ -9,6 +9,8 @@ export interface Participant {
   /** Muted by a moderator OR because the person lacks the speak permission. */
   srvMuted: boolean;
   srvDeafened: boolean;
+  /** Declared camera/screen streams (absent or empty for audio-only). */
+  media?: Descriptor[];
 }
 
 export type VoiceChannels = Record<string, Participant[]>;
@@ -19,6 +21,7 @@ export interface VoiceJoinResult {
   expiresAt: number;
   state: Participant;
   participants: Participant[];
+  egress?: Egress;
 }
 
 interface SfuDescription {
@@ -45,3 +48,13 @@ export interface SfuResponse {
 
 export type TrackRequest =
   { location: "local"; mid: string; trackName: string } | { location: "remote"; sessionId: string; trackName: string };
+
+export type MediaKind = "camera" | "screen" | "screen-audio";
+/** A published stream, bound to its SFU track name. `confirm4k` only goes up (set), the server never returns it. */
+export interface Descriptor {
+  kind: MediaKind;
+  trackName: string;
+  maxKbps: number;
+  confirm4k?: boolean;
+}
+export type Egress = "ok" | "warn" | "critical" | "full";
