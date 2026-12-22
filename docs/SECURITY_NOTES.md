@@ -47,3 +47,9 @@
 - Link display text can contain bidi/IDN characters (only bare URLs become links, text equals href). Low.
 - Deleted messages remain in the local search index until a delete hook is added. Low (device-local).
 - Markdown `[text](url)` is intentionally unsupported; search snippets show raw markdown.
+
+## Phase 5 review (voice)
+
+Fixed: malformed token MAC (bad base64) threw a 500, now 403; server mute/deafen is kept 15 min across leave, rejoin and move (rejoining was an escape); nobody can set or clear server mute/deafen on themselves (a muted moderator could lift it); one session may pull the same remote session at most 3 times (re-pulling multiplied real egress past the N x (N-1) meter); local per-user volume is clamped on load.
+Checked OK: HMAC verify is constant time and bound to user, guild, channel, session, expiry; pulls are validated against the same channel's seats; REALTIME_BASE needs MODE=test (set only in vitest.config.ts, not in wrangler.jsonc); only status codes are logged, never SDP or bodies; names render as React text; localStorage holds user ids with volume and mute only. `npm audit --omit=dev` and semgrep are clean.
+Deferred (SFU has no per-subscriber revoke we can call without mids): server mute, deafen, kick, move and lost `speak` stop NEW pulls, but a client that already subscribed keeps its audio until it closes the peer connection (honor system for modified clients). Fix would be recording mids from pull answers and calling tracks/close with force. Also: a failed join (full, no connect) leaves an unused SFU session (rate limited 20 per 15 min); a token stays valid up to 2 h after leaving (it only allows pushing to an unlistened session).

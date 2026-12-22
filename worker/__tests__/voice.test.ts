@@ -483,3 +483,63 @@ describe("egress metering and the budget", () => {
     t.ws.close();
   });
 });
+
+describe("security review fixes", () => {
+  const pull = (sess: string) => ({ tracks: [{ location: "remote", sessionId: sess, trackName: "mic" }] });
+
+  it("a malformed token is a 403, not a server error", async () => {
+    const s = await setup();
+    const f = await connect(s.friend, s.g);
+    const a = (await join(s.friend, s.g, s.voice)).body;
+    for (const t of ["9999999999999.!!!", "9999999999999.", "nodot", "9999999999999.a=b"]) {
+      const r = await api(s.friend, "POST", `${base(s.g)}/voice/tracks`, {
+        op: "close",
+        channelId: s.voice,
+        sessionId: a.sessionId,
+        token: t,
+        body: {},
+      });
+      expect(r.status).toBe(403);
+    }
+    f.ws.close();
+  });
+
+  it("server mute and deafen survive leave and rejoin; nobody can lift their own", async () => {
+    const s = await setup();
+    const socks = [await connect(s.owner, s.g), await connect(s.friend, s.g)];
+    await join(s.friend, s.g, s.voice);
+    const url = `${base(s.g)}/voice/members/${s.friend.userId}`;
+    await api(s.owner, "PATCH", url, { srvMuted: true, srvDeafened: undefined });
+    await api(s.owner, "PATCH", url, { srvDeafened: true });
+    await api(s.friend, "POST", `${base(s.g)}/voice/leave`, {});
+    const again = await join(s.friend, s.g, s.voice);
+    expect(again.body.state).toMatchObject({ srvMuted: true, srvDeafened: true });
+    // a muter muted by a higher rank cannot clear it on themselves
+    await roleFor(s.owner, s.g, s.friend, "Muter", P.view | P.connect | P.speak | P.muteOthers | P.deafenOthers);
+    expect((await api(s.friend, "PATCH", url, { srvMuted: false })).status).toBe(403);
+    expect((await api(s.owner, "PATCH", url, { srvMuted: false, ...{} })).status).toBe(200);
+    await api(s.owner, "PATCH", url, { srvDeafened: false });
+    await api(s.friend, "POST", `${base(s.g)}/voice/leave`, {});
+    expect((await join(s.friend, s.g, s.voice)).body.state).toMatchObject({ srvMuted: false, srvDeafened: false });
+    socks.forEach((x) => x.ws.close());
+  });
+
+  it("caps repeated pulls of the same session so real egress cannot outgrow the meter", async () => {
+    const s = await setup();
+    const f = await connect(s.friend, s.g);
+    const t = await connect(s.third, s.g);
+    const a = (await join(s.friend, s.g, s.voice)).body;
+    const b = (await join(s.third, s.g, s.voice)).body;
+    const go = (n: number) =>
+      api(s.friend, "POST", `${base(s.g)}/voice/tracks`, {
+        op: "new",
+        channelId: s.voice,
+        sessionId: a.sessionId,
+        token: a.token,
+        body: pull(b.sessionId),
+      }).then((r) => r.status);
+    expect([await go(1), await go(2), await go(3), await go(4)]).toEqual([200, 200, 200, 429]);
+    f.ws.close();
+    t.ws.close();
+  });
+});

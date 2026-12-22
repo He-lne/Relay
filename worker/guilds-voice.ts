@@ -58,7 +58,12 @@ async function verifyToken(env: Env, token: string, u: string, g: string, c: str
   const [expText, mac] = token.split(".");
   const exp = Number(expText);
   if (!mac || !Number.isSafeInteger(exp) || exp < Date.now()) return false;
-  const raw = Uint8Array.from(atob(mac.replace(/-/g, "+").replace(/_/g, "/")), (ch) => ch.charCodeAt(0));
+  let raw: Uint8Array;
+  try {
+    raw = Uint8Array.from(atob(mac.replace(/-/g, "+").replace(/_/g, "/")), (ch) => ch.charCodeAt(0));
+  } catch {
+    return false; // not base64: a bad token, not a server error
+  }
   return crypto.subtle.verify("HMAC", await hmacKey(env, "verify"), raw, payload(u, g, c, s, exp)).catch(() => false);
 }
 

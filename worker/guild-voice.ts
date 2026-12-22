@@ -13,6 +13,10 @@ import { exceeded } from "./usage";
 export const VOICE_MAX = 10;
 /** A dropped socket keeps its seat this long so a reconnect does not lose the call. */
 export const GRACE_MS = 45_000;
+/** Server mute/deafen survives leaving and rejoining (or being moved) for this long, so rejoining is no way out. */
+export const MOD_KEEP_MS = 15 * 60_000;
+/** Most times one session may pull the same remote session (re-pulls after a reconnect are normal, floods are not). */
+export const MAX_PULLS_PER_TARGET = 3;
 /** Seats older than this are ghosts. */
 export const MAX_AGE_MS = 2 * 3_600_000;
 /** While anyone is in a call, the alarm ticks this often (reconcile, accrue, enforce caps). */
@@ -99,6 +103,8 @@ export class VoiceHub {
   private selfLimit = new Limiter(6, 10_000);
   private modLimit = new Limiter(30, 60_000);
   private pullLimit = new Limiter(60, 5 * 60_000);
+  /** Pulls per (own session, pulled session): one real subscription each, so repeats are an egress multiplier. */
+  private pulls = new Map<string, Map<string, number>>();
 
   constructor(private h: Host) {
     h.sql.exec(`
@@ -106,6 +112,9 @@ export class VoiceHub {
         user_id TEXT PRIMARY KEY, channel_id TEXT NOT NULL, session_id TEXT NOT NULL, joined_at INTEGER NOT NULL,
         srv_muted INTEGER NOT NULL DEFAULT 0, srv_deafened INTEGER NOT NULL DEFAULT 0,
         perm_muted INTEGER NOT NULL DEFAULT 0, grace_until INTEGER
+      ) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS voice_mod (
+        user_id TEXT PRIMARY KEY, srv_muted INTEGER NOT NULL, srv_deafened INTEGER NOT NULL, until INTEGER NOT NULL
       ) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS voice_acc (channel_id TEXT PRIMARY KEY, at INTEGER NOT NULL) WITHOUT ROWID;
     `);
@@ -205,14 +214,20 @@ export class VoiceHub {
     if (this.row(userId)) this.leave(userId);
     if (this.rows(channelId).length >= VOICE_MAX) fail(409, "This voice channel is full.");
 
+    const kept = h.sql
+      .exec("SELECT srv_muted, srv_deafened FROM voice_mod WHERE user_id = ?1 AND until > ?2", userId, Date.now())
+      .toArray()[0] as { srv_muted: number; srv_deafened: number } | undefined;
+    h.sql.exec("DELETE FROM voice_mod WHERE user_id = ?1", userId);
     this.accrue(channelId);
     h.sql.exec(
-      "INSERT INTO voice (user_id, channel_id, session_id, joined_at, perm_muted) VALUES (?1, ?2, ?3, ?4, ?5)",
+      "INSERT INTO voice (user_id, channel_id, session_id, joined_at, perm_muted, srv_muted, srv_deafened) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
       userId,
       channelId,
       sessionId,
       Date.now(),
       can(perms, P.speak) ? 0 : 1,
+      kept?.srv_muted ?? 0,
+      kept?.srv_deafened ?? 0,
     );
     this.accrue(channelId);
     this.bind(userId, mine[mine.length - 1].a.sid, { m: false, d: false });
@@ -239,6 +254,15 @@ export class VoiceHub {
     if (!r) return null;
     this.accrue(r.channel_id);
     this.h.sql.exec("DELETE FROM voice WHERE user_id = ?1", userId);
+    this.pulls.delete(r.session_id);
+    if ((r.srv_muted || r.srv_deafened) && reason !== "removed")
+      this.h.sql.exec(
+        "INSERT OR REPLACE INTO voice_mod (user_id, srv_muted, srv_deafened, until) VALUES (?1, ?2, ?3, ?4)",
+        userId,
+        r.srv_muted,
+        r.srv_deafened,
+        Date.now() + MOD_KEEP_MS,
+      );
     this.accrue(r.channel_id);
     for (const s of this.sockets(userId)) {
       if (!s.a.voice) continue;
@@ -317,6 +341,9 @@ export class VoiceHub {
       fail(403, "You don't have permission to do that.");
     if (target !== actor && !outranks(memberContext(h.sql, actor), memberContext(h.sql, target)))
       fail(403, "You can't do that to someone with an equal or higher role.");
+    // No self-service: a moderator muted by a higher rank must not lift it from their own seat.
+    if (target === actor && (patch.srvMuted !== undefined || patch.srvDeafened !== undefined))
+      fail(403, "You can't do that to yourself.");
 
     if (patch.moveTo !== undefined) {
       const dest = patch.moveTo;
@@ -369,6 +396,12 @@ export class VoiceHub {
       const t = bySession.get(s);
       if (!t || t.user_id === userId || t.srv_muted || t.perm_muted) fail(403, "You can't listen to that.");
     }
+    // Egress is metered as N x (N-1) streams: subscribing to the same track again and again would multiply the
+    // real egress past the meter.
+    const mine = this.pulls.get(sessionId) ?? new Map<string, number>();
+    if (pulls.some((s) => (mine.get(s) ?? 0) >= MAX_PULLS_PER_TARGET)) fail(429, "Too many voice requests.");
+    for (const s of pulls) mine.set(s, (mine.get(s) ?? 0) + 1);
+    this.pulls.set(sessionId, mine);
   }
 
   // ---------- permission drift ----------
@@ -421,6 +454,7 @@ export class VoiceHub {
 
   /** Alarm tick: drop ghosts, accrue egress, end calls when the budget is gone. */
   async tick(): Promise<void> {
+    this.h.sql.exec("DELETE FROM voice_mod WHERE until <= ?1", Date.now());
     if (!this.hasRows()) return;
     const now = Date.now();
     const open = this.openUsers();

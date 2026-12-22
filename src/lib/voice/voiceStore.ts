@@ -165,11 +165,15 @@ export function resetVoiceForTests(): void {
 }
 
 const PREFS_KEY = "relay:voice:users:v1";
+const clampVolume = (v: unknown): number => {
+  const n = Number(v ?? 100);
+  return Number.isFinite(n) ? Math.min(200, Math.max(0, n)) : 100;
+};
 function loadPrefs(): Record<string, UserPref> {
   try {
     const raw = JSON.parse(localStorage.getItem(PREFS_KEY) ?? "{}") as Record<string, Partial<UserPref>>;
     return Object.fromEntries(
-      Object.entries(raw).map(([k, v]) => [k, { volume: Number(v.volume ?? 100), muted: !!v.muted }]),
+      Object.entries(raw).map(([k, v]) => [k, { volume: clampVolume(v.volume), muted: !!v.muted }]),
     );
   } catch {
     return {};
