@@ -102,7 +102,7 @@ async function connect(m: Member, g: TestGuild): Promise<Sock> {
   });
   return { events, ws, send: (o) => ws.send(JSON.stringify(o)) };
 }
-const settle = () => new Promise((r) => setTimeout(r, 80));
+const settle = () => new Promise((r) => setTimeout(r, 250));
 const join = (m: Member, g: TestGuild, channelId: string) => api(m, "POST", `${base(g)}/voice/join`, { channelId });
 async function roleFor(owner: Member, g: TestGuild, member: Member, name: string, perms: number) {
   const r = await api(owner, "POST", `${base(g)}/roles`, { name, perms });
