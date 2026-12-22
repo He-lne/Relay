@@ -183,3 +183,11 @@
 - **About (C12).** Settings > About (`AboutPanel`, lazy): version, build, worker state, last check and a real `registration.update()` check, install card, offline cache size and queued count, Clear offline data (keeps the outbox), push devices, changelog link to the repository commits.
 - **Initial JS budget.** Main grew from 516.7 / 154.5 kB to 518.6 / 155.1 kB (deep link capture, lock-time seal hook, About label strings, outbox wiring in App). The settings engine import I first added to ChatLayout cost 35 kB and was made lazy. gzip budget raised from 155.0 to 155.5 kB (raw 520 unchanged) to fit the 0.6 kB of main-bundle code that cannot be lazy (URL capture must run at start; lock must drop the key).
 - **Not done / deferred.** e2e of a real notification through CDP `ServiceWorker.deliverPushMessage` (the worker skips pushes while any window is visible, which headless Chromium always has); real-device checks (V2); servers shortcut and screenshots in the manifest; Guild voice does not defer updates.
+
+## Phase 9 review fixes (2026-12-22)
+
+- Real 404 for missing `/assets/*` rejected (would put every asset request through the Worker, free-tier invocation cost); service worker guards instead. See SECURITY_NOTES.md.
+- Subscribe rate limit 15/h per user (D1 write), skipped when the same device re-posts identical keys.
+- Visible-window pushes now show a silent notification that is closed after 1 s (Safari revokes subscriptions that push silently) and message the page.
+- Mentions use a separate push `Topic` (channel id + ":mention") and `renotify: true`.
+- flushOutbox and pushsubscriptionchange first ask `/api/me` and compare to the stored uid; a 401 there clears the outbox.

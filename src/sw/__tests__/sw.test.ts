@@ -74,6 +74,39 @@ describe("service worker core", () => {
     expect(sw.fetchEv(get("/media/photo.jpg"))).toBeUndefined();
   });
 
+  it("never caches the SPA-fallback HTML or a redirect as an /assets/ file", async () => {
+    const fetchImpl = vi.fn(async (r: Request) => {
+      const p = new URL(r.url).pathname;
+      if (p === "/assets/missing.js") return res("<html>", { headers: { "Content-Type": "text/html; charset=utf-8" } });
+      if (p === "/assets/real.js") return res("js", { headers: { "Content-Type": "text/javascript" } });
+      return res("ok");
+    });
+    const sw = boot({ fetchImpl });
+    await sw.fetchEv(get("/assets/missing.js"))!;
+    await sw.fetchEv(get("/assets/real.js"))!;
+    await Promise.all(sw.waits);
+    const cached = sw.stores.get("relay-shell-abc123")!;
+    expect(cached.has("https://relay.test/assets/missing.js")).toBe(false);
+    expect(cached.has("https://relay.test/assets/real.js")).toBe(true);
+  });
+
+  it("one missing precache file does not fail the install; a missing shell does", async () => {
+    const sw = boot({
+      fetchImpl: async (r) => (new URL(r.url).pathname === "/icon-192.png" ? res("", { status: 404 }) : res("ok")),
+    });
+    sw.handlers.install!(sw.ev({}));
+    await Promise.all(sw.waits);
+    expect([...sw.stores.get("relay-shell-abc123")!.keys()].sort()).toEqual([
+      "https://relay.test/",
+      "https://relay.test/assets/app-1.js",
+    ]);
+    const bad = boot({
+      fetchImpl: async (r) => (new URL(r.url).pathname === "/" ? res("", { status: 500 }) : res("ok")),
+    });
+    bad.handlers.install!(bad.ev({}));
+    await expect(Promise.all(bad.waits)).rejects.toThrow();
+  });
+
   it("navigations are network-first and fall back to the cached shell on failure or after 3 s", async () => {
     let online = true;
     const sw = boot({

@@ -927,19 +927,20 @@ export class Guild extends DurableObject<Env> {
   ): Promise<GuildMessage> {
     const perms = this.viewChannel(userId, channelId);
     if (!can(perms, P.send)) fail(403, "You can't send messages in this channel.");
+    // A retry of a send that already went through (an outbox replay, a lost response) returns the stored message:
+    // one row, no second broadcast. Parallel duplicates share one promise (the budget check below yields).
+    // Checked before slow mode, so a retry of a delivered message is not answered with 429.
+    const dupKey = `${channelId}:${userId}:${msg.clientId}`;
+    const running = this.sending.get(dupKey);
+    if (running) return running;
+    const stored = this.findSent(userId, channelId, msg.clientId);
+    if (stored) return stored;
     const slow = this.sql.exec("SELECT slow_mode FROM channels WHERE id = ?1", channelId).one().slow_mode as number;
     if (slow > 0 && !can(perms, P.manageMessages) && !can(perms, P.manageChannels)) {
       const last = this.lastSentAt(userId, channelId);
       const wait = Math.ceil((last + slow * 1000 - Date.now()) / 1000);
       if (wait > 0) fail(429, `Slow mode is on. Wait ${wait}s before sending again.`);
     }
-    // A retry of a send that already went through (an outbox replay, a lost response) returns the stored message:
-    // one row, no second broadcast. Parallel duplicates share one promise (the budget check below yields).
-    const dupKey = `${channelId}:${userId}:${msg.clientId}`;
-    const running = this.sending.get(dupKey);
-    if (running) return running;
-    const stored = this.findSent(userId, channelId, msg.clientId);
-    if (stored) return stored;
     const first = this.sendNew(userId, channelId, perms, slow, msg);
     this.sending.set(dupKey, first);
     try {

@@ -55,8 +55,8 @@ export const setPushSender = (s?: Sender): void => {
 };
 
 const DEVICE_CACHE_MS = 2 * 60 * 1000;
-/** At most this many people are looked up per message (devices are capped at 25 anyway). */
-const MAX_RECIPIENTS = 60;
+/** At most this many people are looked up per message (two D1 reads at most; devices are capped at 25 anyway). */
+const MAX_RECIPIENTS = 200;
 
 export interface Mentioned {
   users: string[];
@@ -66,6 +66,7 @@ export interface Mentioned {
 
 export class GuildPush {
   private devices = new Map<string, { at: number; list: PushDevice[] }>();
+  private turn = 0;
   private last = new Map<string, { at: number; mention: boolean }>();
 
   constructor(
@@ -98,7 +99,7 @@ export class GuildPush {
       .exec("SELECT user_id FROM members")
       .toArray()
       .map((r) => r.user_id as string);
-    const big = members.length > PUSH_BIG_SERVER;
+    const big = (this.sql.exec("SELECT COUNT(*) AS n FROM members").one().n as number) > PUSH_BIG_SERVER;
 
     const named = new Set(mentions.users);
     if (mentions.roles.length) {
@@ -125,26 +126,40 @@ export class GuildPush {
       const mentioned = isMentioned(u);
       if (capped && !mentioned) continue;
       if (!wantsPush(prefs.get(u) ?? null, channelId, mentioned, now, big)) continue;
-      // The last check, the costly one: they must still be able to see the channel.
-      if (!can(channelPerms(this.sql, u, channelId), P.view)) continue;
       const seen = this.last.get(`${u}:${channelId}`);
       // One push per person and channel per 30 s; a mention still breaks through a plain push.
       if (seen && now - seen.at < PUSH_COALESCE_MS && !(mentioned && !seen.mention)) continue;
       (mentioned ? mentionedList : others).push(u);
     }
     if (mentionedList.length + others.length === 0) return null;
-    const chosen = [...mentionedList, ...others].slice(0, MAX_RECIPIENTS);
-    const byUser = await this.devicesOf(chosen, now);
-
-    const take = (users: string[], room: number): PushDevice[] => {
-      const out: PushDevice[] = [];
-      for (const u of users) for (const d of byUser.get(u) ?? []) if (out.length < room) out.push(d);
-      return out;
-    };
-    const mDevices = take(mentionedList, PUSH_FANOUT_CAP);
-    const oDevices = take(others, PUSH_FANOUT_CAP - mDevices.length);
+    // Rotate where the plain recipients start, so the same first people do not always take the slots.
+    if (others.length > 1) {
+      const at = this.turn++ % others.length;
+      others.push(...others.splice(0, at));
+    }
+    // Devices first (one cached read per 100 people), so people with no device never use a slot, then the costly
+    // permission check only for people who can actually be reached, until the fan-out cap is full.
+    const looked = [...mentionedList, ...others].slice(0, MAX_RECIPIENTS);
+    const byUser = await this.devicesOf(looked, now);
+    const mSet = new Set(mentionedList);
+    const mDevices: PushDevice[] = [];
+    const oDevices: PushDevice[] = [];
+    const reached = new Set<string>();
+    for (const u of looked) {
+      if (mDevices.length + oDevices.length >= PUSH_FANOUT_CAP) break;
+      const devs = byUser.get(u) ?? [];
+      if (!devs.length) continue;
+      if (!can(channelPerms(this.sql, u, channelId), P.view)) continue;
+      reached.add(u);
+      for (const d of devs) {
+        if (mDevices.length + oDevices.length >= PUSH_FANOUT_CAP) break;
+        (mSet.has(u) ? mDevices : oDevices).push(d);
+      }
+    }
     if (mDevices.length + oDevices.length === 0) return null;
+    // Own topic for mentions: a plain push must not replace a queued mention at the push service.
     const topic = await pushTopic(channelId);
+    const mentionTopic = await pushTopic(channelId + ":mention");
     const total: PushStats = { sent: 0, dropped: 0, dead: 0, failed: 0 };
     const add = (s: PushStats) => {
       total.sent += s.sent;
@@ -158,7 +173,7 @@ export class GuildPush {
           this.env,
           mDevices,
           { v: 1, k: "mention", g: guildId, c: channelId, n: 1 },
-          { topic, urgency: "high" },
+          { topic: mentionTopic, urgency: "high" },
         ),
       );
     if (oDevices.length)
@@ -171,9 +186,8 @@ export class GuildPush {
         ),
       );
 
-    for (const u of mentionedList)
-      if (byUser.get(u)?.length) this.last.set(`${u}:${channelId}`, { at: now, mention: true });
-    for (const u of others) if (byUser.get(u)?.length) this.last.set(`${u}:${channelId}`, { at: now, mention: false });
+    for (const u of mentionedList) if (reached.has(u)) this.last.set(`${u}:${channelId}`, { at: now, mention: true });
+    for (const u of others) if (reached.has(u)) this.last.set(`${u}:${channelId}`, { at: now, mention: false });
     if (this.last.size > 2000) for (const [k, v] of this.last) if (now - v.at > PUSH_COALESCE_MS) this.last.delete(k);
     await notePush(this.env, total);
     return total;
@@ -188,15 +202,17 @@ export class GuildPush {
       if (hit && now - hit.at < DEVICE_CACHE_MS) out.set(u, hit.list);
       else missing.push(u);
     }
-    if (missing.length) {
-      const rows = await loadDevices(this.env, missing);
-      for (const u of missing) {
+    // D1 allows 100 bound parameters per statement.
+    for (let i = 0; i < missing.length; i += 100) {
+      const part = missing.slice(i, i + 100);
+      const rows = await loadDevices(this.env, part);
+      for (const u of part) {
         const list = rows.filter((d) => d.userId === u);
         this.devices.set(u, { at: now, list });
         out.set(u, list);
       }
-      if (this.devices.size > 500) this.devices.clear();
     }
+    if (this.devices.size > 500) this.devices.clear();
     return out;
   }
 }

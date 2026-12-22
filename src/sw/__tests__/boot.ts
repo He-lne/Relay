@@ -21,6 +21,8 @@ interface BootOpts {
   windows?: { url: string; visibilityState: string; focus: () => unknown; postMessage: (m: unknown) => void }[];
   openWindow?: (url: string) => unknown;
   shown?: { title: string; options: Record<string, unknown> }[];
+  /** Tags of notifications the worker closed. */
+  closed?: string[];
 }
 
 export function boot(opts: BootOpts = {}) {
@@ -60,6 +62,7 @@ export function boot(opts: BootOpts = {}) {
     },
     registration: {
       unregister: async () => void calls.unregister++,
+      getNotifications: async (f: { tag: string }) => [{ close: () => void opts.closed?.push(f.tag) }],
       showNotification: async (title: string, options: Record<string, unknown>) =>
         void opts.shown?.push({ title, options }),
     },

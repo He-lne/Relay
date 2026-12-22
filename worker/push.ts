@@ -119,20 +119,30 @@ async function sendOne(
 ): Promise<"sent" | "dead" | "failed" | "dropped"> {
   const origin = new URL(t.endpoint).origin;
   if ((backoff.get(origin) ?? 0) > Date.now()) return "dropped";
+  let encrypted: Uint8Array;
   try {
-    const encrypted = await encryptPush({
-      plaintext: body,
-      uaPublic: fromB64u(t.p256dh),
-      authSecret: fromB64u(t.auth),
-    });
+    encrypted = await encryptPush({ plaintext: body, uaPublic: fromB64u(t.p256dh), authSecret: fromB64u(t.auth) });
+  } catch {
+    // Unusable keys are this subscription's fault: counted, deleted at 5.
+    return "failed";
+  }
+  try {
     const res = await fetch(t.endpoint, {
       method: "POST",
       headers: { ...headers, Authorization: await vapidHeader(env, t.endpoint) },
       body: encrypted,
+      redirect: "manual",
       signal: AbortSignal.timeout(PUSH_TIMEOUT_MS),
     });
     if (res.ok) return "sent";
     if (res.status === 404 || res.status === 410) return "dead";
+    if (res.status === 401 || res.status === 403) {
+      // Our VAPID key or subject is refused (or the service blocks us): every subscription would fail the same way.
+      // A service-level fault: back the origin off, never count it against the subscription.
+      backoff.set(origin, Date.now() + 5 * 60 * 1000);
+      return "dropped";
+    }
+    if (res.status >= 300 && res.status < 400) return "failed"; // never follow a redirect with the VAPID header
     if (res.status === 429 || res.status >= 500) {
       const wait = Number(res.headers.get("Retry-After"));
       backoff.set(origin, Date.now() + (Number.isFinite(wait) && wait > 0 ? Math.min(wait, 600) : 60) * 1000);
@@ -192,7 +202,11 @@ export async function sendPush(
       env.DB.prepare("UPDATE push_subscriptions SET fail_count = fail_count + 1 WHERE endpoint = ?1").bind(e),
     );
   if (failed.length)
-    statements.push(env.DB.prepare("DELETE FROM push_subscriptions WHERE fail_count >= ?1").bind(PUSH_FAIL_LIMIT));
+    statements.push(
+      env.DB.prepare(
+        sql`DELETE FROM push_subscriptions WHERE fail_count >= ?1 AND endpoint IN (${marks(failed.length, 2)})`,
+      ).bind(PUSH_FAIL_LIMIT, ...failed),
+    );
   if (statements.length) await env.DB.batch(statements).catch((err) => console.error("push cleanup failed", err));
   return stats;
 }
@@ -239,7 +253,7 @@ async function deviceId(endpoint: string): Promise<string> {
 function allowedEndpoint(raw: string): boolean {
   try {
     const u = new URL(raw);
-    if (u.protocol !== "https:") return false;
+    if (u.protocol !== "https:" || u.username || u.password || u.port) return false;
     const h = u.hostname;
     return (
       h === "fcm.googleapis.com" ||
@@ -248,6 +262,18 @@ function allowedEndpoint(raw: string): boolean {
       h === "web.push.apple.com" ||
       h.endsWith(".push.apple.com")
     );
+  } catch {
+    return false;
+  }
+}
+
+/** Real keys only: a valid uncompressed P-256 point and a 16-byte auth secret. */
+async function validKeys(p256dh: string, auth: string): Promise<boolean> {
+  try {
+    const pub = fromB64u(p256dh);
+    if (pub.length !== 65 || pub[0] !== 4 || fromB64u(auth).length !== 16) return false;
+    await crypto.subtle.importKey("raw", pub, { name: "ECDH", namedCurve: "P-256" }, false, []);
+    return true;
   } catch {
     return false;
   }
@@ -282,10 +308,27 @@ export async function routePush(request: Request, env: Env, url: URL): Promise<R
     ) {
       throw new HttpError(400, "Invalid push subscription.");
     }
+    if (!(await validKeys(p256dh, auth))) throw new HttpError(400, "Invalid push subscription.");
+    const existing = await env.DB.prepare(
+      "SELECT user_id AS userId, p256dh, auth, label FROM push_subscriptions WHERE endpoint = ?1",
+    )
+      .bind(endpoint)
+      .first<{ userId: string; p256dh: string; auth: string; label: string }>();
+    // The same device saying the same thing again writes nothing.
+    if (
+      existing &&
+      existing.userId === me.id &&
+      existing.p256dh === p256dh &&
+      existing.auth === auth &&
+      (!label || label === existing.label)
+    )
+      return json({ ok: true, id: await deviceId(endpoint) });
+    await rateLimit(env, `push-sub:${me.id}`, 15, 60 * 60 * 1000);
     const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM push_subscriptions WHERE user_id = ?1")
       .bind(me.id)
       .first<{ n: number }>();
-    if ((count?.n ?? 0) >= PUSH_MAX_DEVICES) {
+    // Re-subscribing a device the person already has never evicts another one.
+    if (!(existing && existing.userId === me.id) && (count?.n ?? 0) >= PUSH_MAX_DEVICES) {
       // Keep the 9 newest devices.
       await env.DB.prepare(
         "DELETE FROM push_subscriptions WHERE user_id = ?1 AND endpoint NOT IN (SELECT endpoint FROM push_subscriptions WHERE user_id = ?1 ORDER BY created_at DESC LIMIT 9)",

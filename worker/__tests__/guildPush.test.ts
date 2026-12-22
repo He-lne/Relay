@@ -244,6 +244,41 @@ describe("guild push dispatch (B6)", () => {
     expect(calls[0].endpoints).toEqual([devs.get(people[30].userId)!.endpoint]);
   });
 
+  it("members without a device never take a slot from members who have one", async () => {
+    const owner = await registerMember(uname());
+    const g = await makeGuild(owner);
+    const ghosts: Member[] = [];
+    for (let i = 0; i < 70; i++) ghosts.push(await registerMember(uname()));
+    const real = await registerMember(uname());
+    const dev = await withDevice(real);
+    await inGuild(g, (i) => {
+      for (const m of [...ghosts, real]) {
+        i.sql.exec("INSERT INTO members (user_id, joined_at) VALUES (?1, ?2)", m.userId, Date.now());
+        i.sql.exec(
+          "INSERT INTO push_prefs (user_id, prefs) VALUES (?1, ?2)",
+          m.userId,
+          JSON.stringify({ level: "all", mutedUntil: 0, dndUntil: 0, channels: [] }),
+        );
+      }
+    });
+    await say(owner, g, "anyone?");
+    await settle();
+    expect(calls.flatMap((c) => c.endpoints)).toEqual([dev.endpoint]);
+  });
+
+  it("a mention uses its own push topic, so a plain push cannot replace it", async () => {
+    const { owner, bob, g } = await small();
+    await sayMentioning(owner, g, [bob.userId]);
+    await settle();
+    await say(owner, g, "plain");
+    await settle();
+    const m = calls.find((c) => c.payload.k === "mention")!;
+    const plain = calls.find((c) => c.payload.k === "m")!;
+    expect(m.opts.topic).toBeTruthy();
+    expect(plain.opts.topic).toBeTruthy();
+    expect(m.opts.topic).not.toBe(plain.opts.topic);
+  });
+
   it("over the site-wide daily cap: mentions only", async () => {
     await db
       .prepare(

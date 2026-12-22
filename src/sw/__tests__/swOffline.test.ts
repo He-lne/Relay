@@ -21,6 +21,7 @@ function fakeIdb() {
           getAll: () => ({ result: [...stores[name].values()] }),
           put: (v: any) => (stores[name].set(v[keyPaths[name]], v), { result: undefined }),
           delete: (k: string) => (stores[name].delete(k), { result: undefined }),
+          clear: () => (stores[name].clear(), { result: undefined }),
         }),
       };
       setTimeout(() => tx.oncomplete?.(), 0);
@@ -40,7 +41,7 @@ function fakeIdb() {
   return { stores, indexedDB, put: (s: string, v: any) => stores[s]?.set(v[keyPaths[s]], v) };
 }
 
-function setup(over: { windows?: any[]; fetchImpl?: (r: Request) => Promise<Response> } = {}) {
+function setup(over: { windows?: any[]; fetchImpl?: (r: Request) => Promise<Response>; closed?: string[] } = {}) {
   const idb = fakeIdb();
   const badge = vi.fn(async () => {});
   const shown: { title: string; options: Record<string, any> }[] = [];
@@ -49,6 +50,7 @@ function setup(over: { windows?: any[]; fetchImpl?: (r: Request) => Promise<Resp
     globals: { indexedDB: idb.indexedDB, navigator: { setAppBadge: badge } },
     windows: over.windows,
     shown,
+    closed: over.closed,
     openWindow: (u) => void opened.push(u),
     fetchImpl: over.fetchImpl,
   });
@@ -126,13 +128,29 @@ describe("C6 push handler", () => {
     }
   });
 
-  it("stays quiet while a Relay window is visible", async () => {
+  it("always shows (Safari revokes silent push): silent and closed again while a Relay window is visible", async () => {
+    const postMessage = vi.fn();
+    const closed: string[] = [];
     const t = setup({
-      windows: [{ url: "https://relay.test/", visibilityState: "visible", focus: vi.fn(), postMessage: vi.fn() }],
+      windows: [{ url: "https://relay.test/", visibilityState: "visible", focus: vi.fn(), postMessage }],
+      closed,
     });
     await kv(t, []);
     await push(t, { v: 1, k: "m", c: C, n: 1 });
-    expect(t.shown).toHaveLength(0);
+    expect(t.shown).toHaveLength(1);
+    expect(t.shown[0].options.silent).toBe(true);
+    expect(postMessage).toHaveBeenCalledWith({ type: "PUSH_WHILE_VISIBLE" });
+    expect(closed).toEqual(["relay:" + C]);
+    expect(t.badge).not.toHaveBeenCalled();
+  });
+
+  it("a mention renotifies, a plain message does not", async () => {
+    const t = setup();
+    await kv(t, []);
+    await push(t, { v: 1, k: "mention", g: G, c: C, n: 1 });
+    expect(t.shown[0].options.renotify).toBe(true);
+    await push(t, { v: 1, k: "m", g: G, c: C, n: 1 });
+    expect(t.shown[0].options.renotify).toBe(false);
   });
 
   it("is silent (but still shown) during quiet hours, including across midnight and in a named time zone", async () => {
@@ -184,19 +202,25 @@ describe("C6 push handler", () => {
 
   it("a changed subscription is posted to the server", async () => {
     const calls: { url: string; body: string }[] = [];
+    let cookieUser = "u1";
     const t = setup({
       fetchImpl: async (r) => {
+        if (new URL(r.url).pathname === "/api/me") return new Response(JSON.stringify({ user: { id: cookieUser } }));
         calls.push({ url: new URL(r.url).pathname, body: await r.text() });
         return new Response("{}");
       },
     });
-    await t.ready;
+    await kv(t, [{ k: "uid", v: "u1" }]);
     const sub = { toJSON: () => ({ endpoint: "https://fcm.googleapis.com/x", keys: { p256dh: "a", auth: "b" } }) };
     t.sw.handlers.pushsubscriptionchange!(t.sw.ev({ newSubscription: sub }));
     await Promise.all(t.sw.waits);
     expect(calls).toHaveLength(1);
     expect(calls[0].url).toBe("/api/push/subscribe");
     expect(JSON.parse(calls[0].body).endpoint).toContain("fcm.googleapis.com");
+    cookieUser = "someone-else"; // another person signed in on this browser: do not re-post under their cookie
+    t.sw.handlers.pushsubscriptionchange!(t.sw.ev({ newSubscription: sub }));
+    await Promise.all(t.sw.waits);
+    expect(calls).toHaveLength(1);
   });
 });
 
@@ -213,10 +237,17 @@ describe("C10 background sync", () => {
     state: "queued",
     ...over,
   });
-  const run = async (statuses: Record<string, number>, items: object[], uid = "u1") => {
+  const run = async (
+    statuses: Record<string, number>,
+    items: object[],
+    uid = "u1",
+    me: { status: number; id: string } = { status: 200, id: "u1" },
+  ) => {
     const sent: { path: string; body: any }[] = [];
     const t = setup({
       fetchImpl: async (r) => {
+        if (new URL(r.url).pathname === "/api/me")
+          return new Response(JSON.stringify({ user: { id: me.id } }), { status: me.status });
         const body = JSON.parse(await r.text());
         sent.push({ path: new URL(r.url).pathname, body });
         return new Response("{}", { status: statuses[body.clientId] ?? 201 });
@@ -245,6 +276,21 @@ describe("C10 background sync", () => {
     t.sw.handlers.sync!(t.sw.ev({ tag: "something-else" }));
     await Promise.all(t.sw.waits);
     expect(sent).toHaveLength(0);
+  });
+
+  it("asks who is signed in first: a stale stored id sends nothing, a signed-out cookie clears the queue", async () => {
+    const stale = await run({}, [item(1)], "u1", { status: 200, id: "u2" });
+    expect(stale.sent).toHaveLength(0);
+    expect(stale.t.idb.stores.outbox.size).toBe(1);
+    const out = await run({}, [item(1)], "u1", { status: 401, id: "" });
+    expect(out.sent).toHaveLength(0);
+    expect(out.t.idb.stores.outbox.size).toBe(0);
+  });
+
+  it("never builds a URL from a non-UUID guild or channel id", async () => {
+    const { t, sent } = await run({}, [item(1, { guildId: "../../api/account" })]);
+    expect(sent).toHaveLength(0);
+    expect(t.idb.stores.outbox.get("cid1").state).toBe("failed");
   });
 
   it("stops on 401, leaves 409 for the app, marks other 4xx failed, retries later on 5xx", async () => {
@@ -301,6 +347,54 @@ describe("C11 share target", () => {
     await t.sw.fetchEv(post({ text: "x" }))!;
     expect(t.idb.stores.share.has("old")).toBe(false);
     expect(t.idb.stores.share.size).toBe(1);
+  });
+
+  it("refuses a cross-site post (nothing stored), accepts the OS (no header) and same-origin", async () => {
+    const t = setup();
+    await kv(t, []);
+    const form = () => {
+      const f = new FormData();
+      f.append("text", "x");
+      return f;
+    };
+    const mk = (site?: string) =>
+      ({
+        method: "POST",
+        url: "https://relay.test/share-target",
+        headers: new Headers(site ? { "Sec-Fetch-Site": site } : {}),
+        formData: async () => form(),
+      }) as unknown as Request;
+    expect((await t.sw.fetchEv(mk("cross-site"))!).status).toBe(403);
+    expect(t.idb.stores.share.size).toBe(0);
+    expect((await t.sw.fetchEv(mk("none"))!).status).toBe(303);
+    expect((await t.sw.fetchEv(mk("same-origin"))!).status).toBe(303);
+    expect(t.idb.stores.share.size).toBe(2);
+  });
+
+  it("purges old shares on activate and on push, keeps no file bytes, refuses an oversized body", async () => {
+    const t = setup();
+    await kv(t, []);
+    t.idb.put("share", { id: "stale", createdAt: Date.now() - 11 * 60_000, files: [] });
+    await t.sw.handlers.activate!(t.sw.ev({}));
+    await Promise.all(t.sw.waits);
+    expect(t.idb.stores.share.has("stale")).toBe(false);
+    t.idb.put("share", { id: "stale2", createdAt: Date.now() - 11 * 60_000, files: [] });
+    await push(t, { v: 1, k: "m", c: C, n: 1 });
+    expect(t.idb.stores.share.has("stale2")).toBe(false);
+    const req = (len: string) =>
+      ({
+        method: "POST",
+        url: "https://relay.test/share-target",
+        headers: new Headers({ "Content-Length": len }),
+        formData: async () => ({
+          getAll: (k: string) => (k === "files" ? [new File(["abc"], "ok.txt", { type: "text/plain" })] : []),
+          get: () => null,
+        }),
+      }) as any;
+    expect((await t.sw.fetchEv(req(String(60 * 1024 * 1024)))!).status).toBe(413);
+    await t.sw.fetchEv(req("10"))!;
+    const row = [...t.idb.stores.share.values()][0];
+    expect(row.files).toEqual([{ name: "ok.txt", type: "text/plain" }]);
   });
 
   it("GET and other paths are never answered by the share handler", async () => {

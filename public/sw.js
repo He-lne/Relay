@@ -23,9 +23,11 @@ let killed = false;
 const DB_NAME = "relay-offline";
 const DB_VERSION = 1;
 const STORES = { msgs: "k", outbox: "clientId", kv: "k", share: "id" };
-const ID_RE = /^[0-9a-f-]{36}$/;
+const ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SHARE_TTL_MS = 10 * 60 * 1000;
 const FLUSH_SPACING_MS = 250;
+const VISIBLE_CLOSE_MS = 1000;
+const SHARE_MAX_BODY = 50 * 1024 * 1024;
 let dbp = null;
 
 function db() {
@@ -35,7 +37,14 @@ function db() {
       for (const name of Object.keys(STORES))
         if (!open.result.objectStoreNames.contains(name)) open.result.createObjectStore(name, { keyPath: STORES[name] });
     };
-    open.onsuccess = () => resolve(open.result);
+    open.onsuccess = () => {
+      // Sign-out deletes this database: never block that, drop the connection and reopen on next use.
+      open.result.onversionchange = () => {
+        open.result.close();
+        dbp = null;
+      };
+      resolve(open.result);
+    };
     open.onerror = () => reject(open.error);
   }).catch((e) => {
     dbp = null;
@@ -57,10 +66,33 @@ async function idb(store, mode, run) {
 const kvGet = (k) => idb("kv", "readonly", (s) => s.get(k)).catch(() => undefined);
 const kvPut = (row) => idb("kv", "readwrite", (s) => s.put(row)).catch(() => undefined);
 
+/**
+ * Fetches every precache URL on its own, so one missing file (a deploy race, a flaky network) does not fail the whole
+ * install silently like cache.addAll would. The shell "/" is required (the install fails and the browser retries);
+ * anything else that fails is skipped and logged, and is cached on first use by asset().
+ */
+async function precache() {
+  const cache = await caches.open(CACHE);
+  const failed = [];
+  await Promise.all(
+    PRECACHE.map(async (u) => {
+      try {
+        const res = await fetch(u);
+        if (!cacheable(res, u)) throw new Error("not cacheable: " + res.status);
+        await cache.put(u, res);
+      } catch (e) {
+        if (u === "/") throw e;
+        failed.push(u);
+      }
+    }),
+  );
+  if (failed.length) console.warn("relay sw: precache skipped", failed.join(" "));
+}
+
 self.addEventListener("install", (event) => {
   // No skipWaiting here on purpose. An unstamped worker (dev server) caches nothing.
   if (!STAMPED) return;
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE)));
+  event.waitUntil(precache());
 });
 
 self.addEventListener("activate", (event) => {
@@ -69,6 +101,7 @@ self.addEventListener("activate", (event) => {
       for (const name of await caches.keys()) {
         if (name.startsWith(CACHE_PREFIX) && name !== CACHE) await caches.delete(name);
       }
+      await purgeShares().catch(() => {});
       await self.clients.claim();
     })(),
   );
@@ -94,11 +127,19 @@ self.addEventListener("message", (event) => {
   }
 });
 
-/** Only successful, same-origin responses with no cookies and no `no-store` are ever cached. */
-function cacheable(res) {
+/**
+ * Only successful, same-origin responses with no cookies and no `no-store` are ever cached. Files under /assets/ are
+ * never HTML: a missing hashed file falls back to the SPA shell (200 text/html), which must not be cached as a script.
+ * Redirected responses are never cached either.
+ */
+function cacheable(res, pathname) {
+  const path = typeof pathname === "string" ? pathname.split("?")[0] : "";
   return (
     res.ok &&
     res.status === 200 &&
+    !res.redirected &&
+    res.type !== "opaque" &&
+    !(path.startsWith("/assets/") && /text\/html/i.test(res.headers.get("Content-Type") || "")) &&
     !res.headers.get("Set-Cookie") &&
     !/no-store/i.test(res.headers.get("Cache-Control") || "")
   );
@@ -135,7 +176,7 @@ async function asset(event, request) {
   const hit = await cache.match(request);
   if (hit) return hit;
   const res = await fetch(request);
-  if (cacheable(res)) event.waitUntil(cache.put(request, res.clone()));
+  if (cacheable(res, new URL(request.url).pathname)) event.waitUntil(cache.put(request, res.clone()));
   return res;
 }
 
@@ -199,9 +240,11 @@ function parsePush(event) {
 }
 
 async function onPush(event) {
-  // If Relay is open and visible, the app already shows its own alert.
+  purgeShares().catch(() => {});
+  // Every push shows a notification (browsers, Safari above all, revoke a subscription that pushes silently). If Relay
+  // is open and visible the notification is silent and closed again at once, and the page is told.
   const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-  if (windows.some((w) => w.visibilityState === "visible")) return;
+  const visible = windows.some((w) => w.visibilityState === "visible");
   const push = parsePush(event);
   const strings = (await kvGet("strings")) || {};
   const prefs = (await kvGet("prefs")) || {};
@@ -212,10 +255,19 @@ async function onPush(event) {
     icon: "/icon-192.png",
     badge: "/icon-192.png",
     tag: push ? "relay:" + push.c : "relay:new-message",
-    renotify: false,
-    silent: inQuietHours(quiet, Date.now()),
+    // A mention alerts again even when a plain notification for the same chat is already showing.
+    renotify: !!push && push.kind === "mention",
+    silent: visible || inQuietHours(quiet, Date.now()),
     data: { url: push ? push.url : "/" },
   });
+  if (visible) {
+    for (const w of windows) w.postMessage({ type: "PUSH_WHILE_VISIBLE" });
+    await new Promise((r) => setTimeout(r, VISIBLE_CLOSE_MS));
+    const tag = push ? "relay:" + push.c : "relay:new-message";
+    const open = self.registration.getNotifications ? await self.registration.getNotifications({ tag }) : [];
+    for (const n of open) n.close();
+    return;
+  }
   // Badge: this worker counts pushes; the running app replaces it with the true unread total.
   const row = (await kvGet("badge")) || { k: "badge", n: 0 };
   const n = (Number(row.n) || 0) + 1;
@@ -230,7 +282,7 @@ self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const raw = event.notification.data && event.notification.data.url;
   // Only same-site links of the shape this worker builds itself.
-  const url = typeof raw === "string" && /^\/\?(guild|room)=[0-9a-f-]{36}(&channel=[0-9a-f-]{36})?$/.test(raw) ? raw : "/";
+  const url = typeof raw === "string" && /^\/\?(guild|room)=[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}(&channel=[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})?$/.test(raw) ? raw : "/";
   event.waitUntil(
     (async () => {
       await kvPut({ k: "badge", n: 0 });
@@ -261,6 +313,11 @@ self.addEventListener("pushsubscriptionchange", (event) => {
         }
         sub = await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
       }
+      // Only re-post for the person this device belongs to (the cookie user must match the stored id).
+      const who = await kvGet("uid");
+      const me = who ? await fetch("/api/me", { credentials: "same-origin" }) : null;
+      const j = me && me.ok ? await me.json().catch(() => null) : null;
+      if (!j || !j.user || j.user.id !== who.v) return;
       await fetch("/api/push/subscribe", {
         method: "POST",
         credentials: "same-origin",
@@ -276,11 +333,24 @@ self.addEventListener("pushsubscriptionchange", (event) => {
 async function flushOutbox() {
   const who = await kvGet("uid");
   if (!who) return;
+  // The stored id may be stale (another person signed in since): ask the server who the cookie belongs to first.
+  const me = await fetch("/api/me", { credentials: "same-origin" });
+  if (me.status === 401) {
+    await idb("outbox", "readwrite", (s) => s.clear()).catch(() => {}); // signed out: nothing here may be sent later
+    return;
+  }
+  if (!me.ok) throw new Error("retry later");
+  const j = await me.json().catch(() => null);
+  if (!j || !j.user || j.user.id !== who.v) return;
   const all = (await idb("outbox", "readonly", (s) => s.getAll()).catch(() => [])) || [];
   const mine = all.filter((i) => i.userId === who.v && i.state === "queued").sort((a, b) => a.createdAt - b.createdAt);
   let sentAny = false;
   for (let n = 0; n < mine.length; n++) {
     const item = mine[n];
+    if (!ID_RE.test(String(item.guildId)) || !ID_RE.test(String(item.channelId))) {
+      await idb("outbox", "readwrite", (s) => s.put({ ...item, state: "failed", error: "refused" }));
+      continue;
+    }
     if (n > 0) await new Promise((r) => setTimeout(r, FLUSH_SPACING_MS));
     const res = await fetch("/api/guilds/" + item.guildId + "/channels/" + item.channelId + "/messages", {
       method: "POST",
@@ -308,7 +378,7 @@ async function flushOutbox() {
 }
 
 self.addEventListener("sync", (event) => {
-  if (event.tag === "relay-outbox") event.waitUntil(flushOutbox());
+  if (event.tag === "relay-outbox") event.waitUntil(purgeShares().catch(() => {}).then(flushOutbox));
 });
 
 // ---- Share target ----
@@ -320,11 +390,20 @@ async function purgeShares() {
 
 /** Keeps the shared text and files in a temp store for 10 minutes, then sends the person to the app to pick a channel. */
 async function receiveShare(request) {
+  // Only the OS (no Sec-Fetch-Site) or this site may post here: a cross-site auto-submit gets nothing stored.
+  const site = request.headers.get("Sec-Fetch-Site");
+  if (site && site !== "none" && site !== "same-origin") return new Response(null, { status: 403 });
   try {
     await purgeShares();
+    if (Number(request.headers.get("Content-Length")) > SHARE_MAX_BODY) return new Response(null, { status: 413 });
     const form = await request.formData();
     const text = (k) => (typeof form.get(k) === "string" ? String(form.get(k)).slice(0, 4000) : "");
-    const files = form.getAll("files").filter((f) => typeof f !== "string").slice(0, 5).map((f) => ({ name: f.name, type: f.type, blob: f }));
+    // Names and types only: the page never uses the bytes, so they are not kept.
+    const files = form
+      .getAll("files")
+      .filter((f) => typeof f !== "string")
+      .slice(0, 5)
+      .map((f) => ({ name: String(f.name).slice(0, 200), type: String(f.type).slice(0, 100) }));
     const id = crypto.randomUUID();
     await idb("share", "readwrite", (s) => s.put({ id, createdAt: Date.now(), title: text("title"), text: text("text"), url: text("url"), files }));
     return Response.redirect(new URL("/?share=" + id, self.location.origin).href, 303);

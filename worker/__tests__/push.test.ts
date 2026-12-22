@@ -49,13 +49,13 @@ describe("sendPush", () => {
     expect(run).not.toHaveBeenCalled();
   });
 
-  it("410 deletes the row, 403 counts a failure and deletes at 5, 5xx is ignored", async () => {
+  it("410 deletes the row, 400 counts a failure and deletes at 5, 5xx is ignored", async () => {
     const [u] = await users(1);
     const gone = await makeDevice();
     const denied = await makeDevice("updates.push.services.mozilla.com");
     const busy = await makeDevice("wns2-par02p.notify.windows.com");
     for (const d of [gone, denied, busy]) await insertDevice(u.userId!, d);
-    mockPushFetch((url) => (url === gone.endpoint ? 410 : url === denied.endpoint ? 403 : 503));
+    mockPushFetch((url) => (url === gone.endpoint ? 410 : url === denied.endpoint ? 400 : 503));
     const stats = await sendPush(testEnv, [gone, denied, busy], payload);
     expect(stats).toMatchObject({ sent: 0, dead: 1, failed: 1, dropped: 1 });
     const rows = await db
@@ -69,6 +69,60 @@ describe("sendPush", () => {
     expect(
       await db.prepare("SELECT 1 FROM push_subscriptions WHERE endpoint = ?1").bind(denied.endpoint).first(),
     ).toBeNull();
+  });
+
+  it("401/403 is a service fault: the host is backed off and no subscription is counted or deleted", async () => {
+    resetPushState();
+    const [u] = await users(1);
+    const ds = [await makeDevice(), await makeDevice(), await makeDevice()];
+    for (const d of ds) await insertDevice(u.userId!, d);
+    const m = mockPushFetch(() => 403);
+    for (let i = 0; i < 6; i++) await sendPush(testEnv, ds, payload);
+    expect(m.calls).toHaveLength(3); // the first round only, then the host is skipped
+    const rows = await db
+      .prepare("SELECT fail_count AS f FROM push_subscriptions WHERE user_id = ?1")
+      .bind(u.userId)
+      .all<{ f: number }>();
+    expect(rows.results).toHaveLength(3);
+    expect(rows.results.every((r) => r.f === 0)).toBe(true);
+  });
+
+  it("a redirect is never followed and counts as a failure; unusable keys count as failures", async () => {
+    resetPushState();
+    const [u] = await users(1);
+    const redir = await makeDevice();
+    const broken = { ...(await makeDevice()), p256dh: "AAAA" };
+    for (const d of [redir, broken]) await insertDevice(u.userId!, d);
+    const m = mockPushFetch((url) =>
+      url === redir.endpoint
+        ? new Response(null, { status: 307, headers: { Location: "https://evil.example/" } })
+        : 201,
+    );
+    const stats = await sendPush(testEnv, [redir, broken], payload);
+    expect(stats).toMatchObject({ sent: 0, failed: 2 });
+    expect(m.calls).toHaveLength(1);
+    const init = m.spy.mock.calls[0][1] as RequestInit;
+    expect(init.redirect).toBe("manual");
+    const rows = await db
+      .prepare("SELECT fail_count AS f FROM push_subscriptions WHERE user_id = ?1")
+      .bind(u.userId)
+      .all<{ f: number }>();
+    expect(rows.results.map((r) => r.f)).toEqual([1, 1]);
+  });
+
+  it("deleting at the limit only touches the endpoints just updated", async () => {
+    resetPushState();
+    const [u] = await users(1);
+    const old = await makeDevice();
+    const bad = await makeDevice();
+    await insertDevice(u.userId!, old);
+    await insertDevice(u.userId!, bad);
+    await db.prepare("UPDATE push_subscriptions SET fail_count = 9 WHERE endpoint = ?1").bind(old.endpoint).run();
+    mockPushFetch((url) => (url === bad.endpoint ? 400 : 201));
+    await sendPush(testEnv, [bad], payload);
+    const left = await db.prepare("SELECT endpoint FROM push_subscriptions WHERE user_id = ?1").bind(u.userId).all();
+    expect(left.results).toHaveLength(2); // `old` (fail_count 9) is not in this batch, so it stays
+    expect(left.results.some((r: any) => r.endpoint === old.endpoint)).toBe(true);
   });
 
   it("429 backs the host off for later sends", async () => {
@@ -133,6 +187,43 @@ describe("push device routes", () => {
     for (let i = 0; i < 12; i++)
       expect((await api(a, "POST", "/api/push/subscribe", sub(await makeDevice()))).status).toBe(200);
     expect((await api(a, "GET", "/api/push/devices")).body.devices.length).toBeLessThanOrEqual(10);
+  });
+
+  it("rejects fake keys, endpoints with credentials or a port", async () => {
+    const [a] = await users(1);
+    const d = await makeDevice();
+    const bad = (over: object) => api(a, "POST", "/api/push/subscribe", { ...sub(d), ...over });
+    expect((await bad({ keys: { p256dh: "x".repeat(87), auth: d.auth } })).status).toBe(400);
+    expect((await bad({ keys: { p256dh: d.p256dh, auth: "AAAA" } })).status).toBe(400);
+    expect((await bad({ endpoint: "https://user:pw@fcm.googleapis.com/x" })).status).toBe(400);
+    expect((await bad({ endpoint: "https://fcm.googleapis.com:8443/x" })).status).toBe(400);
+    expect((await bad({})).status).toBe(200);
+  });
+
+  it("re-subscribing the same device never evicts another and writes nothing the second time", async () => {
+    const [a] = await users(1);
+    const ds: Awaited<ReturnType<typeof makeDevice>>[] = [];
+    for (let i = 0; i < 10; i++) {
+      ds.push(await makeDevice());
+      await insertDevice(a.userId!, ds[i], { label: "d" + i });
+    }
+    const again = await api(a, "POST", "/api/push/subscribe", sub(ds[0]));
+    expect(again.status).toBe(200);
+    expect((await api(a, "GET", "/api/push/devices")).body.devices).toHaveLength(10);
+    await db.prepare("UPDATE push_subscriptions SET last_seen = 5 WHERE endpoint = ?1").bind(ds[0].endpoint).run();
+    await api(a, "POST", "/api/push/subscribe", sub(ds[0]));
+    const row = await db
+      .prepare("SELECT last_seen AS s FROM push_subscriptions WHERE endpoint = ?1")
+      .bind(ds[0].endpoint)
+      .first<{ s: number }>();
+    expect(row!.s).toBe(5);
+  });
+
+  it("subscribe is rate limited per person", async () => {
+    const [a] = await users(1);
+    let last = 200;
+    for (let i = 0; i < 16; i++) last = (await api(a, "POST", "/api/push/subscribe", sub(await makeDevice()))).status;
+    expect(last).toBe(429);
   });
 
   it("refresh bumps last_seen at most once a day, 404 for someone else's device", async () => {

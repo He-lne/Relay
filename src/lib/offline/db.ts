@@ -119,11 +119,20 @@ export const idb = (): IdbBackend => (shared ??= new IdbBackend());
 export async function deleteOfflineDb(): Promise<void> {
   if (typeof indexedDB === "undefined") return;
   try {
-    await shared?.close();
+    // Empty every store first, so the data is gone even if the delete stays blocked by another open connection.
+    const be = shared ?? new IdbBackend();
+    for (const store of Object.keys(STORES) as StoreName[]) await be.clear(store).catch(() => {});
+    await be.close();
     shared = null;
     await new Promise<void>((res) => {
       const r = indexedDB.deleteDatabase(DB_NAME);
-      r.onsuccess = r.onerror = r.onblocked = () => res();
+      // Blocked means another tab still holds a connection (the service worker closes its own on versionchange):
+      // keep waiting for success, but never forever.
+      const t = setTimeout(res, 5000);
+      r.onsuccess = r.onerror = () => {
+        clearTimeout(t);
+        res();
+      };
     });
   } catch {
     // ignore
