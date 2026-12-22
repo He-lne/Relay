@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { E2E_RE } from "../shared/types";
 import type { Env } from "./env";
+import { addUsage } from "./usage";
 
 /** One instance per guild. Holds channels, ciphertext messages, reactions and read state in its own SQLite. */
 export interface ChannelInfo {
@@ -50,6 +51,8 @@ export class Guild extends DurableObject<Env> {
   private sql: SqlStorage;
   private buckets = new Map<string, { tokens: number; at: number }>();
   private typingAt = new Map<string, number>();
+  /** Messages not yet added to the daily meter (flushed every 25 and when a socket closes). */
+  private pendingMsgs = 0;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -139,6 +142,7 @@ export class Guild extends DurableObject<Env> {
       )
       .one().id as number;
     const message = { id, channelId, authorId: userId, body, replyTo, createdAt: now, editedAt: null, reactions: {} };
+    this.countMessage();
     this.broadcast({ type: "message", message });
     return message;
   }
@@ -243,6 +247,7 @@ export class Guild extends DurableObject<Env> {
       chunks,
       now,
     );
+    this.ctx.waitUntil(addUsage(this.env, { uploadBytes: size }).catch(() => undefined));
     await this.armSweep(now + ORPHAN_MS);
     return id;
   }
@@ -404,6 +409,7 @@ export class Guild extends DurableObject<Env> {
   }
 
   webSocketClose(ws: WebSocket, code: number): void {
+    this.ctx.waitUntil(this.flushUsage());
     ws.close(code === 1005 ? 1000 : code);
   }
 
@@ -417,6 +423,17 @@ export class Guild extends DurableObject<Env> {
         /* closing */
       }
     }
+  }
+
+  private countMessage(): void {
+    if (++this.pendingMsgs >= 25) this.ctx.waitUntil(this.flushUsage());
+  }
+
+  private async flushUsage(): Promise<void> {
+    const n = this.pendingMsgs;
+    if (!n) return;
+    this.pendingMsgs = 0;
+    await addUsage(this.env, { messages: n }).catch(() => (this.pendingMsgs += n));
   }
 
   private assertChannel(channelId: string): void {

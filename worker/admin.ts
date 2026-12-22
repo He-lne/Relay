@@ -1,3 +1,4 @@
+import { readUsage } from "./usage";
 import { leaveAllGuilds } from "./guilds";
 import {
   isEncrypted,
@@ -62,6 +63,7 @@ export async function routeAdmin(request: Request, env: Env, url: URL): Promise<
   }
 
   if (p === "/api/admin/stats" && m === "GET") return json({ stats: await getStats(env) });
+  if (p === "/api/admin/usage" && m === "GET") return json({ usage: await readUsage(env) });
   if (p === "/api/admin/users" && m === "GET") return listUsers(env, url);
   if (p === "/api/admin/users" && m === "POST") return createUser(request, env, admin);
   if (p === "/api/admin/audit" && m === "GET") return listAudit(env);

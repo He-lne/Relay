@@ -1,6 +1,7 @@
 import { HttpError, json } from "./http";
 import { rateLimit, requireUser } from "./auth";
 import { GUILD_ERROR, MEDIA_LIMITS } from "./guild";
+import { addUsage } from "./usage";
 import type { Env } from "./env";
 import { int, object, optional, readBody, string } from "./schema";
 
@@ -155,6 +156,7 @@ export async function routeGuilds(request: Request, env: Env, url: URL): Promise
       await call(async () => stub.chunkAllowed(me.id, uploadId, n));
       if (!request.body) throw new HttpError(400, "Empty chunk.");
       await env.MEDIA.put(`${guildId}/${uploadId}/${n}`, request.body);
+      await addUsage(env, { r2Puts: 1 });
       return json({ ok: true });
     }
     if (uploadId && part && m === "GET") {
