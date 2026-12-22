@@ -7,7 +7,7 @@ Agents editing the same files must not run together; e2e needs E2E_PORT and --wo
 
 ## Next step
 
-Phase 10 (final hardening, audits, docs; see docs/PHASE10_PLAN.md): run audits A1-A12 as parallel read-only agents, then fixes F1-F7 one editor at a time, write README/ARCHITECTURE/SECURITY/DATA_MAP/DEPLOY/MANUAL_TESTS, then the final report. Phase 9 DONE.
+Phase 10 IN PROGRESS (final hardening). Audits A1-A12 (docs/PHASE10_PLAN.md) were run as read-only agents that only add new test files: pen-test in worker/__tests__/pentest/, fuzz in worker/__tests__/fuzz and src/lib/__tests__/fuzz, UI audit e2e/a12-audit.spec.ts; real bugs are `it.skip("FINDING: ...")` tests. Merged findings so far in docs/PHASE10_FINDINGS.md (A10/A11 done). Next: collect remaining audit reports (grep FINDING in tests, run the new tests), merge into PHASE10_FINDINGS.md, commit the new tests, then fixes F1-F7 ONE editor at a time (un-skip each FINDING test as it is fixed), then docs (README, ARCHITECTURE, SECURITY, DATA_MAP, DEPLOY, MANUAL_TESTS), then the final plain report. Phase 9 DONE.
 
 ## Log
 
