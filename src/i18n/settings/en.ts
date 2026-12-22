@@ -5,6 +5,7 @@ const en: Record<string, string> = {
   "settings.section.chat": "Chats",
   "settings.section.presence": "Status",
   "settings.section.app": "This app (owner)",
+  "settings.section.security": "Security",
 
   // page chrome
   "settings.ui.title": "All settings",
@@ -280,5 +281,20 @@ const en: Record<string, string> = {
   "settings.registrationOpen.help": "Anyone can create an account. Off: only existing users can sign in.",
   "settings.maintenance.label": "Maintenance mode",
   "settings.maintenance.help": "Blocks everyone except the owner while you work on the app.",
+  "settings.sessionLifetimeDays.label": "Stay signed in for",
+  "settings.sessionLifetimeDays.help": "Days before you must sign in again on this account (1 to 90).",
+  "settings.idleSignOutMinutes.label": "Sign out when idle",
+  "settings.idleSignOutMinutes.help": "Minutes without activity before this device signs out. 0 turns it off.",
+  "settings.loginAlerts.label": "Sign-in alerts",
+  "settings.loginAlerts.help": "Get a notice when a new device signs in to your account.",
+  "settings.keyChangeWarning.label": "When a contact's keys change",
+  "settings.keyChangeWarning.help":
+    "What happens when someone's safety number changes, for example after a new device.",
+  "settings.keyChangeWarning.option.block": "Block until I verify",
+  "settings.keyChangeWarning.option.warn": "Warn me",
+  "settings.keyChangeWarning.option.allow": "Allow silently",
+  "settings.requireReauthSensitive.label": "Ask for password on sensitive actions",
+  "settings.requireReauthSensitive.help":
+    "Changing your password, security options or devices asks for your password again.",
 };
 export default en;

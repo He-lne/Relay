@@ -4,6 +4,7 @@ import { rateLimit, requireUser, type SessionUser } from "./auth";
 import type { Env } from "./env";
 import { readSiteSettings } from "./features";
 import { HttpError, json, readJson } from "./http";
+import { int, object, readBody, string } from "./schema";
 
 /** Request bodies carry a blob of up to 16 KB plus JSON escaping and a few fields. */
 const BODY_MAX_CHARS = 40_000;
@@ -45,13 +46,15 @@ async function getMine(request: Request, env: Env): Promise<Response> {
 async function putMine(request: Request, env: Env): Promise<Response> {
   const user = await requireUser(request, env);
   await rateLimit(env, `settings:${user.id}`, WRITES_PER_10_MIN, 10 * 60 * 1000);
-  const body = await readJson<{ blob?: unknown; version?: unknown }>(request, BODY_MAX_CHARS);
-  if (typeof body.blob !== "string" || body.blob.length === 0) throw new HttpError(400, "Invalid settings.");
+  const body = await readBody(
+    request,
+    object({ blob: string(BODY_MAX_CHARS, { raw: true, min: 1 }), version: int(0, Number.MAX_SAFE_INTEGER) }),
+    BODY_MAX_CHARS + 200,
+  );
   if (new TextEncoder().encode(body.blob).length > MAX_BLOB_BYTES) {
     throw new HttpError(413, "Settings are too large.");
   }
-  if (!Number.isSafeInteger(body.version) || (body.version as number) < 0) throw new HttpError(400, "Invalid version.");
-  const expected = body.version as number;
+  const expected = body.version;
   const now = Date.now();
 
   const stmt =

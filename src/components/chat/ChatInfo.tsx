@@ -1,15 +1,17 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { isMuted, MUTE_FOREVER, type Message, type Profile } from "../../../shared/types";
 import { api, ApiError, avatarUrl } from "../../lib/api";
 import { formatRelative } from "../../lib/format";
 import { ReportDialog } from "./ChatExtras";
 import { ImageViewer } from "../ImageViewer";
 import { RoomAvatar, roomTitle } from "../RoomAvatar";
+import { useT } from "../../i18n";
 import {
   AlertIcon,
   ArchiveIcon,
   BellIcon,
   BellOffIcon,
+  KeyIcon,
   LockIcon,
   PhoneIcon,
   PinIcon,
@@ -23,10 +25,13 @@ import { GroupName, GroupAdminSettings, GroupPhoto, DisappearRow } from "./Group
 import { Members } from "./Members";
 import { SharedContent } from "./SharedContent";
 
+const SafetyNumberDialog = lazy(() => import("../SafetyNumberDialog").then((m) => ({ default: m.SafetyNumberDialog })));
+
 const joinedFmt = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" });
 
 /** Everything about a chat: profile / group, settings, secret-chat key, shared media. Side panel on desktop, full screen on phones. */
 export function ChatInfo(props: Props) {
+  const t = useT();
   const { room, me, presence, onClose, onCall, onBlock, onUnblock, onPrefs, onDelete, secretState } = props;
   const [profile, setProfile] = useState<Profile | null>(null);
   const [zoom, setZoom] = useState(false);
@@ -78,6 +83,7 @@ export function ChatInfo(props: Props) {
             : "Last seen recently";
   const picture = peer && !room.saved ? avatarUrl(peer) : null;
   const [reporting, setReporting] = useState(false);
+  const [safety, setSafety] = useState(false);
   const heading = room.saved
     ? "Saved Messages"
     : room.secret
@@ -218,6 +224,24 @@ export function ChatInfo(props: Props) {
             </div>
           )}
 
+          {peer && isDm && accepted && (
+            <div className="mx-4 mb-4 overflow-hidden rounded-2xl ring-1 ring-zinc-200 dark:ring-zinc-800">
+              <button
+                type="button"
+                onClick={() => setSafety(true)}
+                className="flex min-h-11 w-full items-center gap-3 px-4 py-3 text-start text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800/60"
+              >
+                <KeyIcon className="size-5 shrink-0 text-zinc-500 dark:text-zinc-400" />
+                <span className="min-w-0 flex-1">
+                  <span className="block">{t("safety.open")}</span>
+                  <span className="block text-xs text-zinc-500 dark:text-zinc-400">
+                    {t("safety.openHint", { name: peer.displayName })}
+                  </span>
+                </span>
+              </button>
+            </div>
+          )}
+
           {room.type === "group" && room.role === "admin" && (
             <GroupAdminSettings room={room} onSaved={props.onRoomUpdated} />
           )}
@@ -294,6 +318,11 @@ export function ChatInfo(props: Props) {
         {zoom && picture && <ImageViewer src={picture} onClose={() => setZoom(false)} />}
         {reporting && peer && (
           <ReportDialog target={{ userId: peer.id, name: title }} onClose={() => setReporting(false)} />
+        )}
+        {safety && peer && (
+          <Suspense fallback={null}>
+            <SafetyNumberDialog username={peer.username} name={peer.displayName} onClose={() => setSafety(false)} />
+          </Suspense>
         )}
       </aside>
     </>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { LIMITS, type AdminUser, type Me, type Role } from "../../../shared/types";
 import { api } from "../../lib/api";
+import { makeCredentials } from "../../lib/authV2";
 import { formatDateTime, formatRelative } from "../../lib/format";
 import { AlertIcon, Avatar, LockIcon, Spinner, XIcon } from "../ui";
 import { errorMessage, inputClass } from "./adminShared";
@@ -51,18 +52,30 @@ export function UserDialog({
   async function save(e: FormEvent) {
     e.preventDefault();
     if (isNew) {
-      const res = await run("save", () => api.admin.createUser({ username, displayName, password, role }));
-      if (res) onSaved(res.user, `Created @${res.user.username}`);
+      let recoveryKey = "";
+      const res = await run("save", async () => {
+        const { recoveryKey: rk, ...creds } = await makeCredentials(password);
+        recoveryKey = rk;
+        return api.admin.createUser({ username, displayName, role, ...creds });
+      });
+      if (res) onSaved(res.user, `Created @${res.user.username}. Recovery key (give it to them once): ${recoveryKey}`);
     } else {
-      const res = await run("save", () =>
-        api.admin.updateUser(user.id, {
+      let recoveryKey = "";
+      const res = await run("save", async () => {
+        const reset = password ? await makeCredentials(password) : null;
+        recoveryKey = reset?.recoveryKey ?? "";
+        return api.admin.updateUser(user.id, {
           username,
           displayName,
           role: canSetRole ? role : undefined,
-          password: password || undefined,
-        }),
-      );
-      if (res) onSaved(res.user, "Changes saved");
+          ...(reset ? { authKey: reset.authKey, salt: reset.salt, keys: reset.keys } : {}),
+        });
+      });
+      if (res)
+        onSaved(
+          res.user,
+          recoveryKey ? `Password reset. New recovery key (give it to them once): ${recoveryKey}` : "Changes saved",
+        );
     }
   }
 

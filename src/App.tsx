@@ -5,6 +5,7 @@ import { ChatLayout } from "./components/ChatLayout";
 import { LockScreen } from "./components/LockScreen";
 import { Logo } from "./components/ui";
 import { api, UNAUTHORIZED_EVENT } from "./lib/api";
+import { forgetIdentity } from "./lib/authV2";
 import { wipeAllKeys } from "./lib/e2e";
 import { clearAllDrafts } from "./lib/drafts";
 import { clearPasscode, LOCK_EVENT, passcodeFor } from "./lib/passcode";
@@ -34,7 +35,10 @@ export default function App() {
       .catch(() => setMe(null))
       .finally(() => setLoading(false));
 
-    const onUnauthorized = () => setMe(null);
+    const onUnauthorized = () => {
+      void forgetIdentity().catch(() => {});
+      setMe(null);
+    };
     window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
   }, []);
@@ -80,6 +84,7 @@ export default function App() {
     clearPasscode();
     clearAllDrafts();
     await api.logout().catch(() => {});
+    await forgetIdentity().catch(() => {});
     setLocked(false);
     setMe(null);
   }, []);

@@ -1,6 +1,7 @@
 import { requireUser } from "./auth";
 import type { Env } from "./env";
 import { HttpError, json, readJson } from "./http";
+import { marks, sql } from "./sql";
 
 /**
  * Web push with VAPID. Pushes carry NO payload: the browser's push service
@@ -71,8 +72,10 @@ async function vapidHeader(env: Env, endpoint: string): Promise<string> {
 /** Sends an empty push to every device of the given users. Dead subscriptions are removed. */
 export async function pushTo(env: Env, userIds: string[]): Promise<void> {
   if (!pushConfigured(env) || userIds.length === 0) return;
-  const placeholders = userIds.map((_, i) => `?${i + 1}`).join(",");
-  const { results } = await env.DB.prepare(`SELECT endpoint FROM push_subscriptions WHERE user_id IN (${placeholders})`)
+  const placeholders = marks(userIds.length);
+  const { results } = await env.DB.prepare(
+    sql`SELECT endpoint FROM push_subscriptions WHERE user_id IN (${placeholders})`,
+  )
     .bind(...userIds)
     .all<{ endpoint: string }>();
   await Promise.all(

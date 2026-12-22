@@ -25,6 +25,15 @@ import type {
   Settings,
   User,
 } from "../../shared/types";
+import type {
+  ChangePasswordV2Body,
+  KeyBundle,
+  LoginV2Body,
+  PublicKeys,
+  RegisterV2Body,
+  SaltResponse,
+  WithKeys,
+} from "../../shared/types/authV2";
 
 /** Fired when the session is no longer valid (signed out elsewhere, suspended, deleted). */
 export const UNAUTHORIZED_EVENT = "relay:unauthorized";
@@ -127,18 +136,60 @@ export async function fetchMedia(url: string): Promise<Blob> {
   return res.blob();
 }
 
+/** What /api/auth/login and /api/passkeys/login/verify answer. `passwordNeeded`: signed in by passkey, keys still sealed. */
+export type LoginResult =
+  | ({ user: Me; passwordNeeded?: boolean } & WithKeys)
+  | { twoFactor: true; challenge: string; passwordNeeded?: boolean };
+
+export interface Passkey {
+  id: string;
+  name: string;
+  createdAt: number;
+  lastUsedAt: number | null;
+}
+
+/** WebAuthn options as the Worker sends them (binary fields are base64url strings). */
+export interface PasskeyCreateOptions {
+  challenge: string;
+  rp: { id: string; name: string };
+  user: { id: string; name: string; displayName: string };
+  pubKeyCredParams: { type: "public-key"; alg: number }[];
+  timeout: number;
+  attestation: "none";
+  authenticatorSelection: { residentKey: "required"; requireResidentKey: true; userVerification: "required" };
+  excludeCredentials: { type: "public-key"; id: string }[];
+}
+export interface PasskeyRequestOptions {
+  challenge: string;
+  rpId: string;
+  timeout: number;
+  userVerification: "required";
+}
+
 export const api = {
   me: () => request<{ user: Me }>("/api/me"),
-  register: (username: string, password: string, displayName: string) =>
-    request<{ user: Me }>("/api/auth/register", { method: "POST", body: { username, password, displayName } }),
-  /** Returns the user, or a challenge when two-step verification is on. */
-  login: (username: string, password: string) =>
-    request<{ user: Me } | { twoFactor: true; challenge: string }>("/api/auth/login", {
-      method: "POST",
-      body: { username, password },
-    }),
+  /** Login v2: the browser sends authKey (derived from the password), never the password. */
+  salt: (username: string) => request<SaltResponse>(`/api/auth/salt?u=${encodeURIComponent(username)}`),
+  register: (body: RegisterV2Body) => request<{ user: Me } & WithKeys>("/api/auth/register", { method: "POST", body }),
+  /** Returns the user and key bundle, or a challenge when two-step verification is on. */
+  login: (body: LoginV2Body) => request<LoginResult>("/api/auth/login", { method: "POST", body }),
   verifyLogin: (challenge: string, code: string) =>
-    request<{ user: Me }>("/api/auth/2fa", { method: "POST", body: { challenge, code } }),
+    request<{ user: Me } & WithKeys>("/api/auth/2fa", { method: "POST", body: { challenge, code } }),
+  passkeys: {
+    list: () => request<{ passkeys: Passkey[] }>("/api/passkeys"),
+    registerOptions: (authKey: string) =>
+      request<PasskeyCreateOptions>("/api/passkeys/register/options", { method: "POST", body: { authKey } }),
+    registerVerify: (body: Record<string, string>) =>
+      request<{ passkey: Passkey }>("/api/passkeys/register/verify", { method: "POST", body }),
+    rename: (id: string, name: string) =>
+      request<{ ok: true }>(`/api/passkeys/${id}`, { method: "PATCH", body: { name } }),
+    remove: (id: string) => request<{ ok: true }>(`/api/passkeys/${id}`, { method: "DELETE", body: {} }),
+    loginOptions: () => request<PasskeyRequestOptions>("/api/passkeys/login/options", { method: "POST", body: {} }),
+    loginVerify: (body: Record<string, string>) =>
+      request<LoginResult>("/api/passkeys/login/verify", { method: "POST", body }),
+  },
+  /** Public identity keys of a user, for safety numbers. */
+  keys: (username: string) => request<PublicKeys>(`/api/keys/${encodeURIComponent(username)}`),
   logout: () => request<{ ok: true }>("/api/auth/logout", { method: "POST", body: {} }),
 
   searchUsers: (q: string) => request<{ users: User[] }>(`/api/users/search?q=${encodeURIComponent(q)}`),
@@ -221,7 +272,7 @@ export const api = {
     request<{ ok: true }>("/api/push/subscribe", { method: "POST", body: sub }),
   pushUnsubscribe: (endpoint: string) =>
     request<{ ok: true }>("/api/push/unsubscribe", { method: "POST", body: { endpoint } }),
-  deleteAccount: (password: string) => request<{ ok: true }>("/api/account", { method: "DELETE", body: { password } }),
+  deleteAccount: (authKey: string) => request<{ ok: true }>("/api/account", { method: "DELETE", body: { authKey } }),
   /** Latest page, or older (`before`), newer (`after`), or a window around one message (`around`). */
   messages: (roomId: string, opts: { before?: Cursor; after?: Cursor; around?: string } = {}) => {
     const qs = opts.around
@@ -247,8 +298,8 @@ export const api = {
       request<{ user: Me }>("/api/account", { method: "PATCH", body: data }),
     uploadAvatar: (file: Blob) => request<{ user: Me }>("/api/account/avatar", { method: "PUT", raw: file }),
     removeAvatar: () => request<{ user: Me }>("/api/account/avatar", { method: "DELETE", body: {} }),
-    changePassword: (currentPassword: string, newPassword: string) =>
-      request<{ ok: true }>("/api/account/password", { method: "POST", body: { currentPassword, newPassword } }),
+    changePassword: (body: ChangePasswordV2Body) =>
+      request<{ ok: true }>("/api/account/password", { method: "POST", body }),
     security: () => request<{ security: SecurityOverview }>("/api/account/security"),
     setSessionIdle: (sessionIdleDays: number) =>
       request<{ security: SecurityOverview }>("/api/account/security", { method: "PATCH", body: { sessionIdleDays } }),
@@ -256,21 +307,29 @@ export const api = {
       request<{ security: SecurityOverview }>(`/api/account/sessions/${id}`, { method: "DELETE", body: {} }),
     revokeOtherSessions: () =>
       request<{ security: SecurityOverview }>("/api/account/sessions", { method: "DELETE", body: {} }),
-    setup2fa: (password: string) =>
-      request<{ secret: string; uri: string }>("/api/account/2fa/setup", { method: "POST", body: { password } }),
+    setup2fa: (authKey: string) =>
+      request<{ secret: string; uri: string }>("/api/account/2fa/setup", { method: "POST", body: { authKey } }),
     enable2fa: (code: string) =>
       request<{ recoveryCodes: string[]; user: Me }>("/api/account/2fa/enable", { method: "POST", body: { code } }),
-    disable2fa: (password: string) =>
-      request<{ user: Me }>("/api/account/2fa/disable", { method: "POST", body: { password } }),
-    newRecoveryCodes: (password: string) =>
-      request<{ recoveryCodes: string[] }>("/api/account/2fa/recovery", { method: "POST", body: { password } }),
+    disable2fa: (authKey: string) =>
+      request<{ user: Me }>("/api/account/2fa/disable", { method: "POST", body: { authKey } }),
+    newRecoveryCodes: (authKey: string) =>
+      request<{ recoveryCodes: string[] }>("/api/account/2fa/recovery", { method: "POST", body: { authKey } }),
+    /** The caller's sealed key bundle (restores a session whose local keys are gone). */
+    keys: () => request<WithKeys>("/api/account/keys"),
   },
 
   admin: {
     stats: () => request<{ stats: AdminStats }>("/api/admin/stats"),
     users: (q = "") => request<{ users: AdminUser[] }>(`/api/admin/users?q=${encodeURIComponent(q)}`),
-    createUser: (data: { username: string; displayName: string; password: string; role: Role }) =>
-      request<{ user: AdminUser }>("/api/admin/users", { method: "POST", body: data }),
+    createUser: (data: {
+      username: string;
+      displayName: string;
+      role: Role;
+      authKey: string;
+      salt: string;
+      keys: KeyBundle;
+    }) => request<{ user: AdminUser }>("/api/admin/users", { method: "POST", body: data }),
     updateUser: (id: string, data: AdminUserUpdate) =>
       request<{ user: AdminUser }>(`/api/admin/users/${id}`, { method: "PATCH", body: data }),
     signOutEverywhere: (id: string) =>

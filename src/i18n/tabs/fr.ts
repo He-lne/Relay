@@ -231,5 +231,24 @@ const fr: Record<string, string> = {
   "tab.sec.signOutOthers_one": "Déconnecter l'autre appareil ({count})",
   "tab.sec.signOutOthers_many": "Déconnecter tous les autres appareils ({count})",
   "tab.sec.signOutOthers_other": "Déconnecter tous les autres appareils ({count})",
+  "tab.passkeys.title": "Clés d'accès",
+  "tab.passkeys.hint":
+    "Connectez-vous avec votre empreinte, votre visage ou le verrouillage de l'appareil. Votre mot de passe reste nécessaire pour ouvrir vos messages.",
+  "tab.passkeys.none": "Aucune clé d'accès pour l'instant.",
+  "tab.passkeys.defaultName": "Ma clé d'accès",
+  "tab.passkeys.name": "Nom de la clé d'accès",
+  "tab.passkeys.namePlaceholder": "ex. Ordinateur du travail",
+  "tab.passkeys.save": "Enregistrer",
+  "tab.passkeys.rename": "Renommer",
+  "tab.passkeys.removeNamed": "Supprimer la clé d'accès {name}",
+  "tab.passkeys.lastUsed": "Dernière utilisation {when}",
+  "tab.passkeys.neverUsed": "Jamais utilisée",
+  "tab.passkeys.cancel": "Annuler",
+  "tab.passkeys.create": "Créer la clé d'accès",
+  "tab.passkeys.add": "Ajouter une clé d'accès",
+  "tab.passkeys.removeTitle": "Supprimer cette clé d'accès ?",
+  "tab.passkeys.removeMsg":
+    "{name} ne pourra plus se connecter à votre compte. Vous pouvez toujours utiliser votre mot de passe.",
+  "tab.passkeys.remove": "Supprimer",
 };
 export default fr;

@@ -163,7 +163,11 @@ describe("sending messages (live socket)", () => {
 });
 
 describe("uploads sniff magic bytes", () => {
-  const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+  // Signature + IHDR for a 1x1 image (the server reads the size from the header).
+  const PNG = new Uint8Array([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6,
+    0, 0, 0,
+  ]);
   const HTML = new TextEncoder().encode("<html><script>alert(1)</script></html>");
 
   it("accepts a real PNG as an image, whatever the client claims", async () => {

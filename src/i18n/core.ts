@@ -26,12 +26,19 @@ let extra: Dict = {};
 let extraEn: Dict = {};
 
 async function buildExtra(l: Locale) {
-  const [mine, base] = await Promise.all([
-    Promise.all(packs.map((p) => p[l]())),
-    l === "en" ? null : Promise.all(packs.map((p) => p.en())),
-  ]);
-  extra = Object.assign({}, ...mine.map((m) => m.default));
-  extraEn = base ? Object.assign({}, ...base.map((m) => m.default)) : extra;
+  // Packs can be registered while a build is in flight (Settings registers two at once): rebuild until stable,
+  // so a slower, older build can never overwrite a newer one with fewer packs.
+  for (;;) {
+    const list = packs.slice();
+    const [mine, base] = await Promise.all([
+      Promise.all(list.map((p) => p[l]())),
+      l === "en" ? null : Promise.all(list.map((p) => p.en())),
+    ]);
+    if (list.length !== packs.length) continue;
+    extra = Object.assign({}, ...mine.map((m) => m.default));
+    extraEn = base ? Object.assign({}, ...base.map((m) => m.default)) : extra;
+    return;
+  }
 }
 
 /** Adds a string pack for the current and every later language. Safe to call again. */

@@ -1,9 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
+import { finishSignup, PASSWORD } from "./auth";
 import { readFile } from "node:fs/promises";
 import ar from "../src/i18n/ar";
 import settingsAr from "../src/i18n/settings/ar";
 
-const PASSWORD = "correct-Horse-9-battery";
 const uid = () => Math.random().toString(36).slice(2, 8);
 
 async function openAllSettings(page: Page) {
@@ -16,6 +16,7 @@ async function openAllSettings(page: Page) {
   await page.getByLabel("Username").fill(`set_${uid()}`);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Create account" }).click();
+  await finishSignup(page);
   await expect(page.getByLabel("Search chats and people")).toBeVisible();
   await page.getByRole("button", { name: "Settings", exact: true }).first().click();
   await page

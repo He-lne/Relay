@@ -3,6 +3,7 @@ import { routeAuthV2 } from "./authv2";
 import { routePasskeys } from "./passkeys";
 import { routeAdmin } from "./admin";
 import { deleteSession, getSessionUser, loadMe, requireUser, sessionCookie } from "./auth";
+import { API_HEADERS } from "../shared/securityHeaders";
 import { lobby, type Env } from "./env";
 import { assertSameOrigin, HttpError, json } from "./http";
 import {
@@ -72,16 +73,7 @@ export default {
   },
 } satisfies ExportedHandler<Env>;
 
-/** Hardening headers on every API response (pages get theirs from public/_headers). */
-const API_HEADERS: Record<string, string> = {
-  "Content-Security-Policy": "default-src 'none'; media-src 'self'; img-src 'self'; frame-ancestors 'none'; sandbox",
-  "X-Content-Type-Options": "nosniff",
-  "X-Frame-Options": "DENY",
-  "Referrer-Policy": "no-referrer",
-  "Cross-Origin-Resource-Policy": "same-origin",
-  "Strict-Transport-Security": "max-age=63072000; includeSubDomains; preload",
-};
-
+/** Hardening headers on every API response (pages get theirs from public/_headers, kept in sync by a test). */
 function secure(res: Response): Response {
   if (res.status === 101 || res.webSocket) return res;
   const out = new Response(res.body, res);

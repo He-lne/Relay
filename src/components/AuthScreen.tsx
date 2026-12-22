@@ -1,10 +1,23 @@
-import { useState, type FormEvent } from "react";
+import { lazy, Suspense, useState, type FormEvent } from "react";
 import { passwordProblem } from "../../shared/password";
 import { LIMITS, type Me } from "../../shared/types";
 import { api, ApiError } from "../lib/api";
+import type { KeyBundle } from "../../shared/types/authV2";
+import {
+  cancelTwoFactor,
+  finishTwoFactor,
+  signIn,
+  signInWithPasskey,
+  signUp,
+  unlockKeys,
+  type Opened,
+} from "../lib/authV2";
+import { passkeysSupported } from "../lib/passkeys";
 import { useT } from "../i18n";
 import { PasswordStrength } from "./PasswordStrength";
 import { AlertIcon, BackIcon, KeyIcon, Logo, Spinner } from "./ui";
+
+const RecoveryKeyStep = lazy(() => import("./RecoveryKeyStep").then((m) => ({ default: m.RecoveryKeyStep })));
 
 type Mode = "login" | "register";
 
@@ -12,6 +25,9 @@ const inputClass =
   "w-full rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm outline-none transition " +
   "placeholder:text-zinc-400 focus:border-accent focus:ring-4 focus:ring-accent/15 " +
   "dark:border-zinc-800 dark:bg-zinc-900";
+
+const secondaryButton =
+  "flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-zinc-200 px-4 py-2.5 text-sm font-medium transition hover:bg-zinc-100 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none disabled:opacity-50 dark:border-zinc-800 dark:hover:bg-zinc-800";
 
 const primaryButton =
   "flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-accent-ink shadow-sm transition hover:opacity-90 focus-visible:ring-4 focus-visible:ring-accent/30 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50";
@@ -26,6 +42,10 @@ export function AuthScreen({ onAuthed }: { onAuthed: (user: Me) => void }) {
   const [busy, setBusy] = useState(false);
   /** Password was right; waiting for the authenticator code. */
   const [challenge, setChallenge] = useState<string | null>(null);
+  /** Account created: the recovery key is shown once before the app opens. */
+  /** Signed in with a passkey: the session is open, the sealed keys still need the password. */
+  const [locked, setLocked] = useState<{ user: Me; keys: KeyBundle } | null>(null);
+  const [created, setCreated] = useState<{ user: Me; recoveryKey: string } | null>(null);
 
   const weak = mode === "register" && password.length > 0 ? passwordProblem(password, username) : null;
 
@@ -35,7 +55,7 @@ export function AuthScreen({ onAuthed }: { onAuthed: (user: Me) => void }) {
     setBusy(true);
     try {
       if (mode === "login") {
-        const result = await api.login(username, password);
+        const result = await signIn(username.trim(), password);
         if ("twoFactor" in result) {
           setChallenge(result.challenge);
           setBusy(false);
@@ -43,10 +63,33 @@ export function AuthScreen({ onAuthed }: { onAuthed: (user: Me) => void }) {
         }
         onAuthed(result.user);
       } else {
-        onAuthed((await api.register(username, password, displayName)).user);
+        setCreated(await signUp(username.trim(), displayName.trim(), password));
+        setPassword("");
+        setBusy(false);
       }
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : t("common.error"));
+      setError(err instanceof ApiError ? err.message : t("auth.keysFailed"));
+      setBusy(false);
+    }
+  }
+
+  function opened(r: Opened) {
+    if (r.locked) setLocked({ user: r.user, keys: r.locked });
+    else onAuthed(r.user);
+  }
+
+  async function usePasskey() {
+    setError(null);
+    setBusy(true);
+    try {
+      const res = await signInWithPasskey();
+      if ("twoFactor" in res) setChallenge(res.challenge);
+      else opened(res);
+    } catch (err) {
+      // Closing the browser's passkey prompt is a choice, not a failure.
+      if (!(err instanceof DOMException && err.name === "NotAllowedError"))
+        setError(err instanceof ApiError ? err.message : t("auth.passkey.failed"));
+    } finally {
       setBusy(false);
     }
   }
@@ -56,12 +99,34 @@ export function AuthScreen({ onAuthed }: { onAuthed: (user: Me) => void }) {
     setError(null);
   }
 
+  if (created)
+    return (
+      <Suspense fallback={null}>
+        <RecoveryKeyStep recoveryKey={created.recoveryKey} onDone={() => onAuthed(created.user)} />
+      </Suspense>
+    );
+
+  if (locked)
+    return (
+      <UnlockStep
+        user={locked.user}
+        keys={locked.keys}
+        onUnlocked={() => onAuthed(locked.user)}
+        onCancel={() => {
+          void api.logout().catch(() => {});
+          setLocked(null);
+          setPassword("");
+        }}
+      />
+    );
+
   if (challenge) {
     return (
       <TwoFactorStep
         challenge={challenge}
-        onAuthed={onAuthed}
+        onOpened={opened}
         onBack={() => {
+          cancelTwoFactor();
           setChallenge(null);
           setPassword("");
         }}
@@ -145,11 +210,19 @@ export function AuthScreen({ onAuthed }: { onAuthed: (user: Me) => void }) {
           </Field>
 
           {error && <ErrorBox text={error} />}
+          <p role="status" aria-live="polite" className="sr-only">
+            {busy ? t("auth.working") : ""}
+          </p>
 
           <button type="submit" disabled={busy || !username || !password || !!weak} className={primaryButton}>
             {busy && <Spinner />}
             {mode === "login" ? t("auth.tab.login") : t("auth.create")}
           </button>
+          {mode === "login" && passkeysSupported() && (
+            <button type="button" onClick={usePasskey} disabled={busy} className={secondaryButton}>
+              <KeyIcon className="size-4" /> {t("auth.passkey.signIn")}
+            </button>
+          )}
         </form>
       </div>
     </main>
@@ -159,11 +232,11 @@ export function AuthScreen({ onAuthed }: { onAuthed: (user: Me) => void }) {
 /** Second step of signing in: the 6-digit code from the authenticator app, or a recovery code. */
 function TwoFactorStep({
   challenge,
-  onAuthed,
+  onOpened,
   onBack,
 }: {
   challenge: string;
-  onAuthed: (user: Me) => void;
+  onOpened: (r: Opened) => void;
   onBack: () => void;
 }) {
   const t = useT();
@@ -177,7 +250,7 @@ function TwoFactorStep({
     setBusy(true);
     setError(null);
     try {
-      onAuthed((await api.verifyLogin(challenge, code)).user);
+      onOpened(await finishTwoFactor(challenge, code));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t("common.error"));
       setBusy(false);
@@ -264,6 +337,87 @@ function TwoFactorStep({
           className="min-h-11 w-full rounded-lg py-1.5 text-sm font-medium text-accent-fg hover:underline"
         >
           {recovery ? t("auth.2fa.useApp") : t("auth.2fa.useRecovery")}
+        </button>
+      </form>
+    </main>
+  );
+}
+
+/** After a passkey sign-in: the password opens the encrypted keys (the server never has it). */
+function UnlockStep({
+  user,
+  keys,
+  onUnlocked,
+  onCancel,
+}: {
+  user: Me;
+  keys: KeyBundle;
+  onUnlocked: () => void;
+  onCancel: () => void;
+}) {
+  const t = useT();
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await unlockKeys(user.username, password, keys);
+      onUnlocked();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("common.error"));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="flex min-h-full items-center justify-center px-4 py-12">
+      <form onSubmit={submit} className="w-full max-w-sm space-y-5">
+        <div className="flex flex-col items-center text-center">
+          <span className="flex size-14 items-center justify-center rounded-2xl bg-accent/10 text-accent-fg">
+            <KeyIcon className="size-7" />
+          </span>
+          <h1 className="mt-4 text-2xl font-semibold tracking-tight">{t("auth.unlock.title")}</h1>
+          <p className="mt-1.5 text-sm text-zinc-500 dark:text-zinc-400">{t("auth.unlock.help")}</p>
+        </div>
+        <input
+          type="text"
+          value={user.username}
+          autoComplete="username"
+          readOnly
+          className="hidden"
+          tabIndex={-1}
+          aria-hidden="true"
+        />
+        <Field label={t("auth.password")} htmlFor="unlock-password">
+          <input
+            id="unlock-password"
+            type="password"
+            className={inputClass}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoComplete="current-password"
+            maxLength={LIMITS.passwordMax}
+            autoFocus
+          />
+        </Field>
+        {error && <ErrorBox text={error} />}
+        <p role="status" aria-live="polite" className="sr-only">
+          {busy ? t("auth.working") : ""}
+        </p>
+        <button type="submit" disabled={busy || !password} className={primaryButton}>
+          {busy && <Spinner />}
+          {t("auth.unlock.submit")}
+        </button>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="min-h-11 w-full rounded-lg py-1.5 text-sm font-medium text-accent-fg hover:underline"
+        >
+          {t("auth.unlock.cancel")}
         </button>
       </form>
     </main>

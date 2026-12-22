@@ -23,6 +23,7 @@ export const SECTIONS = [
   "notifications",
   "voice",
   "privacy",
+  "security",
   "presence",
   "language",
   "app",

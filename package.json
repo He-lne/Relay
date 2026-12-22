@@ -18,10 +18,13 @@
     "test:worker": "vitest run --project worker",
     "test:client": "vitest run --project client",
     "e2e": "node scripts/e2e.mjs",
+    "headers": "node --experimental-strip-types scripts/gen-headers.mjs",
+    "semgrep": "nix --extra-experimental-features 'nix-command flakes' shell nixpkgs#semgrep -c semgrep --metrics=off --error --config .semgrep/ worker",
     "size": "node scripts/size.mjs",
     "check": "npm run format:check && npm run lint && npm run typecheck && npm run test && npm run build && npm run size"
   },
   "dependencies": {
+    "@noble/hashes": "2.5.1",
     "@sapphi-red/web-noise-suppressor": "^0.4.1",
     "qrcode-generator": "^1.4.4",
     "react": "^19.3.1",

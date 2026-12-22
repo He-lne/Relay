@@ -220,5 +220,23 @@ const en: Record<string, string> = {
   "tab.sec.codesLeft_other": "{count} recovery codes left.",
   "tab.sec.signOutOthers_one": "Sign out the other device ({count})",
   "tab.sec.signOutOthers_other": "Sign out all other devices ({count})",
+  "tab.passkeys.title": "Passkeys",
+  "tab.passkeys.hint":
+    "Sign in with your fingerprint, face or device lock instead of typing your username. You still need your password to open your messages.",
+  "tab.passkeys.none": "No passkeys yet.",
+  "tab.passkeys.defaultName": "My passkey",
+  "tab.passkeys.name": "Passkey name",
+  "tab.passkeys.namePlaceholder": "e.g. Work laptop",
+  "tab.passkeys.save": "Save",
+  "tab.passkeys.rename": "Rename",
+  "tab.passkeys.removeNamed": "Remove passkey {name}",
+  "tab.passkeys.lastUsed": "Last used {when}",
+  "tab.passkeys.neverUsed": "Never used",
+  "tab.passkeys.cancel": "Cancel",
+  "tab.passkeys.create": "Create passkey",
+  "tab.passkeys.add": "Add a passkey",
+  "tab.passkeys.removeTitle": "Remove this passkey?",
+  "tab.passkeys.removeMsg": "{name} will no longer sign in to your account. You can still use your password.",
+  "tab.passkeys.remove": "Remove",
 };
 export default en;

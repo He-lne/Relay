@@ -14,6 +14,8 @@ import { rateLimit, requireUser } from "./auth";
 import { requireAuthKey } from "./authv2";
 import { invalidateRooms, lobby, room, type Env } from "./env";
 import { HttpError, json, readJson } from "./http";
+import { array, bool, int, object, oneOf, optional, optionalNullable, readBody, string, uuid } from "./schema";
+import { marks, sql } from "./sql";
 import { hydrateMessages, MESSAGE_SELECT, NOT_EXPIRED, roomMemberIds, type MessageRow } from "./messages";
 import { assertAccepted, assertMember, listRooms, roomHasBlock } from "./rooms";
 import { removeAccount } from "./admin";
@@ -28,9 +30,9 @@ const TEN_MIN = 10 * 60 * 1000;
 /** Ids from `ids` that are the user's accepted, unblocked 1:1 contacts. Groups can only be built from friends. */
 async function friendsAmong(env: Env, meId: string, ids: string[]): Promise<string[]> {
   if (ids.length === 0) return [];
-  const placeholders = ids.map((_, i) => `?${i + 2}`).join(",");
+  const placeholders = marks(ids.length, 2);
   const { results } = await env.DB.prepare(
-    `SELECT DISTINCT other.user_id AS id
+    sql`SELECT DISTINCT other.user_id AS id
        FROM room_members me
        JOIN rooms r ON r.id = me.room_id AND r.type = 'dm' AND r.status = 'accepted'
        JOIN room_members other ON other.room_id = me.room_id AND other.user_id != me.user_id
@@ -59,7 +61,10 @@ function cleanGroupName(raw: unknown): string {
 export async function createGroup(request: Request, env: Env): Promise<Response> {
   const me = await requireUser(request, env);
   await rateLimit(env, `groups:${me.id}`, 10, 60 * 60 * 1000);
-  const body = await readJson<{ name?: unknown; memberIds?: unknown }>(request);
+  const body = await readBody(
+    request,
+    object({ name: string(200, { raw: true }), memberIds: array(uuid, MAX_GROUP_MEMBERS) }),
+  );
   const name = cleanGroupName(body.name);
   const wanted = cleanIds(body.memberIds, MAX_GROUP_MEMBERS - 1).filter((id) => id !== me.id);
   if (wanted.length === 0) throw new HttpError(400, "Pick at least one friend to add.");
@@ -192,7 +197,7 @@ export async function addMembers(request: Request, env: Env, roomId: string): Pr
   if (!mine) throw new HttpError(404, "Chat not found.");
   if (mine.type !== "group") throw new HttpError(400, "People can only be added to groups.");
   if (mine.role !== "admin") throw new HttpError(403, "Only group admins can add people.");
-  const body = await readJson<{ userIds?: unknown }>(request);
+  const body = await readBody(request, object({ userIds: array(uuid, MAX_GROUP_MEMBERS) }));
   const wanted = cleanIds(body.userIds, MAX_GROUP_MEMBERS);
   const friends = await friendsAmong(env, me.id, wanted);
   if (friends.length !== wanted.length || wanted.length === 0) {
@@ -275,7 +280,7 @@ export async function setMemberRole(request: Request, env: Env, roomId: string, 
   const mine = await memberRole(env, roomId, me.id);
   if (!mine || mine.type !== "group") throw new HttpError(404, "Chat not found.");
   if (mine.role !== "admin") throw new HttpError(403, "Only group admins can do that.");
-  const body = await readJson<{ role?: unknown }>(request);
+  const body = await readBody(request, object({ role: oneOf(["admin", "member"] as const) }));
   const role = body.role === "admin" ? "admin" : "member";
   if (userId === me.id && role === "member") {
     const admins = await env.DB.prepare("SELECT COUNT(*) AS n FROM room_members WHERE room_id = ?1 AND role = 'admin'")
@@ -298,8 +303,14 @@ export async function updateRoom(request: Request, env: Env, roomId: string): Pr
   const mine = await memberRole(env, roomId, me.id);
   if (!mine) throw new HttpError(404, "Chat not found.");
   const isAdmin = mine.type === "dm" || mine.role === "admin";
-  const body = await readJson<{ name?: unknown; disappearMs?: unknown; adminsOnly?: unknown; slowModeMs?: unknown }>(
+  const body = await readBody(
     request,
+    object({
+      name: optional(string(200, { raw: true })),
+      disappearMs: optionalNullable(int(0, 366 * 86_400_000)),
+      adminsOnly: optional(bool()),
+      slowModeMs: optional(int(0, 3_600_000)),
+    }),
   );
   if (body.adminsOnly !== undefined || body.slowModeMs !== undefined) {
     if (mine.type !== "group" || mine.role !== "admin") throw new HttpError(403, "Only group admins can change this.");
@@ -340,7 +351,7 @@ export async function listPinned(request: Request, env: Env, roomId: string): Pr
   const me = await requireUser(request, env);
   await assertMember(env, roomId, me.id);
   const { results } = await env.DB.prepare(
-    `${MESSAGE_SELECT} WHERE m.room_id = ?1 AND m.pinned_at IS NOT NULL AND m.deleted_at IS NULL AND ${NOT_EXPIRED}
+    sql`${MESSAGE_SELECT} WHERE m.room_id = ?1 AND m.pinned_at IS NOT NULL AND m.deleted_at IS NULL AND ${NOT_EXPIRED}
       ORDER BY m.pinned_at DESC LIMIT 3`,
   )
     .bind(roomId)
@@ -352,7 +363,7 @@ export async function listStarred(request: Request, env: Env, roomId: string): P
   const me = await requireUser(request, env);
   await assertMember(env, roomId, me.id);
   const { results } = await env.DB.prepare(
-    `${MESSAGE_SELECT} JOIN starred s ON s.message_id = m.id AND s.user_id = ?2
+    sql`${MESSAGE_SELECT} JOIN starred s ON s.message_id = m.id AND s.user_id = ?2
       WHERE m.room_id = ?1 AND m.deleted_at IS NULL AND ${NOT_EXPIRED}
       ORDER BY s.created_at DESC LIMIT 200`,
   )
@@ -396,7 +407,7 @@ export async function setStar(
 export async function forwardMedia(request: Request, env: Env, targetRoomId: string): Promise<Response> {
   const me = await requireUser(request, env);
   await rateLimit(env, `forward:${me.id}`, 60, TEN_MIN);
-  const body = await readJson<{ fromRoomId?: unknown; messageId?: unknown }>(request);
+  const body = await readBody(request, object({ fromRoomId: uuid, messageId: uuid }));
   const fromRoomId = typeof body.fromRoomId === "string" ? body.fromRoomId : "";
   const messageId = typeof body.messageId === "string" ? body.messageId : "";
   await assertMember(env, fromRoomId, me.id);
@@ -405,7 +416,7 @@ export async function forwardMedia(request: Request, env: Env, targetRoomId: str
   if (await roomHasBlock(env, targetRoomId, me.id)) throw new HttpError(403, "You can't send messages in this chat.");
 
   const msg = await env.DB.prepare(
-    `SELECT kind, body, media_id, meta, deleted_at FROM messages m
+    sql`SELECT kind, body, media_id, meta, deleted_at FROM messages m
       WHERE id = ?1 AND room_id = ?2 AND ${NOT_EXPIRED}`,
   )
     .bind(messageId, fromRoomId)
@@ -571,7 +582,7 @@ export async function exportMyData(request: Request, env: Env): Promise<Response
   const conversations = [];
   for (const r of rooms) {
     const { results } = await env.DB.prepare(
-      `SELECT m.id, u.username AS sender, m.kind, m.body, m.meta, m.created_at, m.edited_at, m.deleted_at
+      sql`SELECT m.id, u.username AS sender, m.kind, m.body, m.meta, m.created_at, m.edited_at, m.deleted_at
          FROM messages m JOIN users u ON u.id = m.user_id
         WHERE m.room_id = ?1 AND ${NOT_EXPIRED} ORDER BY m.created_at ASC LIMIT 20000`,
     )

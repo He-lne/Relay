@@ -1,3 +1,4 @@
+import { scriptUrl } from "./trustedTypes";
 // The noise-suppression engines (WASM + AudioWorklets). Loaded on demand from audio.ts,
 // so none of this ships in the main bundle.
 import {
@@ -22,7 +23,7 @@ const loadedModules = new WeakMap<AudioContext, Set<string>>();
 async function addModule(ctx: AudioContext, url: string) {
   const set = loadedModules.get(ctx) ?? new Set<string>();
   if (!set.has(url)) {
-    await ctx.audioWorklet.addModule(url);
+    await ctx.audioWorklet.addModule(scriptUrl(url));
     set.add(url);
     loadedModules.set(ctx, set);
   }

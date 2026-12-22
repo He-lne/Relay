@@ -2,6 +2,8 @@ import qrcode from "qrcode-generator";
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { SESSION_IDLE_OPTIONS, type Me, type SecurityOverview, type SessionInfo } from "../../../shared/types";
 import { api } from "../../lib/api";
+import { authKeyFor } from "../../lib/authV2";
+import { PasskeysSection } from "./PasskeysSection";
 import { useDynamicT } from "../../i18n";
 import { errText } from "./settingsShared";
 import { formatRelative } from "../../lib/format";
@@ -77,6 +79,7 @@ export function SecuritySettings({ me, onMeUpdated }: { me: Me; onMeUpdated: (me
   return (
     <>
       <TwoFactorSection me={me} security={security} onChanged={(user) => (onMeUpdated(user), load())} />
+      <PasskeysSection username={me.username} />
       <DevicesSection security={security} setSecurity={setSecurity} error={error} />
       <PasscodeSection me={me} />
     </>
@@ -118,7 +121,7 @@ function TwoFactorSection({
     setBusy(true);
     setError(null);
     try {
-      setSetup(await api.account.setup2fa(password));
+      setSetup(await api.account.setup2fa(await authKeyFor(me.username, password)));
       setPassword("");
       setStep("scan");
     } catch (err) {
@@ -150,10 +153,10 @@ function TwoFactorSection({
     setError(null);
     try {
       if (action === "disable") {
-        onChanged((await api.account.disable2fa(password)).user);
+        onChanged((await api.account.disable2fa(await authKeyFor(me.username, password))).user);
         setAction(null);
       } else {
-        setCodes((await api.account.newRecoveryCodes(password)).recoveryCodes);
+        setCodes((await api.account.newRecoveryCodes(await authKeyFor(me.username, password))).recoveryCodes);
         setAction(null);
         setStep("codes");
       }

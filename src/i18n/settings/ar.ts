@@ -3,6 +3,7 @@ const ar: Record<string, string> = {
   "settings.section.chat": "المحادثات",
   "settings.section.presence": "الحالة",
   "settings.section.app": "هذا التطبيق (المالك)",
+  "settings.section.security": "الأمان",
 
   "settings.ui.title": "كل الإعدادات",
   "settings.ui.search": "ابحث في الإعدادات",
@@ -275,5 +276,18 @@ const ar: Record<string, string> = {
   "settings.registrationOpen.help": "يستطيع أي شخص إنشاء حساب. عند التعطيل: يدخل المستخدمون الحاليون فقط.",
   "settings.maintenance.label": "وضع الصيانة",
   "settings.maintenance.help": "يمنع الجميع عدا المالك أثناء عملك على التطبيق.",
+  "settings.sessionLifetimeDays.label": "البقاء مسجلًا لمدة",
+  "settings.sessionLifetimeDays.help": "عدد الأيام قبل أن تضطر لتسجيل الدخول مجددًا على هذا الحساب (من 1 إلى 90).",
+  "settings.idleSignOutMinutes.label": "تسجيل الخروج عند الخمول",
+  "settings.idleSignOutMinutes.help": "دقائق بلا نشاط قبل تسجيل خروج هذا الجهاز. القيمة 0 تعطّله.",
+  "settings.loginAlerts.label": "تنبيهات تسجيل الدخول",
+  "settings.loginAlerts.help": "احصل على إشعار عند دخول جهاز جديد إلى حسابك.",
+  "settings.keyChangeWarning.label": "عند تغيّر مفاتيح جهة اتصال",
+  "settings.keyChangeWarning.help": "ما يحدث عند تغيّر رقم الأمان لشخص ما، مثلًا بعد جهاز جديد.",
+  "settings.keyChangeWarning.option.block": "حظر حتى أتحقق",
+  "settings.keyChangeWarning.option.warn": "تنبيهي",
+  "settings.keyChangeWarning.option.allow": "السماح بصمت",
+  "settings.requireReauthSensitive.label": "طلب كلمة المرور للإجراءات الحساسة",
+  "settings.requireReauthSensitive.help": "تغيير كلمة المرور أو خيارات الأمان أو الأجهزة يطلب كلمة مرورك مجددًا.",
 };
 export default ar;

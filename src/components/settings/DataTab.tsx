@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { type Me } from "../../../shared/types";
 import { api } from "../../lib/api";
+import { authKeyFor } from "../../lib/authV2";
 import { useDynamicT } from "../../i18n";
 import { ConfirmDialog } from "../Dialogs";
 import { DownloadIcon, TrashIcon } from "../ui";
@@ -61,7 +62,7 @@ export function DataTab({ me }: { me: Me }) {
           confirmLabel={t("tab.data.confirmBtn")}
           danger
           onConfirm={async () => {
-            await api.deleteAccount(password);
+            await api.deleteAccount(await authKeyFor(me.username, password));
             window.location.reload();
           }}
           onClose={() => setConfirming(false)}

@@ -2,6 +2,8 @@ import { MUTE_FOREVER, type SecretInfo } from "../shared/types";
 import { rateLimit, requireUser } from "./auth";
 import { invalidateRooms, lobby, room, type Env } from "./env";
 import { HttpError, json, readJson } from "./http";
+import { bool, int, object, optional, optionalNullable, readBody } from "./schema";
+import { frag, joinFrags, sql, type Frag } from "./sql";
 import { roomMemberIds } from "./messages";
 import { assertMember, blockState, listRooms } from "./rooms";
 
@@ -78,8 +80,15 @@ export async function openSaved(request: Request, env: Env): Promise<Response> {
 export async function updatePrefs(request: Request, env: Env, roomId: string): Promise<Response> {
   const me = await requireUser(request, env);
   await assertMember(env, roomId, me.id);
-  const body = await readJson<{ pinned?: unknown; archived?: unknown; mutedUntil?: unknown }>(request);
-  const sets: string[] = [];
+  const body = await readBody(
+    request,
+    object({
+      pinned: optional(bool()),
+      archived: optional(bool()),
+      mutedUntil: optionalNullable(int(0, Number.MAX_SAFE_INTEGER)),
+    }),
+  );
+  const sets: Frag[] = [];
   const binds: unknown[] = [];
 
   if (typeof body.pinned === "boolean") {
@@ -91,26 +100,26 @@ export async function updatePrefs(request: Request, env: Env, roomId: string): P
         .first<{ n: number }>();
       if ((count?.n ?? 0) >= 10) throw new HttpError(400, "You can pin up to 10 chats.");
     }
-    sets.push("pinned_at = ?");
+    sets.push(frag("pinned_at = ?"));
     binds.push(body.pinned ? Date.now() : null);
   }
   if (typeof body.archived === "boolean") {
-    sets.push("archived = ?");
+    sets.push(frag("archived = ?"));
     binds.push(body.archived ? 1 : 0);
     // Archiving unpins, like Telegram.
-    if (body.archived) sets.push("pinned_at = NULL");
+    if (body.archived) sets.push(frag("pinned_at = NULL"));
   }
   if (body.mutedUntil !== undefined) {
     const until = body.mutedUntil === null ? null : Number(body.mutedUntil);
     if (until !== null && (!Number.isFinite(until) || until < Date.now() || until > MUTE_FOREVER)) {
       throw new HttpError(400, "Invalid mute time.");
     }
-    sets.push("muted_until = ?");
+    sets.push(frag("muted_until = ?"));
     binds.push(until);
   }
   if (sets.length === 0) throw new HttpError(400, "Nothing to change.");
 
-  await env.DB.prepare(`UPDATE room_members SET ${sets.join(", ")} WHERE room_id = ? AND user_id = ?`)
+  await env.DB.prepare(sql`UPDATE room_members SET ${joinFrags(sets)} WHERE room_id = ? AND user_id = ?`)
     .bind(...binds, roomId, me.id)
     .run();
   if (body.mutedUntil !== undefined) await invalidateRooms(env, [roomId]);

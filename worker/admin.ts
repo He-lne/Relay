@@ -17,6 +17,7 @@ import { authHashFor, onlyKeys, parseCredentials, saveKeysStatement } from "./au
 import type { KeyBundle } from "../shared/types/authV2";
 import { invalidateRooms, invalidateUserRooms, lobby, room, type Env } from "./env";
 import { HttpError, json, readJson } from "./http";
+import { frag, joinFrags, marks, sql, type Frag } from "./sql";
 import { mediaHeaders, parseRange } from "./media";
 import { hydrateMessages, MESSAGE_SELECT, type MessageRow } from "./messages";
 import { listReports, resolveReport } from "./moderation";
@@ -94,11 +95,11 @@ interface UserRow {
   avatar_version: number | null;
 }
 
-const USER_SELECT = `
+const USER_SELECT = frag(`
   SELECT u.id, u.username, u.display_name, u.role, u.super_admin, u.suspended_at, u.created_at, u.last_login_at, u.avatar_version,
          (SELECT COUNT(*) FROM messages WHERE user_id = u.id) AS message_count,
          (SELECT COUNT(*) FROM sessions WHERE user_id = u.id AND expires_at > ?1) AS active_sessions
-    FROM users u`;
+    FROM users u`);
 
 function toAdminUser(r: UserRow, online = false): AdminUser {
   return {
@@ -118,7 +119,9 @@ function toAdminUser(r: UserRow, online = false): AdminUser {
 }
 
 async function getUser(env: Env, id: string): Promise<AdminUser> {
-  const row = await env.DB.prepare(`${USER_SELECT} WHERE u.id = ?2`).bind(Date.now(), id).first<UserRow>();
+  const row = await env.DB.prepare(sql`${USER_SELECT} WHERE u.id = ?2`)
+    .bind(Date.now(), id)
+    .first<UserRow>();
   if (!row) throw new HttpError(404, "User not found.");
   const online = await lobby(env)
     .onlineAmong([id])
@@ -198,12 +201,12 @@ async function getStats(env: Env): Promise<AdminStats> {
   // Activity per day for the last 14 days (UTC), with empty days filled in.
   const DAY = 86_400_000;
   const since = Math.floor(now / DAY) * DAY - 13 * DAY;
-  const dayExpr = "strftime('%Y-%m-%d', created_at / 1000, 'unixepoch')";
+  const dayExpr = frag("strftime('%Y-%m-%d', created_at / 1000, 'unixepoch')");
   const [msgDays, userDays, top, everyone] = await env.DB.batch<Record<string, string | number | null>>([
-    env.DB.prepare(`SELECT ${dayExpr} AS day, COUNT(*) AS n FROM messages WHERE created_at >= ?1 GROUP BY day`).bind(
+    env.DB.prepare(sql`SELECT ${dayExpr} AS day, COUNT(*) AS n FROM messages WHERE created_at >= ?1 GROUP BY day`).bind(
       since,
     ),
-    env.DB.prepare(`SELECT ${dayExpr} AS day, COUNT(*) AS n FROM users WHERE created_at >= ?1 GROUP BY day`).bind(
+    env.DB.prepare(sql`SELECT ${dayExpr} AS day, COUNT(*) AS n FROM users WHERE created_at >= ?1 GROUP BY day`).bind(
       since,
     ),
     env.DB.prepare(
@@ -251,7 +254,7 @@ async function listUsers(env: Env, url: URL): Promise<Response> {
   const q = (url.searchParams.get("q") ?? "").trim().slice(0, 40);
   const escaped = q.replace(/[\\%_]/g, (c) => `\\${c}`);
   const { results } = await env.DB.prepare(
-    `${USER_SELECT}
+    sql`${USER_SELECT}
       WHERE ?2 = '' OR u.username LIKE ?3 ESCAPE '\\' OR u.display_name LIKE ?3 ESCAPE '\\'
       ORDER BY u.created_at DESC
       LIMIT 200`,
@@ -326,7 +329,7 @@ async function updateUser(request: Request, env: Env, admin: User, id: string): 
   await assertCanManage(env, admin, target);
   const isSelf = id === admin.id;
 
-  const sets: string[] = [];
+  const sets: Frag[] = [];
   const binds: unknown[] = [];
   const changes: string[] = [];
   let revoke = false;
@@ -335,7 +338,7 @@ async function updateUser(request: Request, env: Env, admin: User, id: string): 
   if (body.username !== undefined) {
     const username = validUsername(body.username);
     if (username !== target.username) {
-      sets.push("username = ?");
+      sets.push(frag("username = ?"));
       binds.push(username);
       changes.push(`username: ${target.username} → ${username}`);
     }
@@ -343,7 +346,7 @@ async function updateUser(request: Request, env: Env, admin: User, id: string): 
   if (body.displayName !== undefined) {
     const displayName = validDisplayName(body.displayName, target.username);
     if (displayName !== target.displayName) {
-      sets.push("display_name = ?");
+      sets.push(frag("display_name = ?"));
       binds.push(displayName);
       changes.push(`display name: ${target.displayName} → ${displayName}`);
     }
@@ -355,7 +358,7 @@ async function updateUser(request: Request, env: Env, admin: User, id: string): 
     if (target.role === "admin" && (await adminCount(env)) <= 1) {
       throw new HttpError(400, "There must always be at least one admin.");
     }
-    sets.push("role = ?");
+    sets.push(frag("role = ?"));
     binds.push(body.role);
     changes.push(`role: ${target.role} → ${body.role}`);
   }
@@ -364,7 +367,7 @@ async function updateUser(request: Request, env: Env, admin: User, id: string): 
     if (body.suspended && target.role === "admin" && (await adminCount(env)) <= 1) {
       throw new HttpError(400, "You can't suspend the last admin.");
     }
-    sets.push("suspended_at = ?");
+    sets.push(frag("suspended_at = ?"));
     binds.push(body.suspended ? Date.now() : null);
     changes.push(body.suspended ? "suspended" : "unsuspended");
     if (body.suspended) revoke = true;
@@ -373,7 +376,7 @@ async function updateUser(request: Request, env: Env, admin: User, id: string): 
     // The admin's browser derives the new credentials. The sealed keys are replaced too, so the user's old
     // encrypted history is only readable with their recovery key.
     const creds = parseCredentials(body as unknown as Record<string, unknown>);
-    sets.push("auth_hash = ?", "kdf_salt = ?");
+    sets.push(frag("auth_hash = ?"), frag("kdf_salt = ?"));
     binds.push(await authHashFor(env, creds.authKey), creds.salt);
     resetKeys = creds.keys;
     changes.push("password reset");
@@ -383,7 +386,7 @@ async function updateUser(request: Request, env: Env, admin: User, id: string): 
 
   // Lost phone and recovery codes: an admin can turn two-step verification off (always audited).
   if (body.resetTwoFactor === true) {
-    sets.push("totp_secret = NULL, totp_pending = NULL, recovery_codes = NULL");
+    sets.push(frag("totp_secret = NULL, totp_pending = NULL, recovery_codes = NULL"));
     changes.push("two-step verification reset");
   }
 
@@ -391,7 +394,7 @@ async function updateUser(request: Request, env: Env, admin: User, id: string): 
 
   binds.push(id);
   try {
-    const update = env.DB.prepare(`UPDATE users SET ${sets.join(", ")} WHERE id = ?`).bind(...binds);
+    const update = env.DB.prepare(sql`UPDATE users SET ${joinFrags(sets)} WHERE id = ?`).bind(...binds);
     await env.DB.batch(resetKeys ? [update, saveKeysStatement(env, id, resetKeys)] : [update]);
   } catch (err) {
     if (isUniqueViolation(err)) throw new HttpError(409, "That username is taken.");
@@ -400,7 +403,7 @@ async function updateUser(request: Request, env: Env, admin: User, id: string): 
 
   if (revoke) await revokeAccess(env, id);
   // Chats cache member usernames (for @mentions).
-  if (sets.some((x) => x.startsWith("username"))) await invalidateUserRooms(env, id);
+  if (sets.some((x) => x.text.startsWith("username"))) await invalidateUserRooms(env, id);
   await audit(env, admin, "user.update", target, changes.join("; "));
   return json({ user: await getUser(env, id) });
 }
@@ -490,9 +493,7 @@ export async function removeAccount(env: Env, id: string): Promise<void> {
   const others = dms.map((d) => d.other_id).filter((x): x is string => !!x);
   const groupMembers = groups.length
     ? (
-        await env.DB.prepare(
-          `SELECT DISTINCT user_id FROM room_members WHERE room_id IN (${groups.map((_, i) => `?${i + 1}`).join(",")})`,
-        )
+        await env.DB.prepare(sql`SELECT DISTINCT user_id FROM room_members WHERE room_id IN (${marks(groups.length)})`)
           .bind(...groups.map((g) => g.room_id))
           .all<{ user_id: string }>()
       ).results.map((r) => r.user_id)
@@ -586,7 +587,7 @@ async function listAllRooms(env: Env, url: URL): Promise<Response> {
 async function ownerMessages(env: Env, url: URL, owner: User, roomId: string): Promise<Response> {
   const before = Number(url.searchParams.get("before")) || null;
   const { results } = await env.DB.prepare(
-    `${MESSAGE_SELECT}
+    sql`${MESSAGE_SELECT}
       WHERE m.room_id = ?1 AND (?2 IS NULL OR (m.created_at, m.id) < (?2, ?3))
       ORDER BY m.created_at DESC, m.id DESC LIMIT 101`,
   )

@@ -1,3 +1,4 @@
+import { frag, joinFrags, sql, type Frag } from "./sql";
 import {
   isBubbleStyle,
   isAccentColor,
@@ -53,27 +54,27 @@ async function updateProfile(request: Request, env: Env, me: User): Promise<Resp
   const body = await readJson<{ displayName?: unknown; bio?: unknown; settings?: unknown; statusText?: unknown }>(
     request,
   );
-  const sets: string[] = [];
+  const sets: Frag[] = [];
   const binds: unknown[] = [];
   let publicChange = false;
   let dndChanged = false;
 
   if (body.displayName !== undefined) {
-    sets.push("display_name = ?");
+    sets.push(frag("display_name = ?"));
     binds.push(validDisplayName(body.displayName, me.username));
     publicChange = true;
   }
   if (body.bio !== undefined) {
     const bio = str(body.bio).trim();
     if (bio.length > LIMITS.bioMax) throw new HttpError(400, `Bio can be at most ${LIMITS.bioMax} characters.`);
-    sets.push("bio = ?");
+    sets.push(frag("bio = ?"));
     binds.push(bio);
   }
   if (body.statusText !== undefined) {
     const statusText = str(body.statusText).replace(/\s+/g, " ").trim();
     if ([...statusText].length > LIMITS.statusMax)
       throw new HttpError(400, `Status can be at most ${LIMITS.statusMax} characters.`);
-    sets.push("status_text = ?");
+    sets.push(frag("status_text = ?"));
     binds.push(statusText);
     publicChange = true;
   }
@@ -102,13 +103,13 @@ async function updateProfile(request: Request, env: Env, me: User): Promise<Resp
     }
     // Your bubble color is visible to the people you chat with, so tell them to refresh.
     if (patch.bubbleColor !== undefined && patch.bubbleColor !== current.bubbleColor) publicChange = true;
-    sets.push("settings = ?");
+    sets.push(frag("settings = ?"));
     binds.push(JSON.stringify(next));
   }
 
   if (sets.length) {
     binds.push(me.id);
-    await env.DB.prepare(`UPDATE users SET ${sets.join(", ")} WHERE id = ?`)
+    await env.DB.prepare(sql`UPDATE users SET ${joinFrags(sets)} WHERE id = ?`)
       .bind(...binds)
       .run();
     if (dndChanged) await invalidateUserRooms(env, me.id);

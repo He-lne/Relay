@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { LIMITS } from "../../../shared/types";
-import { api } from "../../lib/api";
+import { changePassword } from "../../lib/authV2";
 import { PasswordStrength } from "../PasswordStrength";
 import { passwordProblem } from "../../../shared/password";
-import { useDynamicT } from "../../i18n";
+import { translate, useDynamicT } from "../../i18n";
 import { Spinner } from "../ui";
 import { inputClass, primaryButton, type Status, errText, SectionTitle, StatusLine } from "./settingsShared";
 
@@ -25,7 +25,10 @@ export function PasswordSection({ username }: { username: string }) {
     setBusy(true);
     setStatus(null);
     try {
-      await api.account.changePassword(current, next);
+      await changePassword(username, current, next).catch((err) => {
+        // A wrong current password fails to open the stored keys here, before anything is sent.
+        throw err instanceof DOMException ? new Error(translate("auth.currentWrong")) : err;
+      });
       setCurrent("");
       setNext("");
       setConfirm("");

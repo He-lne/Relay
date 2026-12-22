@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
+import { finishSignup, PASSWORD, registerBody } from "./auth";
 
-const PASSWORD = "correct-Horse-9-battery";
 const uid = () => Math.random().toString(36).slice(2, 8);
 
 // Screenshots go to test-results/shots; run with BASELINE=1 to refresh the committed e2e/baseline set.
@@ -27,7 +27,7 @@ test("sign up, start a DM, send a message, open settings", async ({ page, playwr
     },
   });
   const reg = await other.post("/api/auth/register", {
-    data: { username: friend, password: PASSWORD, displayName: "Friend" },
+    data: await registerBody(friend, "Friend"),
   });
   expect(reg.ok()).toBeTruthy();
 
@@ -36,6 +36,7 @@ test("sign up, start a DM, send a message, open settings", async ({ page, playwr
   await page.getByLabel("Username").fill(me);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Create account" }).click();
+  await finishSignup(page);
 
   const search = page.getByLabel("Search chats and people");
   await expect(search).toBeVisible();

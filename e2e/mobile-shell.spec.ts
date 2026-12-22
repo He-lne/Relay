@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 import { expect, test, type Page } from "@playwright/test";
+import { finishSignup, PASSWORD, registerBody } from "./auth";
 
-const PASSWORD = "correct-Horse-9-battery";
 const uid = () => Math.random().toString(36).slice(2, 8);
 
 // The smallest phones still in use: 360 px wide. Runs in the phone projects (light and dark).
@@ -42,12 +42,13 @@ test("the 360 px shell has no horizontal overflow, 44 px touch targets, and safe
 
   const friend = `friend_${uid()}`;
   const other = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { Origin: baseURL! } });
-  await other.post("/api/auth/register", { data: { username: friend, password: PASSWORD, displayName: "Friend" } });
+  await other.post("/api/auth/register", { data: await registerBody(friend, "Friend") });
 
   await page.getByRole("button", { name: "Sign up" }).first().click();
   await page.getByLabel("Username").fill(`me_${uid()}`);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Create account" }).click();
+  await finishSignup(page);
   const search = page.getByLabel("Search chats and people");
   await expect(search).toBeVisible();
   expect(await noHorizontalScroll(page)).toBe(true);

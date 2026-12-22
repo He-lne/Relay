@@ -1,3 +1,4 @@
+import { frag, marks, sql } from "./sql";
 import { isEncrypted, type MediaMeta, type Message, type MessageKind, type ReplyPreview } from "../shared/types";
 
 /** Reply quotes are shortened, except encrypted ones (cutting ciphertext would make it undecryptable). */
@@ -30,7 +31,7 @@ export interface MessageRow {
 }
 
 /** Message columns plus a preview of the message it replies to. */
-export const MESSAGE_SELECT = `
+export const MESSAGE_SELECT = frag(`
   SELECT m.id, m.room_id, m.user_id, u.username, u.display_name, m.kind, m.body, m.media_id, m.meta,
          m.edited_at, m.deleted_at, m.created_at, m.pinned_at, m.expires_at,
          r.id AS r_id, r.user_id AS r_user_id, ru.display_name AS r_display_name, r.kind AS r_kind,
@@ -38,7 +39,7 @@ export const MESSAGE_SELECT = `
     FROM messages m
     JOIN users u ON u.id = m.user_id
     LEFT JOIN messages r ON r.id = m.reply_to_id
-    LEFT JOIN users ru ON ru.id = r.user_id`;
+    LEFT JOIN users ru ON ru.id = r.user_id`);
 
 function parseMeta(raw: string | null): MediaMeta | null {
   if (!raw) return null;
@@ -93,13 +94,15 @@ function rowToMessage(
 }
 
 /** SQL condition: message `m` hasn't disappeared yet (the cron job deletes it soon after). */
-export const NOT_EXPIRED = "(m.expires_at IS NULL OR m.expires_at > CAST(strftime('%s','now') AS INTEGER) * 1000)";
+export const NOT_EXPIRED = frag(
+  "(m.expires_at IS NULL OR m.expires_at > CAST(strftime('%s','now') AS INTEGER) * 1000)",
+);
 
 /** Loads rows, then attaches reactions and view-once state in two batched queries. */
 export async function hydrateMessages(db: D1Database, rows: MessageRow[]): Promise<Message[]> {
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.id);
-  const placeholders = ids.map((_, i) => `?${i + 1}`).join(",");
+  const placeholders = marks(ids.length);
 
   const pollIds = rows.filter((r) => r.kind === "poll").map((r) => r.id);
   const [reactions, views, votes] = await db.batch<{
@@ -109,13 +112,13 @@ export async function hydrateMessages(db: D1Database, rows: MessageRow[]): Promi
     option_idx?: number;
   }>([
     db
-      .prepare(`SELECT message_id, user_id, emoji FROM message_reactions WHERE message_id IN (${placeholders})`)
+      .prepare(sql`SELECT message_id, user_id, emoji FROM message_reactions WHERE message_id IN (${placeholders})`)
       .bind(...ids),
-    db.prepare(`SELECT message_id, user_id FROM media_views WHERE message_id IN (${placeholders})`).bind(...ids),
+    db.prepare(sql`SELECT message_id, user_id FROM media_views WHERE message_id IN (${placeholders})`).bind(...ids),
     pollIds.length
       ? db
           .prepare(
-            `SELECT message_id, user_id, option_idx FROM poll_votes WHERE message_id IN (${pollIds.map((_, i) => `?${i + 1}`).join(",")})`,
+            sql`SELECT message_id, user_id, option_idx FROM poll_votes WHERE message_id IN (${marks(pollIds.length)})`,
           )
           .bind(...pollIds)
       : db.prepare("SELECT NULL AS message_id WHERE 0"),
@@ -142,7 +145,10 @@ export async function hydrateMessages(db: D1Database, rows: MessageRow[]): Promi
 }
 
 export async function loadMessage(db: D1Database, id: string): Promise<Message | null> {
-  const row = await db.prepare(`${MESSAGE_SELECT} WHERE m.id = ?1`).bind(id).first<MessageRow>();
+  const row = await db
+    .prepare(sql`${MESSAGE_SELECT} WHERE m.id = ?1`)
+    .bind(id)
+    .first<MessageRow>();
   if (!row) return null;
   const [msg] = await hydrateMessages(db, [row]);
   return msg;

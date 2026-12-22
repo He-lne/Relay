@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import ar from "../ar";
-import { formatNumber, setArabicDigits, setLocale, translate, translateDynamic } from "../core";
+import { formatNumber, setArabicDigits, registerStrings, setLocale, translate, translateDynamic } from "../core";
 import { en } from "../en";
 import fr from "../fr";
 import { loadSettingsStrings } from "../settingsStrings";
@@ -112,5 +112,26 @@ describe("string packs", () => {
     expect(translateDynamic("settings.ui.results", { count: 3 })).toBe(
       settingsAr["settings.ui.results_few"].replace("{count}", "3"),
     );
+  });
+});
+
+describe("registering packs at the same time", () => {
+  it("keeps every pack even when the first one loads last", async () => {
+    const slow = {
+      en: () =>
+        new Promise<{ default: Record<string, string> }>((r) =>
+          setTimeout(() => r({ default: { "race.a": "A" } }), 30),
+        ),
+      ar: async () => ({ default: {} }),
+      fr: async () => ({ default: {} }),
+    };
+    const fast = {
+      en: async () => ({ default: { "race.b": "B" } }),
+      ar: async () => ({ default: {} }),
+      fr: async () => ({ default: {} }),
+    };
+    await Promise.all([registerStrings(slow), registerStrings(fast)]);
+    expect(translateDynamic("race.a")).toBe("A");
+    expect(translateDynamic("race.b")).toBe("B");
   });
 });

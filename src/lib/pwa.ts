@@ -1,3 +1,4 @@
+import { scriptUrl } from "./trustedTypes";
 import { api, ApiError } from "./api";
 
 /*
@@ -12,7 +13,7 @@ export function registerServiceWorker(): Promise<ServiceWorkerRegistration | nul
   registration ??= (async () => {
     if (!("serviceWorker" in navigator) || !window.isSecureContext) return null;
     try {
-      return await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+      return await navigator.serviceWorker.register(scriptUrl("/sw.js"), { scope: "/" });
     } catch {
       return null;
     }

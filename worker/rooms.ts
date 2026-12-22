@@ -11,7 +11,9 @@ import {
 } from "../shared/types";
 import { parseSettings, rateLimit, requireUser } from "./auth";
 import { invalidateRooms, lobby, room, type Env } from "./env";
-import { HttpError, json, readJson } from "./http";
+import { HttpError, json } from "./http";
+import { object, readBody, string } from "./schema";
+import { frag, sql, type Frag } from "./sql";
 import { cleanFileName, mediaHeaders, parseRange, readUpload } from "./media";
 import { hydrateMessages, MESSAGE_SELECT, NOT_EXPIRED, roomMemberIds, type MessageRow } from "./messages";
 
@@ -149,7 +151,7 @@ export async function listRooms(env: Env, userId: string, onlyRoomId?: string): 
 
 export async function openDm(request: Request, env: Env): Promise<Response> {
   const me = await requireUser(request, env);
-  const body = await readJson<{ username?: unknown }>(request);
+  const body = await readBody(request, object({ username: string(64) }));
   const username = typeof body.username === "string" ? body.username.trim() : "";
 
   const other = await env.DB.prepare("SELECT id FROM users WHERE username = ?1 AND suspended_at IS NULL")
@@ -221,7 +223,7 @@ export async function getMessages(request: Request, env: Env, url: URL, roomId: 
   const older = (ts: number | null, id: string, limit: number) =>
     db
       .prepare(
-        `${MESSAGE_SELECT}
+        sql`${MESSAGE_SELECT}
           WHERE m.room_id = ?1 AND ${NOT_EXPIRED} AND (?2 IS NULL OR (m.created_at, m.id) < (?2, ?3))
           ORDER BY m.created_at DESC, m.id DESC LIMIT ?4`,
       )
@@ -229,8 +231,8 @@ export async function getMessages(request: Request, env: Env, url: URL, roomId: 
   const newer = (ts: number, id: string, inclusive: boolean, limit: number) =>
     db
       .prepare(
-        `${MESSAGE_SELECT}
-          WHERE m.room_id = ?1 AND ${NOT_EXPIRED} AND (m.created_at, m.id) ${inclusive ? ">=" : ">"} (?2, ?3)
+        sql`${MESSAGE_SELECT}
+          WHERE m.room_id = ?1 AND ${NOT_EXPIRED} AND (m.created_at, m.id) ${inclusive ? frag(">=") : frag(">")} (?2, ?3)
           ORDER BY m.created_at ASC, m.id ASC LIMIT ?4`,
       )
       .bind(roomId, ts, id, limit);
@@ -286,7 +288,7 @@ function likePattern(q: string): string {
   return `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 }
 
-const NOT_VIEW_ONCE = "COALESCE(json_extract(m.meta, '$.viewOnce'), 0) != 1";
+const NOT_VIEW_ONCE = frag("COALESCE(json_extract(m.meta, '$.viewOnce'), 0) != 1");
 
 /** Full-text-ish search inside one conversation: message text, captions and document names. */
 export async function searchMessages(request: Request, env: Env, url: URL, roomId: string): Promise<Response> {
@@ -296,7 +298,7 @@ export async function searchMessages(request: Request, env: Env, url: URL, roomI
   if (!q) return json({ messages: [] });
 
   const { results } = await env.DB.prepare(
-    `${MESSAGE_SELECT}
+    sql`${MESSAGE_SELECT}
       WHERE m.room_id = ?1 AND m.deleted_at IS NULL AND ${NOT_EXPIRED} AND (
         (m.kind IN ('text', 'image', 'video') AND m.body LIKE ?2 ESCAPE '\\' AND ${NOT_VIEW_ONCE})
         OR (m.kind = 'file' AND json_extract(m.meta, '$.name') LIKE ?2 ESCAPE '\\')
@@ -308,11 +310,11 @@ export async function searchMessages(request: Request, env: Env, url: URL, roomI
   return json({ messages: await hydrateMessages(env.DB, results) });
 }
 
-const GALLERY_FILTERS: Record<GalleryTab, string> = {
-  media: `m.kind IN ('image', 'video') AND ${NOT_VIEW_ONCE}`,
-  files: "m.kind = 'file'",
-  voice: "m.kind = 'voice'",
-  links: "m.kind IN ('text', 'image', 'video') AND (m.body LIKE '%http://%' OR m.body LIKE '%https://%')",
+const GALLERY_FILTERS: Record<GalleryTab, Frag> = {
+  media: frag("m.kind IN ('image', 'video') AND COALESCE(json_extract(m.meta, '$.viewOnce'), 0) != 1"),
+  files: frag("m.kind = 'file'"),
+  voice: frag("m.kind = 'voice'"),
+  links: frag("m.kind IN ('text', 'image', 'video') AND (m.body LIKE '%http://%' OR m.body LIKE '%https://%')"),
 };
 
 /** "Media, links and docs" — every photo, video, document, voice note or link in a chat, newest first. */
@@ -325,7 +327,7 @@ export async function getGallery(request: Request, env: Env, url: URL, roomId: s
 
   const limit = 60;
   const { results } = await env.DB.prepare(
-    `${MESSAGE_SELECT}
+    sql`${MESSAGE_SELECT}
       WHERE m.room_id = ?1 AND m.deleted_at IS NULL AND ${NOT_EXPIRED} AND ${filter}
         AND (?2 IS NULL OR (m.created_at, m.id) < (?2, ?3))
       ORDER BY m.created_at DESC, m.id DESC LIMIT ?4`,

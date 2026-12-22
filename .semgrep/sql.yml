@@ -1,0 +1,33 @@
+rules:
+  - id: relay-sql-not-literal
+    languages: [typescript]
+    severity: ERROR
+    message: >-
+      SQL passed to .prepare()/.exec() must be a string literal or a template without interpolation.
+      Use bound parameters (.bind) for values and worker/sql.ts (frag, marks, sql) for constant fragments.
+    patterns:
+      - pattern-either:
+          - pattern: $DB.prepare($ARG)
+          - pattern: $DB.exec($ARG)
+      - pattern-not: $DB.prepare("...")
+      - pattern-not: $DB.exec("...")
+      - pattern-not: $DB.prepare(`...`)
+      - pattern-not: $DB.exec(`...`)
+      - pattern-not: $DB.prepare(sql`...`)
+      - pattern-not: $DB.exec(sql`...`)
+  - id: relay-sql-template-interpolation
+    languages: [generic]
+    severity: ERROR
+    message: SQL template literals must not contain ${...} interpolation. Use .bind() or worker/sql.ts helpers.
+    paths:
+      include: ["*.ts"]
+      exclude: ["__tests__"]
+    pattern-regex: \.(?:prepare|exec)\(\s*`[^`]*\$\{
+  - id: relay-sql-frag-not-literal
+    languages: [typescript]
+    severity: ERROR
+    message: frag() takes a string literal only. Bind values with .bind() instead.
+    patterns:
+      - pattern: frag($ARG)
+      - pattern-not: frag("...")
+      - pattern-not: frag(`...`)

@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 import { expect, test, type Page } from "@playwright/test";
+import { registerBody } from "./auth";
 
-const PASSWORD = "correct-Horse-9-battery";
 const uid = () => Math.random().toString(36).slice(2, 8);
 // A fresh client address per sign-up keeps the per-IP register limit (10 / 15 min) out of the way.
 const fakeIp = () =>
@@ -34,7 +34,7 @@ for (const locale of ["ar", "fr"] as const) {
     test("shell and settings fit after signing up", async ({ page, baseURL }, info) => {
       const reg = await page.request.post("/api/auth/register", {
         headers: { Origin: baseURL!, "CF-Connecting-IP": fakeIp() },
-        data: { username: `${locale}_${uid()}`, password: PASSWORD, displayName: "Tester" },
+        data: await registerBody(`${locale}_${uid()}`, "Tester"),
       });
       expect(reg.ok()).toBeTruthy();
       await page.goto("/");
@@ -59,7 +59,7 @@ for (const locale of ["ar", "fr"] as const) {
 test("the language picker switches language and direction live", async ({ page, baseURL }) => {
   const reg = await page.request.post("/api/auth/register", {
     headers: { Origin: baseURL!, "CF-Connecting-IP": fakeIp() },
-    data: { username: `pick_${uid()}`, password: PASSWORD, displayName: "Tester" },
+    data: await registerBody(`pick_${uid()}`, "Tester"),
   });
   expect(reg.ok()).toBeTruthy();
   await page.goto("/");

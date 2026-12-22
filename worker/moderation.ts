@@ -10,7 +10,9 @@ import {
 import { audit } from "./admin";
 import { rateLimit, requireUser, type SessionUser } from "./auth";
 import { lobby, type Env } from "./env";
-import { HttpError, json, readJson } from "./http";
+import { HttpError, json } from "./http";
+import { object, oneOf, optional, readBody, string, uuid } from "./schema";
+import { frag, sql } from "./sql";
 import { mediaHeaders, readUpload } from "./media";
 import { hydrateMessages, MESSAGE_SELECT, NOT_EXPIRED, roomMemberIds, type MessageRow } from "./messages";
 import { assertMember } from "./rooms";
@@ -39,7 +41,7 @@ export async function searchEverywhere(request: Request, env: Env, url: URL): Pr
   if (q.length < 2) return json({ messages: [] });
   const pattern = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
   const { results } = await env.DB.prepare(
-    `${MESSAGE_SELECT}
+    sql`${MESSAGE_SELECT}
        JOIN room_members mine ON mine.room_id = m.room_id AND mine.user_id = ?1
        JOIN rooms rr ON rr.id = m.room_id AND rr.status = 'accepted' AND COALESCE(rr.dm_key, '') NOT LIKE 'secret:%'
       WHERE m.deleted_at IS NULL AND ${NOT_EXPIRED}
@@ -60,14 +62,18 @@ export async function searchEverywhere(request: Request, env: Env, url: URL): Pr
 export async function createReport(request: Request, env: Env): Promise<Response> {
   const me = await requireUser(request, env);
   await rateLimit(env, `report:${me.id}`, 20, HOUR);
-  const body = await readJson<{
-    reason?: unknown;
-    details?: unknown;
-    userId?: unknown;
-    roomId?: unknown;
-    messageId?: unknown;
-    evidence?: unknown;
-  }>(request);
+  const body = await readBody(
+    request,
+    object({
+      reason: string(40),
+      details: optional(string(LIMITS.reportDetailsMax * 4, { raw: true })),
+      userId: optional(uuid),
+      roomId: optional(uuid),
+      messageId: optional(uuid),
+      evidence: optional(string(30_000, { raw: true })),
+    }),
+    40_000,
+  );
   const reason = str(body.reason) as ReportReason;
   if (!Object.hasOwn(REPORT_REASONS, reason)) throw new HttpError(400, "Pick a reason.");
   const details = str(body.details).trim().slice(0, LIMITS.reportDetailsMax) || null;
@@ -136,12 +142,12 @@ export async function createReport(request: Request, env: Env): Promise<Response
 export async function listReports(env: Env, url: URL): Promise<Response> {
   const status = url.searchParams.get("status") === "closed" ? "closed" : "open";
   const { results } = await env.DB.prepare(
-    `SELECT r.*, ru.username AS r_username, ru.display_name AS r_name,
+    sql`SELECT r.*, ru.username AS r_username, ru.display_name AS r_name,
             tu.username AS t_username, tu.display_name AS t_name, tu.suspended_at AS t_suspended
        FROM reports r
        LEFT JOIN users ru ON ru.id = r.reporter_id
        LEFT JOIN users tu ON tu.id = r.target_user_id
-      WHERE ${status === "open" ? "r.status = 'open'" : "r.status != 'open'"}
+      WHERE ${status === "open" ? frag("r.status = 'open'") : frag("r.status != 'open'")}
       ORDER BY r.created_at DESC LIMIT 100`,
   ).all<{
     id: string;
@@ -179,7 +185,7 @@ export async function listReports(env: Env, url: URL): Promise<Response> {
 }
 
 export async function resolveReport(request: Request, env: Env, admin: SessionUser, id: string): Promise<Response> {
-  const body = await readJson<{ status?: unknown }>(request);
+  const body = await readBody(request, object({ status: oneOf(["dismissed", "resolved"] as const) }));
   const status = body.status === "dismissed" ? "dismissed" : body.status === "resolved" ? "resolved" : null;
   if (!status) throw new HttpError(400, "Unknown status.");
   const row = await env.DB.prepare(

@@ -3,6 +3,7 @@ const fr: Record<string, string> = {
   "settings.section.chat": "Conversations",
   "settings.section.presence": "Statut",
   "settings.section.app": "Cette app (propriétaire)",
+  "settings.section.security": "Sécurité",
 
   "settings.ui.title": "Tous les paramètres",
   "settings.ui.search": "Rechercher dans les paramètres",
@@ -275,5 +276,20 @@ const fr: Record<string, string> = {
     "Tout le monde peut créer un compte. Désactivé : seuls les utilisateurs existants se connectent.",
   "settings.maintenance.label": "Mode maintenance",
   "settings.maintenance.help": "Bloque tout le monde sauf le propriétaire pendant que vous travaillez sur l'app.",
+  "settings.sessionLifetimeDays.label": "Rester connecté pendant",
+  "settings.sessionLifetimeDays.help": "Nombre de jours avant de devoir vous reconnecter sur ce compte (1 à 90).",
+  "settings.idleSignOutMinutes.label": "Déconnexion après inactivité",
+  "settings.idleSignOutMinutes.help": "Minutes sans activité avant la déconnexion de cet appareil. 0 la désactive.",
+  "settings.loginAlerts.label": "Alertes de connexion",
+  "settings.loginAlerts.help": "Recevez un avis quand un nouvel appareil se connecte à votre compte.",
+  "settings.keyChangeWarning.label": "Quand les clés d'un contact changent",
+  "settings.keyChangeWarning.help":
+    "Ce qui se passe quand le numéro de sécurité de quelqu'un change, par exemple avec un nouvel appareil.",
+  "settings.keyChangeWarning.option.block": "Bloquer jusqu'à vérification",
+  "settings.keyChangeWarning.option.warn": "M'avertir",
+  "settings.keyChangeWarning.option.allow": "Autoriser sans avis",
+  "settings.requireReauthSensitive.label": "Demander le mot de passe pour les actions sensibles",
+  "settings.requireReauthSensitive.help":
+    "Changer le mot de passe, les options de sécurité ou les appareils redemande votre mot de passe.",
 };
 export default fr;
