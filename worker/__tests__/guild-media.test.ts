@@ -102,10 +102,10 @@ describe("orphan sweep", () => {
     await api(owner, "POST", `${url}/${kept}/complete`);
     const ns = (env as any).GUILD as { get(id: unknown): unknown; idFromName(n: string): unknown };
     const stub = ns.get(ns.idFromName(guildId)) as any;
-    await runInDurableObject(stub, async (instance: any) => {
+    await (runInDurableObject as any)(stub, async (instance: any) => {
       instance.sql.exec("UPDATE uploads SET created_at = ?1", Date.now() - 2 * 3_600_000);
     });
-    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    expect(await (runDurableObjectAlarm as any)(stub)).toBe(true);
     expect(await bucket.head(`${guildId}/${orphan}/0`)).toBeNull();
     expect(await bucket.head(`${guildId}/${kept}/0`)).not.toBeNull();
   });
