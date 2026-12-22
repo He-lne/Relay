@@ -1,0 +1,186 @@
+import { HttpError, json } from "./http";
+import { requireUser } from "./auth";
+import type { Env } from "./env";
+import { int, object, optional, readBody, string } from "./schema";
+
+const ID = "([0-9a-f-]{36})";
+const NUM = "([0-9]{1,15})";
+
+const guildStub = (env: Env, id: string) => env.GUILD.get(env.GUILD.idFromName(id));
+
+/** Membership is a hot read (every request); positive answers are cached in the isolate for a minute. */
+const memberCache = new Map<string, number>();
+const MEMBER_TTL = 60_000;
+export const forgetMember = (guildId: string, userId: string) => memberCache.delete(`${guildId}:${userId}`);
+
+/** The Worker's check before any Durable Object is touched. 404 when the person is not in the guild. */
+async function requireMember(env: Env, guildId: string, userId: string): Promise<void> {
+  const key = `${guildId}:${userId}`;
+  const hit = memberCache.get(key);
+  if (hit && hit > Date.now()) return;
+  const row = await env.DB.prepare("SELECT 1 AS ok FROM guild_members WHERE guild_id = ?1 AND user_id = ?2")
+    .bind(guildId, userId)
+    .first();
+  if (!row) throw new HttpError(404, "Not found.");
+  if (memberCache.size > 5000) memberCache.clear();
+  memberCache.set(key, Date.now() + MEMBER_TTL);
+}
+
+async function requireOwner(env: Env, guildId: string, userId: string): Promise<void> {
+  await requireMember(env, guildId, userId);
+  const g = await env.DB.prepare("SELECT owner_id FROM guilds WHERE id = ?1")
+    .bind(guildId)
+    .first<{ owner_id: string }>();
+  if (!g) throw new HttpError(404, "Not found.");
+  if (g.owner_id !== userId) throw new HttpError(403, "Only the server owner can do that.");
+}
+
+/** Turns a Durable Object "[status] message" error back into an HttpError. */
+async function call<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    const m = err instanceof Error ? err.message.match(/^\[(\d{3})\] (.*)$/) : null;
+    if (m) throw new HttpError(Number(m[1]), m[2]);
+    throw err;
+  }
+}
+
+const createGuildBody = object({ name: string(40, { min: 1 }) });
+const nameBody = object({ name: string(40, { min: 1 }) });
+const memberBody = object({ username: string(64, { min: 1 }) });
+const sendBody = object({
+  body: string(32_100, { raw: true, min: 1 }),
+  replyTo: optional(int(1, Number.MAX_SAFE_INTEGER)),
+});
+const editBody = object({ body: string(32_100, { raw: true, min: 1 }) });
+const reactBody = object({ emoji: string(16, { min: 1 }) });
+const readBody_ = object({ messageId: int(1, Number.MAX_SAFE_INTEGER) });
+
+export async function routeGuilds(request: Request, env: Env, url: URL): Promise<Response | null> {
+  const p = url.pathname;
+  const m = request.method;
+  let match: RegExpMatchArray | null;
+  if (!p.startsWith("/api/guilds")) return null;
+  const me = await requireUser(request, env);
+
+  if (p === "/api/guilds" && m === "GET") {
+    const rows = await env.DB.prepare(
+      `SELECT g.id, g.name, g.owner_id AS ownerId FROM guilds g JOIN guild_members gm ON gm.guild_id = g.id
+        WHERE gm.user_id = ?1 ORDER BY g.created_at`,
+    )
+      .bind(me.id)
+      .all();
+    return json({ guilds: rows.results });
+  }
+  if (p === "/api/guilds" && m === "POST") {
+    const body = await readBody(request, createGuildBody);
+    const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM guilds WHERE owner_id = ?1")
+      .bind(me.id)
+      .first<{ n: number }>();
+    if ((count?.n ?? 0) >= 10) throw new HttpError(400, "You own the maximum number of servers.");
+    const id = crypto.randomUUID();
+    const now = Date.now();
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO guilds (id, name, owner_id, created_at) VALUES (?1, ?2, ?3, ?4)").bind(
+        id,
+        body.name,
+        me.id,
+        now,
+      ),
+      env.DB.prepare("INSERT INTO guild_members (guild_id, user_id, joined_at) VALUES (?1, ?2, ?3)").bind(
+        id,
+        me.id,
+        now,
+      ),
+    ]);
+    await call(() => guildStub(env, id).init("general"));
+    return json({ guild: { id, name: body.name, ownerId: me.id } }, 201);
+  }
+
+  if (!(match = p.match(new RegExp(`^/api/guilds/${ID}(/.*)?$`)))) throw new HttpError(404, "Not found.");
+  const guildId = match[1];
+  const rest = match[2] ?? "";
+
+  if (rest === "/members" && m === "POST") {
+    await requireOwner(env, guildId, me.id);
+    const body = await readBody(request, memberBody);
+    const user = await env.DB.prepare("SELECT id FROM users WHERE username = ?1")
+      .bind(body.username)
+      .first<{ id: string }>();
+    if (!user) throw new HttpError(404, "No one has that username.");
+    await env.DB.prepare("INSERT OR IGNORE INTO guild_members (guild_id, user_id, joined_at) VALUES (?1, ?2, ?3)")
+      .bind(guildId, user.id, Date.now())
+      .run();
+    return json({ ok: true });
+  }
+
+  if (rest === "/ws" && m === "GET") {
+    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket")
+      throw new HttpError(426, "Expected a WebSocket upgrade.");
+    if (request.headers.get("Origin") !== url.origin) return json({ error: "Cross-origin request blocked." }, 403);
+    await requireMember(env, guildId, me.id);
+    const forwarded = new Request(request);
+    forwarded.headers.set("X-User-Id", me.id);
+    return guildStub(env, guildId).fetch(forwarded);
+  }
+
+  if (rest === "/channels") {
+    if (m === "GET") {
+      await requireMember(env, guildId, me.id);
+      return json({ channels: await call(() => guildStub(env, guildId).listChannels(me.id)) });
+    }
+    if (m === "POST") {
+      await requireOwner(env, guildId, me.id);
+      const body = await readBody(request, nameBody);
+      return json({ channel: await call(() => guildStub(env, guildId).createChannel(body.name)) }, 201);
+    }
+  }
+
+  const ch = rest.match(new RegExp(`^/channels/${ID}(/.*)$`));
+  if (ch) {
+    const channelId = ch[1];
+    const sub = ch[2];
+    await requireMember(env, guildId, me.id);
+    const stub = guildStub(env, guildId);
+
+    if (sub === "/messages" && m === "GET") {
+      const before = url.searchParams.get("before");
+      const limit = Number(url.searchParams.get("limit") ?? 50);
+      return json({
+        messages: await call(() =>
+          stub.list(
+            channelId,
+            before && /^\d{1,15}$/.test(before) ? Number(before) : null,
+            Number.isFinite(limit) ? limit : 50,
+          ),
+        ),
+      });
+    }
+    if (sub === "/messages" && m === "POST") {
+      const body = await readBody(request, sendBody, 33_000);
+      return json({ message: await call(() => stub.send(me.id, channelId, body.body, body.replyTo ?? null)) }, 201);
+    }
+    if (sub === "/read" && m === "POST") {
+      const body = await readBody(request, readBody_);
+      return json({ lastReadId: await call(() => stub.markRead(me.id, channelId, body.messageId)) });
+    }
+    const one = sub.match(new RegExp(`^/messages/${NUM}(/reactions)?$`));
+    if (one) {
+      const id = Number(one[1]);
+      if (one[2] && m === "POST") {
+        const body = await readBody(request, reactBody);
+        return json({ reactions: await call(() => stub.react(me.id, channelId, id, body.emoji)) });
+      }
+      if (!one[2] && m === "PATCH") {
+        const body = await readBody(request, editBody, 33_000);
+        return json({ message: await call(() => stub.edit(me.id, channelId, id, body.body)) });
+      }
+      if (!one[2] && m === "DELETE") {
+        await call(() => stub.remove(me.id, channelId, id));
+        return json({ ok: true });
+      }
+    }
+  }
+  throw new HttpError(404, "Not found.");
+}

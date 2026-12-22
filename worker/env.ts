@@ -1,10 +1,12 @@
 import type { Lobby } from "./lobby";
 import type { ChatRoom } from "./room";
+import type { Guild } from "./guild";
 
 export interface Env {
   DB: D1Database;
   CHAT_ROOM: DurableObjectNamespace<ChatRoom>;
   LOBBY: DurableObjectNamespace<Lobby>;
+  GUILD: DurableObjectNamespace<Guild>;
   /** Optional Cloudflare TURN relay for calls on restrictive networks (set with `wrangler secret put`). */
   TURN_KEY_ID?: string;
   TURN_KEY_API_TOKEN?: string;

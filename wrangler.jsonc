@@ -28,11 +28,13 @@
     "bindings": [
       { "name": "CHAT_ROOM", "class_name": "ChatRoom" },
       { "name": "LOBBY", "class_name": "Lobby" },
+      { "name": "GUILD", "class_name": "Guild" },
     ],
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["ChatRoom"] },
     { "tag": "v2", "new_sqlite_classes": ["Lobby"] },
+    { "tag": "v3", "new_sqlite_classes": ["Guild"] },
   ],
 
   // Every 15 minutes: remove disappearing messages whose timer ran out (free on Workers).
