@@ -17,6 +17,7 @@ import { MemberPanel } from "./MemberPanel";
 import { useDialog } from "../useDialog";
 import { PlusIcon, Spinner, UserPlusIcon } from "../ui";
 import { SearchIndexer } from "./SearchIndexer";
+import { VoiceBar, VoiceRuntime } from "./VoiceBar";
 
 const SearchPanel = lazy(() => import("./SearchPanel"));
 
@@ -123,18 +124,21 @@ export function GuildShell({
         />
         <div className="flex min-w-0 flex-1 md:w-64 md:flex-none lg:w-72">
           {guild ? (
-            <ChannelTree
-              guildName={guild.name}
-              structure={structure}
-              activeChannel={activeChannel}
-              membersOpen={members}
-              onSelect={pickChannel}
-              onToggleMembers={() => setMembers((m) => !m)}
-              onInvite={() => setDlg({ k: "invite" })}
-              onSettings={() => setDlg({ k: "settings" })}
-              onLeave={() => setDlg({ k: "leave" })}
-              onChannelPerms={(channelId) => setDlg({ k: "perms", channelId })}
-            />
+            <div className="flex min-w-0 flex-1 flex-col">
+              <ChannelTree
+                guildName={guild.name}
+                structure={structure}
+                activeChannel={activeChannel}
+                membersOpen={members}
+                onSelect={pickChannel}
+                onToggleMembers={() => setMembers((m) => !m)}
+                onInvite={() => setDlg({ k: "invite" })}
+                onSettings={() => setDlg({ k: "settings" })}
+                onLeave={() => setDlg({ k: "leave" })}
+                onChannelPerms={(channelId) => setDlg({ k: "perms", channelId })}
+              />
+              <VoiceBar />
+            </div>
           ) : (
             <Welcome loading={!ready} onCreate={() => setDlg({ k: "create" })} onJoin={() => setDlg({ k: "join" })} />
           )}
@@ -167,6 +171,7 @@ export function GuildShell({
       )}
 
       <SearchIndexer />
+      <VoiceRuntime />
       {dlg?.k === "search" && (
         <Suspense fallback={null}>
           <SearchPanel onClose={close} onPicked={() => setView("channel")} />

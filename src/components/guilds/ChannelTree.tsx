@@ -2,9 +2,12 @@ import { useState } from "react";
 import type { ChannelInfo, Structure } from "../../../shared/types/guilds";
 import { useDynamicT } from "../../i18n/core";
 import { createChannel } from "../../lib/guilds/guildStore";
+import { joinVoice, useVoice } from "../../lib/voice/voiceStore";
 import { canInvite, canManageChannels, canManageServer, channelSections } from "../../lib/guilds/shellActions";
 import { PopMenu, type MenuItem } from "../Dialogs";
 import { useDialog } from "../useDialog";
+import { SpeakerIcon } from "./VoiceIcons";
+import { VoiceParticipants } from "./VoiceParticipants";
 import {
   ChevronDownIcon,
   ChevronRightIcon,
@@ -22,6 +25,7 @@ const iconBtn =
   "inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900 md:size-9 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100";
 
 function Hash({ c }: { c: ChannelInfo }) {
+  if (c.type === "voice") return <SpeakerIcon className="size-4 shrink-0 opacity-70" />;
   if (c.isPrivate) return <LockIcon className="size-4 shrink-0 opacity-70" />;
   if (c.type === "announcement") return <MegaphoneIcon className="size-4 shrink-0 opacity-70" />;
   return (
@@ -76,6 +80,8 @@ export function ChannelTree({
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [creating, setCreating] = useState<{ categoryId: string | null } | null>(null);
   const manage = canManageChannels(structure?.me);
+  const voiceChannel = useVoice((s) => s.channelId);
+  const voiceChannels = useVoice((s) => s.channels);
 
   const items: MenuItem[] = [];
   if (canInvite(structure?.me))
@@ -102,7 +108,7 @@ export function ChannelTree({
   return (
     <aside
       aria-label={t("guild.shell.tree")}
-      className="safe-top flex h-full min-w-0 flex-1 flex-col bg-white dark:bg-zinc-900"
+      className="safe-top flex h-full min-h-0 min-w-0 flex-1 flex-col bg-white dark:bg-zinc-900"
     >
       <header className="flex items-center gap-1 border-b border-zinc-200 px-2 py-2 dark:border-zinc-800">
         <button
@@ -167,12 +173,16 @@ export function ChannelTree({
                 {open && (
                   <ul>
                     {sec.channels.map((c) => {
-                      const on = c.id === activeChannel;
+                      const isVoice = c.type === "voice";
+                      const on = isVoice ? c.id === voiceChannel : c.id === activeChannel;
+                      const here = voiceChannels[c.id]?.length ?? 0;
                       return (
-                        <li key={c.id} className="group flex items-center">
+                        <li key={c.id} className="group flex flex-wrap items-center">
                           <button
-                            onClick={() => onSelect(c.id)}
-                            aria-current={on ? "page" : undefined}
+                            // Voice channels join on click (phone and desktop); they have no message view.
+                            onClick={() => (isVoice ? void joinVoice(c.id) : onSelect(c.id))}
+                            aria-label={isVoice ? t("guild.voice.joinChannel", { name: c.name }) : undefined}
+                            aria-current={on ? (isVoice ? "true" : "page") : undefined}
                             className={`flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-start text-sm transition ${
                               on
                                 ? "bg-accent/15 font-semibold text-accent-fg"
@@ -183,6 +193,11 @@ export function ChannelTree({
                           >
                             <Hash c={c} />
                             <span className="truncate">{c.name}</span>
+                            {isVoice && here > 0 && (
+                              <span className="ms-auto text-xs text-zinc-500 dark:text-zinc-400">
+                                {t("guild.voice.count", { count: here })}
+                              </span>
+                            )}
                             {c.mentions > 0 ? (
                               <span className="ms-auto flex items-center gap-1">
                                 <UnreadBadge count={c.mentions} mention />
@@ -201,6 +216,11 @@ export function ChannelTree({
                             >
                               <SettingsIcon className="size-4" />
                             </button>
+                          )}
+                          {isVoice && (
+                            <div className="w-full">
+                              <VoiceParticipants channelId={c.id} channelName={c.name} />
+                            </div>
                           )}
                         </li>
                       );

@@ -12,6 +12,7 @@ import type {
   Structure,
 } from "../../../shared/types/guilds";
 import type { KeyringApi, SealBody } from "./keyring";
+import type { Participant, SfuResponse, VoiceChannels, VoiceJoinResult } from "../voice/types";
 
 const g = (id: string) => `/api/guilds/${id}`;
 const body = (method: string, b: unknown) => ({ method, body: b });
@@ -124,6 +125,18 @@ export const guildApi = {
     request<{ inserted: number }>(`${g(id)}/channels/${channelId}/keys`, body("POST", { epoch, seals })),
   rotate: (id: string, channelId: string, expectedEpoch: number, seals: SealBody[]) =>
     request<{ epoch: number }>(`${g(id)}/channels/${channelId}/rotate`, body("POST", { expectedEpoch, seals })),
+
+  // voice (Cloudflare Realtime SFU behind the Worker)
+  voiceJoin: (id: string, channelId: string) =>
+    request<VoiceJoinResult>(`${g(id)}/voice/join`, body("POST", { channelId })),
+  voiceLeave: (id: string) => request<{ ok: true }>(`${g(id)}/voice/leave`, { method: "POST" }),
+  voiceState: (id: string) => request<{ channels: VoiceChannels; maxParticipants: number }>(`${g(id)}/voice/state`),
+  voiceTracks: (
+    id: string,
+    b: { op: "new" | "renegotiate" | "close"; channelId: string; sessionId: string; token: string; body: unknown },
+  ) => request<SfuResponse>(`${g(id)}/voice/tracks`, body("POST", b)),
+  voiceModerate: (id: string, userId: string, b: { srvMuted?: boolean; srvDeafened?: boolean; moveTo?: string }) =>
+    request<{ participant: Participant | null }>(`${g(id)}/voice/members/${userId}`, body("PATCH", b)),
 } satisfies Record<string, unknown>;
 
 export const keyringApi: KeyringApi = {

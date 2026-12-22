@@ -12,7 +12,7 @@ import { loadIdentity } from "../identity";
 import { guildApi, keyringApi } from "./guildApi";
 import { Keyring } from "./keyring";
 import { KeyChangedError } from "./pins";
-import { connectGuild, type GuildEvent } from "./socket";
+import { connectGuild, type GuildEvent, type VoiceFlags } from "./socket";
 
 /** A message with its text opened (null while this device has no key for that epoch). */
 export interface ShownMessage extends GuildMessage {
@@ -69,6 +69,16 @@ export const useGuilds = <T>(select: (s: GuildState) => T): T =>
     (cb) => (listeners.add(cb), () => listeners.delete(cb)),
     () => select(state),
   );
+
+/** Extension points for the lazily loaded voice store (guildStore never imports voice code). */
+export const guildHooks = {
+  event: new Set<(guildId: string, e: GuildEvent) => void>(),
+  /** Every socket (re)connect, including the first. */
+  open: new Set<(guildId: string) => void>(),
+  /** The active guild changed or closed (the socket for `guildId` is gone). */
+  close: new Set<(guildId: string | null) => void>(),
+};
+const closing = (guildId: string | null) => guildHooks.close.forEach((h) => h(guildId));
 
 let me: { id: string } | null = null;
 let ring: Keyring | null = null;
@@ -165,6 +175,7 @@ export async function initGuilds(userId: string): Promise<void> {
 
 /** Called when the servers area closes: drops the socket, keys and every cached message. */
 export function resetGuilds(): void {
+  closing(state.activeGuild);
   generation++;
   dropBackgroundWork();
   socket?.close();
@@ -180,6 +191,7 @@ async function open(m: GuildMessage[], channelId: string): Promise<ShownMessage[
 }
 
 export async function openGuild(guildId: string): Promise<void> {
+  if (state.activeGuild !== guildId) closing(state.activeGuild);
   const gen = ++generation;
   dropBackgroundWork();
   socket?.close();
@@ -216,6 +228,7 @@ export async function openGuild(guildId: string): Promise<void> {
     onState: (online) => set({ online }),
     // The first open follows a fresh load; only a reconnect can have missed events.
     onOpen: () => {
+      guildHooks.open.forEach((h) => h(guildId));
       if (first) first = false;
       else void resync(guildId);
     },
@@ -328,6 +341,7 @@ async function shareKeys(channelId: string, force = false): Promise<void> {
 
 async function onEvent(guildId: string, e: GuildEvent): Promise<void> {
   if (state.activeGuild !== guildId) return;
+  guildHooks.event.forEach((h) => h(guildId, e));
   switch (e.type) {
     case "structure":
       return structureSync.schedule();
@@ -500,6 +514,8 @@ async function fetchPins(channelId: string): Promise<void> {
 }
 
 export const sendTyping = (channelId: string) => socket?.sendTyping(channelId);
+/** Self mute/deafen over the guild socket (never HTTP). Push-to-talk must not call this. */
+export const sendVoiceSelf = (flags: VoiceFlags) => socket?.sendVoiceSelf(flags);
 
 export async function createGuild(name: string, firstChannelName = "general"): Promise<string> {
   const found = await loadIdentity();
@@ -581,6 +597,7 @@ export async function joinWithCode(code: string): Promise<string> {
 export async function leaveGuild(guildId: string): Promise<void> {
   await guildApi.leave(guildId);
   if (state.activeGuild === guildId) {
+    closing(guildId);
     generation++;
     dropBackgroundWork();
     socket?.close();
@@ -604,3 +621,6 @@ export async function refreshStructure(): Promise<void> {
   const g = state.activeGuild;
   if (g) set({ structure: await guildApi.structure(g) });
 }
+
+/** Read-only view of the current state for non-React callers (the voice store). */
+export const guildSnapshot = () => state;

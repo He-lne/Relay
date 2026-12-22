@@ -21,7 +21,16 @@ const search = {
   ar: () => import("./guilds/search.ar"),
   fr: () => import("./guilds/search.fr"),
 };
+const voice = {
+  en: () => import("./guilds/voice.en"),
+  ar: () => import("./guilds/voice.ar"),
+  fr: () => import("./guilds/voice.fr"),
+};
 export const loadGuildStrings = () =>
-  Promise.all([registerStrings(shell), registerStrings(chan), registerStrings(manage), registerStrings(search)]).then(
-    () => {},
-  );
+  Promise.all([
+    registerStrings(shell),
+    registerStrings(chan),
+    registerStrings(manage),
+    registerStrings(search),
+    registerStrings(voice),
+  ]).then(() => {});

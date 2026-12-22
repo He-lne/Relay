@@ -42,7 +42,6 @@ Make owner: `wrangler d1 execute relay-chat-db --remote --command "UPDATE users 
 ## Status / next
 
 Phases 0-2 done (tests, settings engine, i18n, Argon2id login v2, passkeys, key hierarchy, strict CSP; Guild DO + R2 encrypted media + usage meter, no client UI yet). Next: Phase 3 (docs/PROGRESS.md).
-Update this file at the end of each session.
 
 ## Claude skills (linked in .claude/skills from ~/Anas/Claude)
 
@@ -58,3 +57,4 @@ Options catalog (every setting, by role): `docs/OPTIONS_CATALOG.md`. Every featu
 Node (installed 2026-12-21, deps done): run commands as `nix --extra-experimental-features 'nix-command flakes' shell nixpkgs#nodejs_22 -c <cmd>` (no system changes).
 Phase 3 DONE: guild client lib src/lib/guilds (store, keyring, pins, api, socket), UI src/components/guilds (lazy via Sidebar new-chat > Servers; ?guild-join=code), strings src/i18n/guilds/{shell,chan,manage}.*, e2e/guilds.spec.ts. Main bundle 463.4 kB (budget 466); dialogs.tsx should be split lazily in Phase 10.
 Phase 4 DONE: markdown/mentions/replies/pins/search/drafts/slow mode in src/lib/guilds + src/components/guilds (pins lazy; search index and drafts local, wiped on logout/401). Main 464.6 kB (budget 466). Parallel agents collide in src/components/guilds: run reviewers one at a time.
+Phase 5 client DONE (2026-12-22, unverified against a real SFU): src/lib/voice/{sfuClient,audioGraph,voiceStore,ptt,voiceSettings,voiceSounds}.ts, UI src/components/guilds/{VoiceBar,VoiceParticipants,VoiceIcons}.tsx (VoiceBar+VoiceRuntime mounted in GuildShell, voice rows in ChannelTree), strings guilds/voice.*, 9 voice* registry entries. guildStore exposes `guildHooks` (event/open/close), `guildSnapshot`, `sendVoiceSelf`; voice code never imported from main. PTT only toggles the local track. Main 464.7 kB.
