@@ -1,7 +1,6 @@
 import { HttpError, json } from "./http";
 import { rateLimit, requireUser } from "./auth";
 import { GUILD_ERROR, MEDIA_LIMITS } from "./guild";
-import { addUsage } from "./usage";
 import type { Env } from "./env";
 import { int, object, optional, readBody, string } from "./schema";
 
@@ -10,9 +9,9 @@ const NUM = "([0-9]{1,15})";
 
 const guildStub = (env: Env, id: string) => env.GUILD.get(env.GUILD.idFromName(id));
 
-/** Membership is a hot read (every request); positive answers are cached in the isolate for a minute. */
+/** Membership is a hot read (every request); positive answers are cached in the isolate for 15 s (a removed member loses access within that window; other isolates keep their own entry). */
 const memberCache = new Map<string, number>();
-const MEMBER_TTL = 60_000;
+const MEMBER_TTL = 15_000;
 export const forgetMember = (guildId: string, userId: string) => memberCache.delete(`${guildId}:${userId}`);
 
 /** The Worker's check before any Durable Object is touched. 404 when the person is not in the guild. */
@@ -83,8 +82,10 @@ export async function routeGuilds(request: Request, env: Env, url: URL): Promise
       .bind(me.id)
       .first<{ n: number }>();
     if ((joined?.n ?? 0) >= MAX_GUILDS_PER_USER) throw new HttpError(400, "You are in the maximum number of servers.");
+    await rateLimit(env, `guild-create:${me.id}`, 10, 60 * 60_000);
     const id = crypto.randomUUID();
     const now = Date.now();
+    await call(() => guildStub(env, id).init(id, "general"));
     await env.DB.batch([
       env.DB.prepare("INSERT INTO guilds (id, name, owner_id, created_at) VALUES (?1, ?2, ?3, ?4)").bind(
         id,
@@ -98,7 +99,6 @@ export async function routeGuilds(request: Request, env: Env, url: URL): Promise
         now,
       ),
     ]);
-    await call(() => guildStub(env, id).init(id, "general"));
     return json({ guild: { id, name: body.name, ownerId: me.id } }, 201);
   }
 
@@ -108,6 +108,7 @@ export async function routeGuilds(request: Request, env: Env, url: URL): Promise
 
   if (rest === "/members" && m === "POST") {
     await requireOwner(env, guildId, me.id);
+    await rateLimit(env, `guild-add:${me.id}`, 30, 15 * 60_000);
     const body = await readBody(request, memberBody);
     const user = await env.DB.prepare("SELECT id FROM users WHERE username = ?1")
       .bind(body.username)
@@ -153,10 +154,16 @@ export async function routeGuilds(request: Request, env: Env, url: URL): Promise
       const length = Number(request.headers.get("Content-Length"));
       if (!Number.isInteger(length) || length < 1) throw new HttpError(411, "Content-Length is required.");
       if (length > MEDIA_LIMITS.chunkBytes + 16) throw new HttpError(413, "That chunk is too large.");
-      await call(async () => stub.chunkAllowed(me.id, uploadId, n));
+      const maxBytes = await call(async () => stub.chunkAllowed(me.id, uploadId, n));
+      if (length > maxBytes) throw new HttpError(413, "That chunk is larger than the upload you reserved.");
       if (!request.body) throw new HttpError(400, "Empty chunk.");
-      await env.MEDIA.put(`${guildId}/${uploadId}/${n}`, request.body);
-      await addUsage(env, { r2Puts: 1 });
+      const key = `${guildId}/${uploadId}/${n}`;
+      await env.MEDIA.put(key, request.body);
+      // The upload may have been finished or removed while the bytes streamed in: then the object must not stay.
+      if (!(await call(async () => stub.stillWritable(uploadId)))) {
+        await env.MEDIA.delete(key);
+        throw new HttpError(404, "Not found.");
+      }
       return json({ ok: true });
     }
     if (uploadId && part && m === "GET") {
@@ -238,8 +245,8 @@ export async function routeGuilds(request: Request, env: Env, url: URL): Promise
   throw new HttpError(404, "Not found.");
 }
 
-/** Most servers one person can be in. Keeps account deletion and export within the 50-subrequest limit. */
-export const MAX_GUILDS_PER_USER = 25;
+/** Most servers one person can be in. Keeps account deletion and export within the 50-subrequest limit (one DO call per server plus a single D1 batch). */
+export const MAX_GUILDS_PER_USER = 12;
 
 /**
  * Account deletion (and admin removal): hand each owned server to its longest-standing other member, or delete it
@@ -253,20 +260,24 @@ export async function leaveAllGuilds(env: Env, userId: string): Promise<void> {
   )
     .bind(userId, MAX_GUILDS_PER_USER)
     .all<{ id: string; ownerId: string; nextOwner: string | null }>();
+  const statements: D1PreparedStatement[] = [];
   for (const g of results) {
     const stub = guildStub(env, g.id);
     if (!g.nextOwner) {
       await call(() => stub.destroy(g.id));
-      await env.DB.prepare("DELETE FROM guilds WHERE id = ?1").bind(g.id).run();
+      statements.push(env.DB.prepare("DELETE FROM guilds WHERE id = ?1").bind(g.id));
     } else {
       await call(() => stub.anonymize(g.id, userId));
       if (g.ownerId === userId) {
-        await env.DB.prepare("UPDATE guilds SET owner_id = ?1 WHERE id = ?2").bind(g.nextOwner, g.id).run();
+        statements.push(env.DB.prepare("UPDATE guilds SET owner_id = ?1 WHERE id = ?2").bind(g.nextOwner, g.id));
       }
-      await env.DB.prepare("DELETE FROM guild_members WHERE guild_id = ?1 AND user_id = ?2").bind(g.id, userId).run();
+      statements.push(
+        env.DB.prepare("DELETE FROM guild_members WHERE guild_id = ?1 AND user_id = ?2").bind(g.id, userId),
+      );
     }
     forgetMember(g.id, userId);
   }
+  if (statements.length) await env.DB.batch(statements);
 }
 
 /** The person's own ciphertext messages in every server they are in, for "download my data". */

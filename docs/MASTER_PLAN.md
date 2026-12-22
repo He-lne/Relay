@@ -51,7 +51,7 @@ D5 **Scale target.** Recommended design target: 10–30 friends, 1–3 servers. 
 | --- | ---------------------------------------------------------------------------------- | ------ |
 | 0   | Foundations: tests, tooling, split giants, kill polling                            | Done   |
 | 1   | Security core: Argon2id login, passkeys, key hierarchy, strict CSP                 | Done   |
-| 2   | Data layer: Guild Durable Objects, encrypted schema, R2 media                      | To do  |
+| 2   | Data layer: Guild Durable Objects, encrypted schema, R2 media                      | Done   |
 | 3   | Discord structure: servers, channels, roles, permissions                           | To do  |
 | 4   | Messaging: threads, mentions, markdown, emoji, search, reactions                   | To do  |
 | 5   | Voice channels on the SFU, audio controls                                          | To do  |

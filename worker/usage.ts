@@ -41,3 +41,14 @@ export async function readUsage(env: Env) {
     days: results,
   };
 }
+
+/** True per meter once today's usage reached the whole day budget (the Guild then refuses new work). */
+export async function exceeded(env: Env): Promise<{ messages: boolean; r2Puts: boolean }> {
+  const row = await env.DB.prepare("SELECT messages, r2_puts AS r2Puts FROM usage_daily WHERE day = ?1")
+    .bind(today())
+    .first<{ messages: number; r2Puts: number }>();
+  return {
+    messages: (row?.messages ?? 0) >= DAILY_BUDGET.messages,
+    r2Puts: (row?.r2Puts ?? 0) >= DAILY_BUDGET.r2Puts,
+  };
+}

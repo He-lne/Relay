@@ -110,3 +110,33 @@ describe("orphan sweep", () => {
     expect(await bucket.head(`${guildId}/${kept}/0`)).not.toBeNull();
   });
 });
+
+describe("upload bounds", () => {
+  it("a chunk cannot be bigger than what was reserved", async () => {
+    const { owner, guildId } = await setup();
+    const id = (await api(owner, "POST", `/api/guilds/${guildId}/media`, { size: 100, chunks: 1 })).body.uploadId;
+    const res = await put(owner, `/api/guilds/${guildId}/media/${id}/0`, new Uint8Array(5000));
+    expect(res.status).toBe(413);
+    expect(await bucket.head(`${guildId}/${id}/0`)).toBeNull();
+  });
+
+  it("allows only a few re-PUTs per upload", async () => {
+    const { owner, guildId } = await setup();
+    const id = (await api(owner, "POST", `/api/guilds/${guildId}/media`, { size: 100, chunks: 1 })).body.uploadId;
+    const statuses: number[] = [];
+    for (let i = 0; i < 4; i++)
+      statuses.push((await put(owner, `/api/guilds/${guildId}/media/${id}/0`, new Uint8Array(100))).status);
+    expect(statuses).toEqual([200, 200, 200, 429]);
+  });
+
+  it("deleting an upload does not give the daily quota back", async () => {
+    const { owner, guildId } = await setup();
+    const url = `/api/guilds/${guildId}/media`;
+    const big = 100 * 1024 * 1024;
+    const a = (await api(owner, "POST", url, { size: big, chunks: 25 })).body.uploadId;
+    const b = (await api(owner, "POST", url, { size: big, chunks: 25 })).body.uploadId;
+    await api(owner, "DELETE", `${url}/${a}`);
+    await api(owner, "DELETE", `${url}/${b}`);
+    expect((await api(owner, "POST", url, { size: 1024, chunks: 1 })).status).toBe(429);
+  });
+});

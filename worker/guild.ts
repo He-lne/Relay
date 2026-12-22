@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { E2E_RE } from "../shared/types";
 import type { Env } from "./env";
-import { addUsage } from "./usage";
+import { addUsage, exceeded } from "./usage";
 
 /** One instance per guild. Holds channels, ciphertext messages, reactions and read state in its own SQLite. */
 export interface ChannelInfo {
@@ -53,6 +53,8 @@ export class Guild extends DurableObject<Env> {
   private typingAt = new Map<string, number>();
   /** Messages not yet added to the daily meter (flushed every 25 and when a socket closes). */
   private pendingMsgs = 0;
+  private pendingPuts = 0;
+  private budget: { at: number; messages: boolean; r2Puts: boolean } = { at: 0, messages: false, r2Puts: false };
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -71,7 +73,8 @@ export class Guild extends DurableObject<Env> {
         CREATE TABLE IF NOT EXISTS authors (idx INTEGER PRIMARY KEY, user_id TEXT NOT NULL UNIQUE);
         CREATE TABLE IF NOT EXISTS uploads (
           id TEXT PRIMARY KEY, user_id TEXT NOT NULL, bytes INTEGER NOT NULL, chunks INTEGER NOT NULL,
-          created_at INTEGER NOT NULL, done INTEGER NOT NULL
+          created_at INTEGER NOT NULL, done INTEGER NOT NULL, puts INTEGER NOT NULL DEFAULT 0,
+          deleted INTEGER NOT NULL DEFAULT 0
         );
         CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS reactions (message_id INTEGER PRIMARY KEY, data TEXT NOT NULL);
@@ -94,7 +97,7 @@ export class Guild extends DurableObject<Env> {
       .exec(
         `SELECT c.id, c.name, c.position,
                 COALESCE(r.last_read_id, 0) AS last_read,
-                (SELECT COUNT(*) FROM messages m WHERE m.channel_id = c.id AND m.id > COALESCE(r.last_read_id, 0)) AS unread
+                (SELECT COUNT(*) FROM (SELECT 1 FROM messages m WHERE m.channel_id = c.id AND m.id > COALESCE(r.last_read_id, 0) LIMIT 100)) AS unread
            FROM channels c LEFT JOIN read_state r ON r.channel_id = c.id AND r.user_id = ?1
           ORDER BY c.position, c.created_at`,
         userId,
@@ -125,8 +128,9 @@ export class Guild extends DurableObject<Env> {
     return { id, name: clean };
   }
 
-  send(userId: string, channelId: string, body: string, replyTo: number | null): GuildMessage {
+  async send(userId: string, channelId: string, body: string, replyTo: number | null): Promise<GuildMessage> {
     this.assertChannel(channelId);
+    if ((await this.overBudget()).messages) fail(429, "Relay has reached today's message limit. Try again tomorrow.");
     this.take(userId);
     if (!E2E_RE.test(body)) fail(400, "Messages must be encrypted.");
     if (replyTo !== null && !this.messageRow(channelId, replyTo)) fail(400, "Reply target not found.");
@@ -164,16 +168,23 @@ export class Guild extends DurableObject<Env> {
   }
 
   edit(userId: string, channelId: string, id: number, body: string): GuildMessage {
+    this.take(userId);
     const row = this.ownMessage(userId, channelId, id);
     if (!E2E_RE.test(body)) fail(400, "Messages must be encrypted.");
     const now = Date.now();
     this.sql.exec("UPDATE messages SET body = ?1, edited_at = ?2 WHERE id = ?3", body, now, id);
-    const message = toMessage({ ...row, body, edited_at: now });
+    const message = toMessage({
+      ...row,
+      body,
+      edited_at: now,
+      reactions: this.sql.exec("SELECT data FROM reactions WHERE message_id = ?1", id).toArray()[0]?.data ?? null,
+    });
     this.broadcast({ type: "edit", message });
     return message;
   }
 
   remove(userId: string, channelId: string, id: number): void {
+    this.take(userId);
     this.ownMessage(userId, channelId, id);
     this.sql.exec("DELETE FROM messages WHERE id = ?1", id);
     this.sql.exec("DELETE FROM reactions WHERE message_id = ?1", id);
@@ -182,6 +193,7 @@ export class Guild extends DurableObject<Env> {
 
   /** Toggles the user's reaction. All of a message's reactions live in one JSON row. */
   react(userId: string, channelId: string, id: number, emoji: string): Record<string, string[]> {
+    this.take(userId);
     if (!this.messageRow(channelId, id)) fail(404, "Not found.");
     const row = this.sql.exec("SELECT data FROM reactions WHERE message_id = ?1", id).toArray()[0];
     const data: Record<string, string[]> = row ? JSON.parse(row.data as string) : {};
@@ -225,6 +237,7 @@ export class Guild extends DurableObject<Env> {
 
   /** Reserves quota for a file the client will upload as `chunks` encrypted chunks. Writes one ledger row. */
   async reserveUpload(userId: string, size: number, chunks: number): Promise<string> {
+    if ((await this.overBudget()).r2Puts) fail(429, "Relay has reached today's upload limit. Try again tomorrow.");
     if (!Number.isInteger(size) || size < 1 || size > MEDIA_LIMITS.fileBytes) fail(400, "That file is too large.");
     if (chunks !== Math.ceil(size / MEDIA_LIMITS.chunkBytes)) fail(400, "Wrong number of chunks.");
     const now = Date.now();
@@ -236,7 +249,7 @@ export class Guild extends DurableObject<Env> {
       )
       .one().n as number;
     if (day + size > MEDIA_LIMITS.userDayBytes) fail(429, "You've reached today's upload limit.");
-    const total = this.sql.exec("SELECT COALESCE(SUM(bytes), 0) AS n FROM uploads").one().n as number;
+    const total = this.sql.exec("SELECT COALESCE(SUM(bytes), 0) AS n FROM uploads WHERE deleted = 0").one().n as number;
     if (total + size > MEDIA_LIMITS.guildBytes) fail(400, "This server is out of media space.");
     const id = crypto.randomUUID();
     this.sql.exec(
@@ -252,15 +265,29 @@ export class Guild extends DurableObject<Env> {
     return id;
   }
 
-  /** Read-only: may this person write chunk `n` of this upload right now? */
-  chunkAllowed(userId: string, uploadId: string, n: number): void {
+  /**
+   * May this person write chunk `n` of this upload right now? Returns the most bytes that chunk may hold (the
+   * reservation bounds it) and counts the attempt: at most `chunks + 2` PUTs per upload, so re-PUTs cannot burn R2 writes.
+   */
+  chunkAllowed(userId: string, uploadId: string, n: number): number {
     const u = this.upload(uploadId);
-    if (!u || u.user_id !== userId || u.done || n >= (u.chunks as number)) fail(404, "Not found.");
+    if (!u || u.user_id !== userId || u.done || u.deleted || n >= (u.chunks as number)) fail(404, "Not found.");
+    if ((u!.puts as number) >= (u!.chunks as number) + 2) fail(429, "Too many attempts for this upload.");
+    this.sql.exec("UPDATE uploads SET puts = puts + 1 WHERE id = ?1", uploadId);
+    this.pendingPuts++;
+    const rest = (u!.bytes as number) - n * MEDIA_LIMITS.chunkBytes;
+    return Math.min(MEDIA_LIMITS.chunkBytes, Math.max(1, rest)) + 16;
+  }
+
+  /** After the (streamed) put: if the upload was finished or removed meanwhile, the object must not stay. */
+  stillWritable(uploadId: string): boolean {
+    const u = this.upload(uploadId);
+    return !!u && !u.done && !u.deleted;
   }
 
   async completeUpload(guildId: string, userId: string, uploadId: string): Promise<void> {
     const u = this.upload(uploadId);
-    if (!u || u.user_id !== userId || u.done) fail(404, "Not found.");
+    if (!u || u.user_id !== userId || u.done || u.deleted) fail(404, "Not found.");
     let total = 0;
     for (let n = 0; n < (u!.chunks as number); n++) {
       const head = await this.env.MEDIA.head(`${guildId}/${uploadId}/${n}`);
@@ -271,35 +298,54 @@ export class Guild extends DurableObject<Env> {
       await this.dropUpload(guildId, uploadId);
       fail(400, "The upload is larger than reserved.");
     }
-    this.sql.exec("UPDATE uploads SET done = 1, bytes = ?2 WHERE id = ?1", uploadId, total);
+    const done = this.sql.exec(
+      "UPDATE uploads SET done = 1, bytes = ?2 WHERE id = ?1 AND done = 0 AND deleted = 0",
+      uploadId,
+      total,
+    );
+    if (done.rowsWritten === 0) fail(404, "Not found.");
   }
 
   /** The R2 key to serve, only for finished uploads. */
   readableKey(guildId: string, uploadId: string, n: number): string {
     const u = this.upload(uploadId);
-    if (!u || !u.done || n >= (u.chunks as number)) fail(404, "Not found.");
+    if (!u || !u.done || u.deleted || n >= (u.chunks as number)) fail(404, "Not found.");
     return `${guildId}/${uploadId}/${n}`;
   }
 
   async deleteUpload(guildId: string, userId: string, uploadId: string): Promise<void> {
     const u = this.upload(uploadId);
-    if (!u || u.user_id !== userId) fail(404, "Not found.");
+    if (!u || u.user_id !== userId || u.deleted) fail(404, "Not found.");
     await this.dropUpload(guildId, uploadId);
   }
 
-  /** Unfinished uploads older than an hour are deleted by key in one R2 call; re-arms only while some are left. */
+  /**
+   * Unfinished uploads older than an hour are deleted by key in one R2 call. Their rows stay as tombstones for a
+   * day (so reserving and abandoning cannot reset the daily quota), then are purged. Re-arms only while rows wait.
+   */
   async alarm(): Promise<void> {
     const guildId = this.sql.exec("SELECT v FROM meta WHERE k = 'guild'").toArray()[0]?.v as string | undefined;
+    const now = Date.now();
     const old = this.sql
-      .exec("SELECT id, chunks FROM uploads WHERE done = 0 AND created_at < ?1 LIMIT 100", Date.now() - ORPHAN_MS)
+      .exec(
+        "SELECT id, chunks FROM uploads WHERE done = 0 AND deleted = 0 AND created_at < ?1 LIMIT 100",
+        now - ORPHAN_MS,
+      )
       .toArray();
     if (guildId && old.length) {
       const keys = old.flatMap((u) => Array.from({ length: u.chunks as number }, (_, n) => `${guildId}/${u.id}/${n}`));
       for (let i = 0; i < keys.length; i += 1000) await this.env.MEDIA.delete(keys.slice(i, i + 1000));
-      for (const u of old) this.sql.exec("DELETE FROM uploads WHERE id = ?1", u.id);
+      for (const u of old) this.sql.exec("UPDATE uploads SET deleted = 1 WHERE id = ?1", u.id);
     }
-    const next = this.sql.exec("SELECT MIN(created_at) AS t FROM uploads WHERE done = 0").one().t as number | null;
-    if (next) await this.ctx.storage.setAlarm(next + ORPHAN_MS + 1000);
+    this.sql.exec("DELETE FROM uploads WHERE deleted = 1 AND created_at < ?1", now - DAY_MS);
+    const next = this.sql
+      .exec(
+        "SELECT MIN(CASE WHEN deleted = 1 THEN created_at + ?1 ELSE created_at + ?2 END) AS t FROM uploads WHERE (deleted = 1) OR (done = 0)",
+        DAY_MS,
+        ORPHAN_MS,
+      )
+      .one().t as number | null;
+    if (next) await this.ctx.storage.setAlarm(Math.max(next, now) + 1000);
   }
 
   private upload(id: string): Row | undefined {
@@ -310,7 +356,8 @@ export class Guild extends DurableObject<Env> {
     const u = this.upload(uploadId);
     if (!u) return;
     await this.env.MEDIA.delete(Array.from({ length: u.chunks as number }, (_, n) => `${guildId}/${uploadId}/${n}`));
-    this.sql.exec("DELETE FROM uploads WHERE id = ?1", uploadId);
+    this.sql.exec("UPDATE uploads SET deleted = 1 WHERE id = ?1", uploadId);
+    await this.armSweep(Date.now() + DAY_MS);
   }
 
   private async armSweep(at: number): Promise<void> {
@@ -342,10 +389,11 @@ export class Guild extends DurableObject<Env> {
    * write. Their reactions, read state and uploads are removed.
    */
   async anonymize(guildId: string, userId: string): Promise<void> {
+    this.closeSockets(userId);
     this.sql.exec("UPDATE authors SET user_id = 'deleted:' || idx WHERE user_id = ?1", userId);
     this.sql.exec("DELETE FROM read_state WHERE user_id = ?1", userId);
     for (const r of this.sql
-      .exec("SELECT message_id, data FROM reactions WHERE data LIKE ?1", `%${userId}%`)
+      .exec("SELECT message_id, data FROM reactions WHERE instr(data, ?1) > 0", userId)
       .toArray()) {
       const data = JSON.parse(r.data as string) as Record<string, string[]>;
       for (const e of Object.keys(data)) {
@@ -363,6 +411,7 @@ export class Guild extends DurableObject<Env> {
 
   /** The guild is deleted (last member left): every chunk and the whole database go. */
   async destroy(guildId: string): Promise<void> {
+    this.closeSockets();
     const keys = this.sql
       .exec("SELECT id, chunks FROM uploads")
       .toArray()
@@ -370,6 +419,18 @@ export class Guild extends DurableObject<Env> {
     for (let i = 0; i < keys.length; i += 1000) await this.env.MEDIA.delete(keys.slice(i, i + 1000));
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
+  }
+
+  /** Closes the sockets of one person (or everyone) so they stop receiving this guild's events. */
+  private closeSockets(userId?: string): void {
+    for (const ws of this.ctx.getWebSockets()) {
+      if (userId && (ws.deserializeAttachment() as { userId?: string } | null)?.userId !== userId) continue;
+      try {
+        ws.close(1008, "Removed");
+      } catch {
+        /* already closing */
+      }
+    }
   }
 
   private authorIdx(userId: string): number {
@@ -410,7 +471,8 @@ export class Guild extends DurableObject<Env> {
 
   webSocketClose(ws: WebSocket, code: number): void {
     this.ctx.waitUntil(this.flushUsage());
-    ws.close(code === 1005 ? 1000 : code);
+    // 1005, 1006 and 1015 are reserved: they can be reported but never sent in a close frame.
+    ws.close(code === 1005 || code === 1006 || code === 1015 ? 1000 : code);
   }
 
   private broadcast(event: object, exceptUserId?: string): void {
@@ -425,15 +487,29 @@ export class Guild extends DurableObject<Env> {
     }
   }
 
+  /** The free-plan day budget is a hard stop, not just a warning. Checked against D1 at most once a minute. */
+  private async overBudget(): Promise<{ messages: boolean; r2Puts: boolean }> {
+    const now = Date.now();
+    if (now - this.budget.at > 60_000) {
+      this.budget = { at: now, ...(await exceeded(this.env).catch(() => ({ messages: false, r2Puts: false }))) };
+    }
+    return this.budget;
+  }
+
   private countMessage(): void {
-    if (++this.pendingMsgs >= 25) this.ctx.waitUntil(this.flushUsage());
+    if (++this.pendingMsgs + this.pendingPuts >= 25) this.ctx.waitUntil(this.flushUsage());
   }
 
   private async flushUsage(): Promise<void> {
-    const n = this.pendingMsgs;
-    if (!n) return;
+    const messages = this.pendingMsgs;
+    const r2Puts = this.pendingPuts;
+    if (!messages && !r2Puts) return;
     this.pendingMsgs = 0;
-    await addUsage(this.env, { messages: n }).catch(() => (this.pendingMsgs += n));
+    this.pendingPuts = 0;
+    await addUsage(this.env, { messages, r2Puts }).catch(() => {
+      this.pendingMsgs += messages;
+      this.pendingPuts += r2Puts;
+    });
   }
 
   private assertChannel(channelId: string): void {
@@ -502,6 +578,7 @@ const RPC_METHODS = [
   "markRead",
   "reserveUpload",
   "chunkAllowed",
+  "stillWritable",
   "completeUpload",
   "readableKey",
   "deleteUpload",

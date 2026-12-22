@@ -171,3 +171,27 @@ describe("your data in guilds", () => {
     expect(left!.n).toBe(0);
   });
 });
+
+describe("guild abuse limits", () => {
+  it("reactions are rate limited like messages", async () => {
+    const { owner, guildId, channelId } = await setup();
+    const url = `/api/guilds/${guildId}/channels/${channelId}/messages`;
+    const mid = (await api(owner, "POST", url, { body: cipher() })).body.message.id;
+    const codes: number[] = [];
+    for (let i = 0; i < 12; i++)
+      codes.push((await api(owner, "POST", `${url}/${mid}/reactions`, { emoji: "👍" })).status);
+    expect(codes).toContain(429);
+  });
+
+  it("stops accepting messages once the day budget is used up", async () => {
+    const { owner, guildId, channelId } = await setup();
+    await db.prepare("DELETE FROM usage_daily").run();
+    await db
+      .prepare("INSERT INTO usage_daily (day, messages, r2_puts, upload_bytes) VALUES (?1, ?2, 0, 0)")
+      .bind(new Date().toISOString().slice(0, 10), 8000)
+      .run();
+    const res = await api(owner, "POST", `/api/guilds/${guildId}/channels/${channelId}/messages`, { body: cipher() });
+    expect(res.status).toBe(429);
+    await db.prepare("DELETE FROM usage_daily").run();
+  });
+});

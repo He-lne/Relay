@@ -18,6 +18,7 @@ expires disappearing messages).
   `rooms.ts` DMs/history/media/sockets; `room.ts` ChatRoom DO; `lobby.ts` Lobby DO; `features.ts` groups, invites,
   pins, stars, previews, expiry; `secret.ts` E2E secret chats; `moderation.ts` reports/bans; `admin.ts` admin+owner
   API; `account.ts`, `users.ts`, `media.ts`, `push.ts`, `messages.ts`, `validate.ts`, `http.ts`, `env.ts`.
+- Phase 2 backend: `worker/guild.ts` (Guild DO: channels, ciphertext messages, reactions, read state, media ledger, WS), `guilds.ts` routes, `usage.ts` meter; tests `worker/__tests__/guild*.test.ts`. Migrations 0013-0014.
 - `src/App.tsx` entry; `src/components/` 27 UI files (ChatLayout, ChatPane, Composer, MessageBubble, Sidebar,
   CallScreen, SettingsDialog, AdminPanel...); `src/lib/` api, calls (WebRTC), e2e (WebCrypto), media, theme, pwa...
 - `migrations/0001..0009*.sql` D1 schema (apply in order; add new as 0010+). `public/` PWA assets, sw.js, _headers.
@@ -40,7 +41,7 @@ Make owner: `wrangler d1 execute relay-chat-db --remote --command "UPDATE users 
 
 ## Status / next
 
-Phases 0-1 done (tests, settings engine, i18n, Argon2id login v2, passkeys, key hierarchy, strict CSP). Next: Phase 2 per docs/PROGRESS.md.
+Phases 0-2 done (tests, settings engine, i18n, Argon2id login v2, passkeys, key hierarchy, strict CSP; Guild DO + R2 encrypted media + usage meter, no client UI yet). Next: Phase 3 (docs/PROGRESS.md).
 Update this file at the end of each session.
 
 ## Claude skills (linked in .claude/skills from ~/Anas/Claude)
