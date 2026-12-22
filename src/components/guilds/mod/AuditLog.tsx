@@ -64,6 +64,8 @@ export function AuditLog({ onClose }: { onClose: () => void }) {
       parts.push(t("guild.mod.audit.invite", { max: m.max, hours: m.hours }));
     if (e.action === "invites.pause" && typeof m.on === "number")
       parts.push(t(m.on ? "guild.mod.audit.invitesPaused" : "guild.mod.audit.invitesResumed"));
+    if (e.action === "channel.plain" && typeof m.on === "number")
+      parts.push(t(m.on ? "guild.mod.audit.plainOn" : "guild.mod.audit.plainOff"));
     if (m.key === "defaultNotifyLevel" || m.key === "auditRetentionDays")
       parts.push(
         t("guild.mod.audit.setting", {

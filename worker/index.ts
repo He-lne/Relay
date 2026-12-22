@@ -3,6 +3,7 @@ import { routeAuthV2 } from "./authv2";
 import { routePasskeys } from "./passkeys";
 import { routeAdmin } from "./admin";
 import { routeGuilds } from "./guilds";
+import { routeBots } from "./guilds-bots";
 import { deleteSession, getSessionUser, loadMe, requireUser, sessionCookie } from "./auth";
 import { API_HEADERS } from "../shared/securityHeaders";
 import { lobby, type Env } from "./env";
@@ -117,6 +118,8 @@ async function route(request: Request, env: Env, url: URL): Promise<Response> {
     if (user?.role !== "admin") throw new HttpError(503, "Relay is down for maintenance. Please check back soon.");
   }
 
+  const bots = await routeBots(request, env, url);
+  if (bots) return bots;
   const guilds = await routeGuilds(request, env, url);
   if (guilds) return guilds;
   if (p === "/api/settings" || p.startsWith("/api/settings/")) return routeSettings(request, env, url);

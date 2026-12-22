@@ -87,4 +87,23 @@ export type ModFrame =
   | { type: "bulk-delete"; channelId: string; ids: number[] }
   | { type: "message-removed"; channelId: string; id: number; reason: string | null }
   | { type: "reports-open"; count: number }
-  | { type: "seal-wanted"; channelId: string; userId: string; epoch: number };
+  | { type: "seal-wanted"; channelId: string; userId: string; epoch: number }
+  | BotFrame;
+
+/** Slash-command frames (Phase 8i, server to the person who invoked): sent only to the invoker's sockets. */
+export type BotFrame =
+  | { type: "interaction-sent"; id: string; botId: string; command: string }
+  | {
+      type: "interaction-error";
+      code: "bot_offline" | "rate_limited" | "forbidden" | "invalid" | "unknown" | "off";
+      command?: string;
+    }
+  | {
+      type: "interaction-response";
+      id: string;
+      botId: string;
+      botName: string;
+      command: string;
+      channelId: string;
+      content: string;
+    };

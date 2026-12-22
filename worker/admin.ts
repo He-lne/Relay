@@ -770,7 +770,12 @@ async function ownerExport(env: Env, owner: User, roomId: string): Promise<Respo
 }
 
 async function updateSite(request: Request, env: Env, owner: User): Promise<Response> {
-  const body = await readJson<{ announcement?: unknown; registrationOpen?: unknown; maintenance?: unknown }>(request);
+  const body = await readJson<{
+    announcement?: unknown;
+    registrationOpen?: unknown;
+    maintenance?: unknown;
+    bots?: unknown;
+  }>(request);
   const changes: string[] = [];
   if (body.announcement !== undefined) {
     const text = typeof body.announcement === "string" ? body.announcement.trim() : "";
@@ -799,6 +804,14 @@ async function updateSite(request: Request, env: Env, owner: User): Promise<Resp
       .bind(body.maintenance ? "on" : "off")
       .run();
     changes.push(body.maintenance ? "maintenance mode on" : "maintenance mode off");
+  }
+  if (typeof body.bots === "boolean") {
+    await env.DB.prepare(
+      "INSERT INTO site_settings (key, value) VALUES ('bots', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    )
+      .bind(body.bots ? "on" : "off")
+      .run();
+    changes.push(body.bots ? "webhooks and bots on" : "webhooks and bots off");
   }
   if (changes.length) {
     await audit(env, owner, "site.update", null, changes.join("; "));

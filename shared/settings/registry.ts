@@ -233,6 +233,16 @@ export const REGISTRY: readonly SettingDef[] = [
     synonyms: ["automod", "filter", "hide", "blocked words", "moderation"],
   },
   {
+    // Phase 8i. Read by the composer: off hides the slash-command list (typing /command still works).
+    key: "commandPickerEnabled",
+    type: "bool",
+    default: true,
+    section: "chat",
+    scopes: own,
+    sync: true,
+    synonyms: ["slash", "commands", "bot", "picker", "autocomplete"],
+  },
+  {
     key: "confirmEveryoneMention",
     type: "bool",
     default: true,

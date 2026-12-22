@@ -8,6 +8,7 @@ import { call, forgetMember, guildStub, ID, MAX_GUILDS_PER_USER, requireMember, 
 import { routeMembers } from "./guilds-members";
 import { routeVoice } from "./guilds-voice";
 import { routeMod, optionalReason } from "./guilds-mod";
+import { routeIntegrations } from "./guilds-bots";
 import { KEY_CHECK_RE } from "./guild-mod";
 
 export { forgetMember, MAX_GUILDS_PER_USER };
@@ -45,6 +46,7 @@ const patchChannelBody = object({
   categoryId: optional(uuid),
   position: optional(int(0, 1000)),
   slowMode: optional(int(0, 21600)),
+  allowPlain: optional(bool()),
 });
 const sendBody = object({
   body: string(32_100, { raw: true, min: 1 }),
@@ -141,6 +143,8 @@ export async function routeGuilds(request: Request, env: Env, url: URL): Promise
   if (voice) return voice;
   const mod = await routeMod(request, env, url, me);
   if (mod) return mod;
+  const integrations = await routeIntegrations(request, env, url, me);
+  if (integrations) return integrations;
 
   const match = p.match(GUILD_RE);
   if (!match) throw new HttpError(404, "Not found.");
@@ -154,6 +158,7 @@ export async function routeGuilds(request: Request, env: Env, url: URL): Promise
     await requireMember(env, guildId, me.id);
     const forwarded = new Request(request);
     forwarded.headers.set("X-User-Id", me.id);
+    forwarded.headers.set("X-Username", me.username);
     return guildStub(env, guildId).fetch(forwarded);
   }
 

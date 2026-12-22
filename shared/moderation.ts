@@ -24,6 +24,13 @@ export const AUDIT_ACTIONS = [
   "invites.pause",
   "channel.slowmode",
   "server.setting",
+  "webhook.create",
+  "webhook.rotate",
+  "webhook.delete",
+  "bot.create",
+  "bot.rotate",
+  "bot.delete",
+  "channel.plain",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -51,6 +58,14 @@ export const AUDIT_META_KEYS: Record<AuditAction, readonly string[]> = {
   "invites.pause": ["on"],
   "channel.slowmode": ["ch", "secs"],
   "server.setting": ["key", "value"],
+  // Phase 8h/8i. Target is the webhook or bot id; names and tokens are never logged. ch = channel id.
+  "webhook.create": ["ch"],
+  "webhook.rotate": [],
+  "webhook.delete": [],
+  "bot.create": [],
+  "bot.rotate": [],
+  "bot.delete": [],
+  "channel.plain": ["ch", "on"],
 };
 
 export const AUDIT_LIMITS = {

@@ -115,6 +115,23 @@ export function SiteControls({ onToast }: { onToast: (msg: string) => void }) {
             )
           }
         />
+        <SiteToggle
+          title="Webhooks and bots"
+          description={
+            site.bots
+              ? "On: servers can run incoming webhooks and per-server bots (plaintext posts, off per channel by default)."
+              : "OFF: every webhook post, bot connection and slash command is refused, in every server."
+          }
+          checked={site.bots}
+          busy={busy === "bots"}
+          onChange={() =>
+            update(
+              "bots",
+              { bots: !site.bots },
+              site.bots ? "Webhooks and bots turned off" : "Webhooks and bots turned on",
+            )
+          }
+        />
       </section>
 
       <section className={`${card} p-5 text-sm`}>

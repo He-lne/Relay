@@ -403,6 +403,9 @@ const ar: Record<string, string> = {
   "settings.automodHideMatches.label": "طيّ الرسائل التي يلتقطها مرشّح الخادم",
   "settings.automodHideMatches.help":
     "عندما يطابق مرشّح الكلمات أو الروابط أو الأحرف الكبيرة في الخادم رسالةً، تظهر عبارة «أخفاها مرشّح هذا الخادم» مع زر إظهار. يعمل المرشّح على جهازك وهو استشاري.",
+  "settings.commandPickerEnabled.label": "اقتراح أوامر الشرطة المائلة",
+  "settings.commandPickerEnabled.help":
+    "يعرض قائمة بأوامر البوتات عند كتابة / في قناة خادم. وتبقى كتابة الأمر كاملاً تعمل حتى عند إيقاف هذا الخيار.",
   "settings.confirmEveryoneMention.label": "تأكيد @everyone",
   "settings.confirmEveryoneMention.help": "اطلب التأكيد قبل إرسال رسالة تنبّه الجميع في القناة.",
   "settings.confirmModActions.label": "تأكيد إجراءات الإشراف",

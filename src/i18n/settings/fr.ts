@@ -412,6 +412,9 @@ const fr: Record<string, string> = {
   "settings.automodHideMatches.label": "Réduire les messages repérés par le filtre d'un serveur",
   "settings.automodHideMatches.help":
     "Quand le filtre de mots, de liens ou de majuscules d'un serveur repère un message, affiche « Masqué par le filtre de ce serveur » avec un bouton Afficher. Le filtre s'exécute sur votre appareil et reste consultatif.",
+  "settings.commandPickerEnabled.label": "Suggérer les commandes slash",
+  "settings.commandPickerEnabled.help":
+    "Affiche la liste des commandes de bots quand vous tapez / dans un salon de serveur. Taper une commande complète fonctionne même si ce réglage est désactivé.",
   "settings.confirmEveryoneMention.label": "Confirmer @everyone",
   "settings.confirmEveryoneMention.help":
     "Demande confirmation avant d'envoyer un message qui mentionne tout le monde.",

@@ -41,3 +41,10 @@ Local/custom fonts by name, scheduled themes, per-channel wallpapers, custom ser
 - Not built: warn action, "new member" rules, alert/log channels per event, keyword list import, raid mode beyond pausing invites and slow-mode presets, per-invite use log, invite expiry cleanup (expired rows stay until revoke-all).
 - `jumpToFirstUnread`, `confirmModActions` and `commandPickerEnabled` registry entries still open (8j).
 - No screen-reader pass was possible; the e2e audit checks names, targets, contrast and overflow in the new dialogs.
+
+## Phase 8h/8i: not done
+
+- Outbound webhooks and HTTP callbacks (excluded by R9: subrequest limit, SSRF, retry storage).
+- Bot features beyond slash commands: reading messages (impossible, E2E), attachments, embeds, buttons, modals, option autocomplete.
+- Webhook/bot "last used" time, avatar upload, per-command permissions.
+- Production measurement of gateway wall time on the free tier.

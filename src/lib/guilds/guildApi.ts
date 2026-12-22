@@ -26,6 +26,7 @@ import type {
 import type { AuditAction, NotifyLevel, ReportStatus } from "../../../shared/moderation";
 import type { AutomodConfig } from "../../../shared/automod";
 import type { KeyringApi, SealBody } from "./keyring";
+import type { BotScope } from "../../../shared/bots";
 import type { Egress, Participant, SfuResponse, VoiceChannels, VoiceJoinResult } from "../voice/types";
 
 /** What the invite manager shows: `canManage` is true for holders of manageInvites (they see everyone's invites). */
@@ -33,6 +34,26 @@ export interface InviteList {
   invites: InviteRow[];
   paused: boolean;
   canManage: boolean;
+}
+
+/** What the webhook and bot managers list (never a token: a token is shown once, when it is made or rotated). */
+export interface WebhookRow {
+  id: string;
+  channelId: string;
+  name: string;
+  avatarColor: string | null;
+  createdBy: string;
+  createdAt: number;
+}
+export interface BotRow {
+  id: string;
+  name: string;
+  avatarColor: string | null;
+  createdBy: string;
+  createdAt: number;
+  scopes: BotScope[];
+  commandCount: number;
+  online: boolean;
 }
 
 const g = (id: string) => `/api/guilds/${id}`;
@@ -103,6 +124,19 @@ export const guildApi = {
     request<{ automod: AutomodConfig }>(`${g(id)}/automod`, body("PUT", cfg)).then((r) => r.automod),
   setServerSettings: (id: string, b: { defaultNotifyLevel?: NotifyLevel; auditRetentionDays?: number }) =>
     request<{ settings: ServerSettings }>(`${g(id)}/settings`, body("PATCH", b)).then((r) => r.settings),
+  webhooks: (id: string) => request<{ webhooks: WebhookRow[] }>(`${g(id)}/webhooks`).then((r) => r.webhooks),
+  createWebhook: (id: string, b: { channelId: string; name: string; avatarColor?: string }) =>
+    request<{ webhook: WebhookRow; token: string; path: string }>(`${g(id)}/webhooks`, body("POST", b)),
+  rotateWebhook: (id: string, hookId: string) =>
+    request<{ token: string; path: string }>(`${g(id)}/webhooks/${hookId}/rotate`, { method: "POST" }),
+  deleteWebhook: (id: string, hookId: string) =>
+    request<{ ok: true }>(`${g(id)}/webhooks/${hookId}`, { method: "DELETE" }),
+  bots: (id: string) => request<{ bots: BotRow[] }>(`${g(id)}/bots`).then((r) => r.bots),
+  createBot: (id: string, b: { name: string; scopes: BotScope[]; avatarColor?: string }) =>
+    request<{ bot: BotRow; token: string }>(`${g(id)}/bots`, body("POST", b)),
+  rotateBot: (id: string, botId: string) =>
+    request<{ token: string }>(`${g(id)}/bots/${botId}/rotate`, { method: "POST" }),
+  deleteBot: (id: string, botId: string) => request<{ ok: true }>(`${g(id)}/bots/${botId}`, { method: "DELETE" }),
   createInvite: (id: string, b: { maxUses?: number; expiresInHours?: number }) =>
     request<{ invite: { code: string; expiresAt: number; maxUses: number } }>(`${g(id)}/invites`, body("POST", b)).then(
       (r) => r.invite,

@@ -405,6 +405,9 @@ const en: Record<string, string> = {
   "settings.automodHideMatches.label": "Collapse messages caught by a server's filter",
   "settings.automodHideMatches.help":
     "When a server's word, link or caps filter matches a message, show \"Hidden by this server's filter\" with a Show button. The filter runs on your device and is advisory.",
+  "settings.commandPickerEnabled.label": "Suggest slash commands",
+  "settings.commandPickerEnabled.help":
+    "Show a list of bot commands when you type / in a server channel. Typing a full command still works when this is off.",
   "settings.confirmEveryoneMention.label": "Confirm @everyone",
   "settings.confirmEveryoneMention.help": "Ask before sending a message that pings everyone in a channel.",
   "settings.confirmModActions.label": "Confirm moderation actions",

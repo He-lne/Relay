@@ -1,3 +1,4 @@
+import { BOT_LIMITS } from "../shared/bots";
 import type { Env } from "./env";
 
 /** Relay's daily budget, a share of the free plan (see ~/Anas/Claude/references/cf-free-tier.md, Relay column). */
@@ -7,6 +8,8 @@ export const DAILY_BUDGET = {
   uploadBytes: 1024 * 1024 * 1024,
   /** Voice egress in decimal kB: 25 GB a day, a safety net (docs/DECISIONS.md "Realtime egress"). */
   voiceKb: 25_000_000,
+  /** Plaintext posts by webhooks and bots, all servers together (Phase 8h/8i). */
+  plainPosts: BOT_LIMITS.perDayApp,
 } as const;
 /** Voice egress over the last 30 days: 850 GB of the account's 1000 GB/month (CyberBuns keeps 150 GB). */
 export const MONTHLY_VOICE_KB = 850_000_000;
@@ -16,6 +19,7 @@ export interface UsageDelta {
   r2Puts?: number;
   uploadBytes?: number;
   voiceKb?: number;
+  plainPosts?: number;
 }
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -23,11 +27,18 @@ const today = () => new Date().toISOString().slice(0, 10);
 /** One D1 row write. Callers batch (the Guild flushes every 25 messages) so this is never per message. */
 export async function addUsage(env: Env, delta: UsageDelta): Promise<void> {
   await env.DB.prepare(
-    `INSERT INTO usage_daily (day, messages, r2_puts, upload_bytes, voice_kb) VALUES (?1, ?2, ?3, ?4, ?5)
+    `INSERT INTO usage_daily (day, messages, r2_puts, upload_bytes, voice_kb, plain_posts) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
      ON CONFLICT(day) DO UPDATE SET messages = messages + ?2, r2_puts = r2_puts + ?3, upload_bytes = upload_bytes + ?4,
-       voice_kb = voice_kb + ?5`,
+       voice_kb = voice_kb + ?5, plain_posts = plain_posts + ?6`,
   )
-    .bind(today(), delta.messages ?? 0, delta.r2Puts ?? 0, delta.uploadBytes ?? 0, Math.round(delta.voiceKb ?? 0))
+    .bind(
+      today(),
+      delta.messages ?? 0,
+      delta.r2Puts ?? 0,
+      delta.uploadBytes ?? 0,
+      Math.round(delta.voiceKb ?? 0),
+      delta.plainPosts ?? 0,
+    )
     .run();
 }
 
@@ -80,16 +91,21 @@ export async function exceeded(env: Env): Promise<{
   messages: boolean;
   r2Puts: boolean;
   voice: boolean;
+  /** Today's plaintext posts (webhooks, bots) reached the app-wide cap. */
+  plain: boolean;
+  /** The app owner switched webhooks and bots off (site setting "bots"). */
+  botsOff: boolean;
   /** Today's and the last 30 days' voice+video egress in decimal kB (D1 only, not the Guild's unflushed part). */
   voiceDayKb: number;
   voiceMonthKb: number;
 }> {
   const since = new Date(Date.now() - 29 * 86_400_000).toISOString().slice(0, 10);
   const { results } = await env.DB.prepare(
-    "SELECT day, messages, r2_puts AS r2Puts, voice_kb AS voiceKb FROM usage_daily WHERE day >= ?1",
+    "SELECT day, messages, r2_puts AS r2Puts, voice_kb AS voiceKb, plain_posts AS plain FROM usage_daily WHERE day >= ?1",
   )
     .bind(since)
-    .all<{ day: string; messages: number; r2Puts: number; voiceKb: number }>();
+    .all<{ day: string; messages: number; r2Puts: number; voiceKb: number; plain: number }>();
+  const off = await env.DB.prepare("SELECT value FROM site_settings WHERE key = 'bots'").first<{ value: string }>();
   const row = results.find((r) => r.day === today());
   const month = results.reduce((n, r) => n + r.voiceKb, 0);
   return {
@@ -97,6 +113,8 @@ export async function exceeded(env: Env): Promise<{
     voiceMonthKb: month,
     messages: (row?.messages ?? 0) >= DAILY_BUDGET.messages,
     r2Puts: (row?.r2Puts ?? 0) >= DAILY_BUDGET.r2Puts,
+    plain: (row?.plain ?? 0) >= DAILY_BUDGET.plainPosts,
+    botsOff: off?.value === "off",
     voice: (row?.voiceKb ?? 0) >= DAILY_BUDGET.voiceKb || month >= MONTHLY_VOICE_KB,
   };
 }

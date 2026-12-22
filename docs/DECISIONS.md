@@ -98,3 +98,22 @@
 - Registry: only `automodHideMatches` was added. `defaultNotifyLevel`, `auditRetentionDays`, `invitesPaused` are server-owned values edited in the server settings dialogs; the settings engine has no server-scope store yet, and a registry key nobody can read or write would be the dead setting the plan forbids.
 - Server default notification level is a fallback below everything a person chose themselves.
 - Audit: each new mod action has a row (`automod.update`, `automod.timeout`, `invite.create/revoke/revoke_all`, `invites.pause`, `channel.slowmode`, `server.setting`). `invite.create` adds one row per invite, so test helpers that create many invites clear that action first.
+
+## Phase 8h/8i (webhooks, bots, slash commands), 2026-12-22
+
+- Shipped: incoming webhooks and per-guild bots with REST + hibernating gateway, slash command picker, manager dialogs, caps, kill switch, audit rows. API: `docs/BOT_API.md`.
+- R9 held: no outbound requests of any kind. No outgoing webhooks, no HTTP callbacks; bots hold a socket and answer by REST, so there is no subrequest, SSRF or retry storage.
+- Honest plaintext: webhook and bot posts are epoch 0, authored by a synthetic `wh:` / `bot:` id and carry a visible "not encrypted" badge. Bots never receive messages, members or keys, only slash-command interactions the sender chose to send (the picker warns that the command is sent unencrypted). Mentions are defanged server-side and rendered inert client-side. Posting works only in channels a manager switched on (default off).
+- Token design: secret (256 bits) plus an HMAC tag over kind, guild, id and secret. The Worker verifies the tag before touching any Durable Object, so unauthenticated floods cost no DO requests and do not touch D1 (no `rateLimit()`); 60 s negative cache and a per-isolate soft limit. The Guild stores only SHA-256 of the secret and compares in constant time. HMAC key lives in D1 `app_secrets`, not a wrangler secret (zero deploy steps; tradeoff: whoever can read D1 can forge tags, but they could already read hashes only, and stored hashes alone still cannot authenticate).
+- Free-tier: no alarms, bot sockets hibernate (idle costs nothing), counters batched into `meta` every 10th hit, daily plain-post totals flushed with the message counter (`usage_daily.plain_posts`, migration 0020). Caps layered: 30/min and 500/day per hook or bot, 1000/day per server, 3000/day per site. Owner kill switch (`site_settings.bots`) refuses everything with 503.
+- Deviations: same-origin check is not exempted on the hook route; counters in `meta`, no `last_used_at`; `useCommands` and `send` both required; `/bot-slug:command` disambiguates duplicate names; bots use the `manageWebhooks` bit.
+- Registry: only `commandPickerEnabled` added (it has real behaviour). The slash list is the only thing it hides.
+- Test environment note: `npx playwright install chromium` is needed once, and on NixOS the headless shell needs LD_LIBRARY_PATH from nixpkgs (glib, nss, nspr, dbus lib, atk, cups, libdrm, libxkbcommon, pango, cairo, alsa-lib, libgbm, X11 libs).
+
+## Phase 8h/8i: not done
+
+- Outbound webhooks and bot callbacks (R9, by design). Bots cannot read messages, edit or delete their own, react, or open DMs.
+- No attachments, embeds, buttons, select menus or modals in bot replies; replies are text only (2000 characters, light markdown as for members).
+- No "last used" time for webhooks and bots, no per-hook avatar upload (colour only), no per-command permissions beyond `useCommands`, no autocomplete callbacks for option values.
+- Measured awake time of the gateway DO was checked only by tests (no alarms, no timers); no production measurement.
+- A bot that disconnects mid-interaction simply never answers; the interaction expires after 60 s with no stored trace.

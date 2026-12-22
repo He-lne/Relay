@@ -65,6 +65,8 @@ const KB_PER_STREAM_SEC = 10.5;
 export interface Attachment {
   userId: string;
   sid: string;
+  /** Username, shown to bots that a person invokes (set by the Worker). */
+  name?: string;
   voice?: { m: boolean; d: boolean };
 }
 

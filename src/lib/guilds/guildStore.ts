@@ -29,6 +29,22 @@ export interface Removal {
   at: number;
 }
 
+/** A bot's private reply to a slash command I ran: shown only to me, never stored. */
+export interface BotReply {
+  id: string;
+  botName: string;
+  command: string;
+  channelId: string;
+  content: string;
+  at: number;
+}
+/** Why a slash command did not run (offline bot, rate limit, no permission...). Shown once, then cleared. */
+export interface BotNotice {
+  code: string;
+  command?: string;
+  at: number;
+}
+
 /** A message with its text opened (null while this device has no key for that epoch). */
 export interface ShownMessage extends GuildMessage {
   text: string | null;
@@ -57,6 +73,9 @@ interface GuildState {
   reportsOpen: number;
   /** Notices that a moderator removed my message (newest last, at most MAX_REMOVALS). */
   removals: Removal[];
+  /** Private replies from bots (newest last, at most MAX_BOT_REPLIES). */
+  botReplies: BotReply[];
+  botNotice: BotNotice | null;
 }
 
 const initial: GuildState = {
@@ -76,6 +95,8 @@ const initial: GuildState = {
   keyChanged: [],
   reportsOpen: 0,
   removals: [],
+  botReplies: [],
+  botNotice: null,
 };
 
 let state: GuildState = initial;
@@ -111,6 +132,7 @@ const TYPING_TTL = 5000;
 const SHARE_KEYS_EVERY = 60_000;
 const MARK_READ_EVERY = 3000;
 const MAX_REMOVALS = 20;
+const MAX_BOT_REPLIES = 10;
 const SEAL_RETRY_MS = 4000;
 
 /** Runs `fn` once per burst of calls (after `wait` ms), never overlapping; a call during a run schedules one more. */
@@ -452,6 +474,25 @@ async function onEvent(guildId: string, e: GuildEvent): Promise<void> {
       return;
     case "reports-open":
       return set({ reportsOpen: e.count });
+    case "interaction-response":
+      return set({
+        botReplies: [
+          ...state.botReplies,
+          {
+            id: e.id,
+            botName: e.botName,
+            command: e.command,
+            channelId: e.channelId,
+            content: e.content,
+            at: Date.now(),
+          },
+        ].slice(-MAX_BOT_REPLIES),
+        botNotice: null,
+      });
+    case "interaction-error":
+      return set({ botNotice: { code: e.code, command: e.command, at: Date.now() } });
+    case "interaction-sent":
+      return set({ botNotice: null });
     case "member-timeout": {
       const until = typeof e.until === "number" && e.until > Date.now() ? e.until : null;
       set({
@@ -623,6 +664,19 @@ export async function bulkDeleteMessages(channelId: string, ids: number[], reaso
   patchMessages(channelId, (list) => list.filter((x) => !gone.has(x.id)));
   return res.deleted;
 }
+
+/** Runs a slash command over the guild socket. False when the socket is down (nothing is queued). */
+export function runCommand(
+  botId: string,
+  channelId: string,
+  command: string,
+  options: Record<string, unknown>,
+): boolean {
+  set({ botNotice: null });
+  return socket?.sendInteract({ botId, channelId, command, options }) ?? false;
+}
+export const dismissBotReply = (id: string) => set({ botReplies: state.botReplies.filter((r) => r.id !== id) });
+export const clearBotNotice = () => set({ botNotice: null });
 
 export const dismissRemoval = (r: Removal) =>
   set({ removals: state.removals.filter((x) => !(x.channelId === r.channelId && x.id === r.id)) });

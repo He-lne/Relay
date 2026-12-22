@@ -13,6 +13,7 @@ const h = vi.hoisted(() => {
   return {
     sendMessage: vi.fn(async () => {}),
     sendTyping: vi.fn(),
+    runCommand: vi.fn(() => true),
     loadOlder: vi.fn(async () => false),
     editMessage: vi.fn(async () => {}),
     deleteMessage: vi.fn(async () => {}),
@@ -42,6 +43,9 @@ vi.mock("../../../lib/guilds/guildStore", async () => {
     loadPins: vi.fn(async () => {}),
     refreshStructure: vi.fn(async () => {}),
     dismissRemoval: vi.fn(),
+    runCommand: h.runCommand,
+    dismissBotReply: vi.fn(),
+    clearBotNotice: vi.fn(),
     useGuilds: (sel: (s: unknown) => unknown) => useSyncExternalStore(h.sub, () => sel(h.get())),
   };
 });
@@ -69,6 +73,8 @@ const base = (over: Record<string, unknown> = {}) => ({
   waitingForKeys: {},
   typing: {},
   removals: [],
+  botReplies: [],
+  botNotice: null,
   ...over,
 });
 const msg = (id: number, text: string | null) => ({

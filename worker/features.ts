@@ -680,6 +680,7 @@ export async function readSiteSettings(env: Env, fresh = false): Promise<SiteSet
     announcement,
     registrationOpen: map.get("registration") !== "closed",
     maintenance: map.get("maintenance") === "on",
+    bots: map.get("bots") !== "off",
   };
   siteCache = { at: Date.now(), value };
   return value;

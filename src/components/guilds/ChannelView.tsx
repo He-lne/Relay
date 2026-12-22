@@ -22,6 +22,7 @@ import {
   editMessage,
   loadOlder,
   refreshStructure,
+  runCommand,
   sendMessage,
   sendTyping,
   setPinned,
@@ -40,6 +41,8 @@ import { MentionPicker, type MentionOption } from "./MentionPicker";
 import { MessageActions } from "./MessageActions";
 import { MessageContent } from "./MessageContent";
 import { PinsPanel } from "./PinsPanel";
+import { useSlash } from "./useSlash";
+import { isIntegrationAuthor } from "../../../shared/bots";
 
 const ModDeleteDialog = lazy(() => import("./mod/ModDeleteDialog").then((m) => ({ default: m.ModDeleteDialog })));
 const BulkDeleteDialog = lazy(() => import("./mod/BulkDeleteDialog").then((m) => ({ default: m.BulkDeleteDialog })));
@@ -47,6 +50,8 @@ const ReportDialog = lazy(() => import("./mod/ReportDialog").then((m) => ({ defa
 const TimeoutBanner = lazy(() => import("./mod/TimeoutBanner").then((m) => ({ default: m.TimeoutBanner })));
 const RemovedNotices = lazy(() => import("./mod/RemovedNotices").then((m) => ({ default: m.RemovedNotices })));
 const AutomodGate = lazy(() => import("./mod/AutomodGate").then((m) => ({ default: m.AutomodGate })));
+const SlashPicker = lazy(() => import("./mod/SlashPicker").then((m) => ({ default: m.SlashPicker })));
+const BotReplies = lazy(() => import("./mod/BotReplies").then((m) => ({ default: m.BotReplies })));
 
 const MAX_BYTES = 16000;
 const TYPING_TTL = 5000;
@@ -243,19 +248,32 @@ const MessageRow = memo(function MessageRow(p: RowProps) {
         )}
         {!p.grouped && (
           <header className="flex items-baseline gap-2">
-            <button
-              type="button"
-              aria-haspopup="dialog"
-              onClick={(e) => openProfileCard(m.authorId, e.currentTarget)}
-              className={
-                "-my-2.5 truncate py-2.5 text-start text-sm font-semibold text-zinc-900 hover:underline dark:text-zinc-100 " +
-                FOCUS
-              }
-              style={p.nameColor ? { color: p.nameColor } : undefined}
-              data-name-color={p.nameColor ? "" : undefined}
-            >
-              {p.name}
-            </button>
+            {m.plain ? (
+              <>
+                <span className="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">{p.name}</span>
+                <span
+                  data-plain-badge
+                  title={t("guild.mod.plain.help")}
+                  className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-950 dark:bg-amber-500/25 dark:text-amber-100"
+                >
+                  {t(m.authorId.startsWith("bot:") ? "guild.mod.plain.badgeBot" : "guild.mod.plain.badgeWebhook")}
+                </span>
+              </>
+            ) : (
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                onClick={(e) => openProfileCard(m.authorId, e.currentTarget)}
+                className={
+                  "-my-2.5 truncate py-2.5 text-start text-sm font-semibold text-zinc-900 hover:underline dark:text-zinc-100 " +
+                  FOCUS
+                }
+                style={p.nameColor ? { color: p.nameColor } : undefined}
+                data-name-color={p.nameColor ? "" : undefined}
+              >
+                {p.name}
+              </button>
+            )}
             <time dateTime={new Date(m.createdAt).toISOString()} className="text-xs text-zinc-500 dark:text-zinc-400">
               {p.timeFmt.format(m.createdAt)}
             </time>
@@ -274,7 +292,9 @@ const MessageRow = memo(function MessageRow(p: RowProps) {
           <div
             className={"guild-msg text-zinc-800 dark:text-zinc-200" + (p.layout === "bubbles" ? " guild-bubble" : "")}
           >
-            {gated ? (
+            {m.plain ? (
+              <MessageContent text={m.text} plainMentions />
+            ) : gated ? (
               <Suspense fallback={<MessageContent text={m.text} />}>
                 <AutomodGate
                   text={m.text}
@@ -526,6 +546,8 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
   };
 
   const nameOf = (id: string) => {
+    if (isIntegrationAuthor(id))
+      return messages?.find((x) => x.authorId === id)?.authorName ?? t("guild.mod.plain.badgeBot");
     return shownName(users[id], t("guild.chan.unknownUser"));
   };
 
@@ -564,6 +586,9 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
       .sort((x, y) => Number(y.label.toLowerCase().startsWith(q)) - Number(x.label.toLowerCase().startsWith(q)))
       .slice(0, 8);
   }, [trigger, canMentionAll, roles, users, allChannels, t]);
+  const canCommand = perms !== null && can(perms, P.useCommands);
+  const slash = useSlash(text, canCommand);
+  const hasBotUi = useGuilds((s) => s.botReplies.length > 0 || s.botNotice !== null);
   const pickerOpen = options.length > 0;
   const activeIdx = Math.min(active, Math.max(0, options.length - 1));
 
@@ -598,6 +623,17 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
   const submit = async (confirmed = false) => {
     const typed = text.trim();
     if (!channelId || !typed || blocked || tooLong || sending.current) return;
+    // A complete slash command goes to the bot over the socket (not stored, not encrypted). Anything else starting
+    // with "/" that is not a known command is an ordinary message.
+    const inv = slash.invocation;
+    if (inv && (inv.ok || inv.reason !== "unknown")) {
+      if (!inv.ok) return setError(t(`guild.mod.slash.err.${inv.reason}`, { option: inv.option ?? "" }));
+      if (!runCommand(inv.botId, channelId, inv.command, inv.options))
+        return setError(t("guild.mod.slash.err.offline"));
+      edit("");
+      setError(null);
+      return;
+    }
     const body = tokenize(typed);
     const mentions = extractMentions(body);
     const askFirst = settingsStore().resolved().confirmEveryoneMention?.value ?? true;
@@ -690,6 +726,7 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
     setConfirmEveryone(false);
     setDismissed(null);
     setActive(0);
+    slash.reset();
     if (v && channelId && !blocked && Date.now() - lastTyping.current >= TYPING_THROTTLE) {
       lastTyping.current = Date.now();
       sendTyping(channelId);
@@ -763,7 +800,7 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
       <MessageRow
         key={m.id}
         m={m}
-        name={nameOf(m.authorId)}
+        name={m.plain ? (m.authorName ?? nameOf(m.authorId)) : nameOf(m.authorId)}
         grouped={grouped && m.replyTo === null}
         layout={layout}
         nameColor={nameColorOf(m.authorId)}
@@ -908,6 +945,11 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
       </div>
 
       <RemovedHost channelId={channelId} />
+      {hasBotUi && channelId && (
+        <Suspense fallback={null}>
+          <BotReplies channelId={channelId} />
+        </Suspense>
+      )}
       <div className="px-4 pb-1">
         <p aria-live="polite" className="min-h-5 text-xs text-zinc-500 dark:text-zinc-400">
           {typingLine}
@@ -971,6 +1013,26 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
             {notice}
           </p>
         )}
+        {slash.open && (
+          <Suspense fallback={null}>
+            <SlashPicker
+              id="slash-list"
+              options={slash.options}
+              active={slash.active}
+              onPick={(m) => {
+                const next = slash.pick(m);
+                pendingCaret.current = next.length;
+                edit(next);
+                setCaret(next.length);
+              }}
+            />
+          </Suspense>
+        )}
+        {slash.invocation?.ok && !slash.open && (
+          <p role="status" className="mb-1 text-xs text-zinc-600 dark:text-zinc-300">
+            {t("guild.mod.slash.warn")}
+          </p>
+        )}
         {pickerOpen && (
           <MentionPicker
             id="mention-list"
@@ -994,16 +1056,38 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
             aria-label={t("guild.chan.composerLabel", { name: channel.name })}
             placeholder={placeholder}
             role="combobox"
-            aria-expanded={pickerOpen}
-            aria-controls={pickerOpen ? "mention-list" : undefined}
+            aria-expanded={pickerOpen || slash.open}
+            aria-controls={slash.open ? "slash-list" : pickerOpen ? "mention-list" : undefined}
             aria-haspopup="listbox"
             aria-multiline="true"
             aria-autocomplete="list"
-            aria-activedescendant={pickerOpen ? `mention-list-${activeIdx}` : undefined}
+            aria-activedescendant={
+              slash.open ? `slash-list-${slash.active}` : pickerOpen ? `mention-list-${activeIdx}` : undefined
+            }
             onChange={(e) => onChange(e.target.value, e.target.selectionStart)}
             onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing) return;
+              if (slash.open) {
+                if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                  e.preventDefault();
+                  slash.move(e.key === "ArrowDown" ? 1 : -1);
+                  return;
+                }
+                if (e.key === "Enter" || e.key === "Tab") {
+                  e.preventDefault();
+                  const next = slash.pick();
+                  pendingCaret.current = next.length;
+                  edit(next);
+                  setCaret(next.length);
+                  return;
+                }
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  slash.dismiss();
+                  return;
+                }
+              }
               if (pickerOpen) {
                 if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                   e.preventDefault();

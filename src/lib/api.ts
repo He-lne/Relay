@@ -370,7 +370,7 @@ export const api = {
     deleteRoom: (roomId: string) => request<{ ok: true }>(`/api/admin/rooms/${roomId}`, { method: "DELETE", body: {} }),
     exportUrl: (roomId: string) => `/api/admin/rooms/${roomId}/export`,
     site: () => request<{ site: SiteSettings }>("/api/admin/site"),
-    updateSite: (data: { announcement?: string; registrationOpen?: boolean; maintenance?: boolean }) =>
+    updateSite: (data: { announcement?: string; registrationOpen?: boolean; maintenance?: boolean; bots?: boolean }) =>
       request<{ site: SiteSettings }>("/api/admin/site", { method: "PUT", body: data }),
   },
 };

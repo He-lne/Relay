@@ -49,6 +49,8 @@ export function connectGuild(
   sendTyping(channelId: string): void;
   sendVoiceSelf(flags: VoiceFlags): void;
   sendVoiceMedia(msg: VoiceMediaMessage): void;
+  /** Runs a bot's slash command (the server forwards it to the bot if it is online). Returns false when the socket is down. */
+  sendInteract(frame: { botId: string; channelId: string; command: string; options: Record<string, unknown> }): boolean;
   close(): void;
 } {
   let ws: WebSocket | null = null;
@@ -124,6 +126,11 @@ export function connectGuild(
     sendVoiceSelf(flags) {
       voicePending = { ...voicePending, ...flags };
       if (!voiceTimer) flushVoice();
+    },
+    sendInteract(frame) {
+      if (ws?.readyState !== WebSocket.OPEN) return false;
+      ws.send(JSON.stringify({ type: "interact", ...frame }));
+      return true;
     },
     sendVoiceMedia(msg) {
       // A newer `set` replaces an older one still waiting (the declaration is idempotent); rate reports queue (a few).

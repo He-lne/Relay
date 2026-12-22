@@ -65,8 +65,8 @@ export function ensureStructureSchema(sql: SqlStorage): void {
 }
 
 /** The error shape the Guild's RPC wrapper understands: "[status] message". */
-export function fail(status: number, message: string): never {
-  throw new Error(`[${status}] ${message}`);
+export function fail(status: number, message: string, code?: string): never {
+  throw new Error(`[${status}${code ? `|${code}` : ""}] ${message}`);
 }
 
 export const DEFAULT_EVERYONE_PERMS =

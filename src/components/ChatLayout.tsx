@@ -111,7 +111,7 @@ export function ChatLayout({
       .site()
       .then((r) => setSite(r.site))
       // Never let a failed request keep the app offline: assume normal operation.
-      .catch(() => setSite((s) => s ?? { announcement: null, registrationOpen: true, maintenance: false }));
+      .catch(() => setSite((s) => s ?? { announcement: null, registrationOpen: true, maintenance: false, bots: true }));
   }, []);
   useEffect(refreshSite, [refreshSite]);
 

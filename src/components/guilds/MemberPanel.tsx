@@ -23,6 +23,8 @@ import { ErrorLine, errorText } from "./dialogs";
 const NicknameDialog = lazy(() => import("./NicknameDialog").then((m) => ({ default: m.NicknameDialog })));
 const TimeoutDialog = lazy(() => import("./mod/TimeoutDialog").then((m) => ({ default: m.TimeoutDialog })));
 const KickBanDialog = lazy(() => import("./mod/KickBanDialog").then((m) => ({ default: m.KickBanDialog })));
+const WebhookManager = lazy(() => import("./mod/WebhookManager").then((m) => ({ default: m.WebhookManager })));
+const BotManager = lazy(() => import("./mod/BotManager").then((m) => ({ default: m.BotManager })));
 const BanList = lazy(() => import("./mod/BanList").then((m) => ({ default: m.BanList })));
 const AuditLog = lazy(() => import("./mod/AuditLog").then((m) => ({ default: m.AuditLog })));
 const ReportQueue = lazy(() => import("./mod/ReportQueue").then((m) => ({ default: m.ReportQueue })));
@@ -49,7 +51,7 @@ export function MemberPanel({ onClose }: { onClose?: () => void }) {
   const [meId, setMeId] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ member: MemberEntry; at: { x: number; y: number } } | null>(null);
   const [confirm, setConfirm] = useState<{ kind: "kick" | "ban" | "timeout"; userId: string } | null>(null);
-  const [modDlg, setModDlg] = useState<"audit" | "reports" | "bans" | null>(null);
+  const [modDlg, setModDlg] = useState<"audit" | "reports" | "bans" | "webhooks" | "bots" | null>(null);
   const [compare, setCompare] = useState<string | null>(null);
   const [nick, setNick] = useState<string | null>(null);
   const [accepted, setAccepted] = useState<Set<string>>(new Set());
@@ -194,7 +196,10 @@ export function MemberPanel({ onClose }: { onClose?: () => void }) {
           className="min-h-11 w-full rounded-xl bg-zinc-100 pe-3 ps-9 text-sm outline-none focus:ring-2 focus:ring-accent/40 dark:bg-zinc-800"
         />
       </div>
-      {(hasBit(perms, P.viewAudit) || hasBit(perms, P.manageMessages) || hasBit(perms, P.ban)) && (
+      {(hasBit(perms, P.viewAudit) ||
+        hasBit(perms, P.manageMessages) ||
+        hasBit(perms, P.ban) ||
+        hasBit(perms, P.manageWebhooks)) && (
         <div className="flex shrink-0 flex-wrap gap-2 px-4 pb-2" role="group" aria-label={t("guild.mod.tools")}>
           {hasBit(perms, P.manageMessages) && (
             <button type="button" onClick={() => setModDlg("reports")} className={modBtn}>
@@ -216,6 +221,16 @@ export function MemberPanel({ onClose }: { onClose?: () => void }) {
             <button type="button" onClick={() => setModDlg("bans")} className={modBtn}>
               {t("guild.mod.tools.bans")}
             </button>
+          )}
+          {hasBit(perms, P.manageWebhooks) && (
+            <>
+              <button type="button" onClick={() => setModDlg("webhooks")} className={modBtn}>
+                {t("guild.mod.tools.webhooks")}
+              </button>
+              <button type="button" onClick={() => setModDlg("bots")} className={modBtn}>
+                {t("guild.mod.tools.bots")}
+              </button>
+            </>
           )}
         </div>
       )}
@@ -323,6 +338,8 @@ export function MemberPanel({ onClose }: { onClose?: () => void }) {
         {modDlg === "audit" && <AuditLog onClose={() => setModDlg(null)} />}
         {modDlg === "reports" && <ReportQueue onClose={() => setModDlg(null)} />}
         {modDlg === "bans" && <BanList onClose={() => setModDlg(null)} />}
+        {modDlg === "webhooks" && <WebhookManager onClose={() => setModDlg(null)} />}
+        {modDlg === "bots" && <BotManager onClose={() => setModDlg(null)} />}
       </Suspense>
       {nick && (
         <Suspense fallback={null}>

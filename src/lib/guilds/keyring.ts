@@ -11,6 +11,7 @@ import {
 } from "../../../shared/crypto/channelKeys";
 import type { SessionIdentity } from "../../../shared/crypto/keys";
 import type { GuildMessage, MemberEntry, MemberUser, SealRow } from "../../../shared/types/guilds";
+import { isIntegrationAuthor } from "../../../shared/bots";
 import { trust } from "./pins";
 
 /** The parts of the server API the keyring needs (so tests can stand in for it). */
@@ -149,6 +150,8 @@ export class Keyring {
     m: Pick<GuildMessage, "body" | "epoch" | "authorId" | "clientId">,
     kind = "text",
   ): Promise<string | null> {
+    // Webhook and bot posts are plaintext by design (epoch 0, synthetic author): nothing to decrypt, and the UI marks them.
+    if (m.epoch === 0) return isIntegrationAuthor(m.authorId) ? m.body : null;
     const key = this.keys.get(this.slot(channelId, m.epoch));
     if (!key) return null;
     try {

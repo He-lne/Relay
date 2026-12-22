@@ -1,4 +1,5 @@
 import type { AutomodConfig } from "../automod";
+import type { BotSummary } from "../bots";
 /** Shapes shared by the Guild Durable Object, the Worker routes and the client. */
 
 export const CHANNEL_TYPES = ["text", "announcement", "forum", "voice"] as const;
@@ -22,6 +23,8 @@ export interface ChannelInfo {
   slowMode: number;
   /** True after someone lost access: any viewer may rotate the key once (POST /rotate), then it clears. */
   rotatePending?: boolean;
+  /** Webhooks and bots may post plaintext-marked messages here (a manager switched it on; default off). */
+  allowPlain?: boolean;
 }
 
 /** Who a message pings. Metadata the sender supplies (the server cannot read the ciphertext). */
@@ -71,6 +74,8 @@ export interface Structure {
   /** The server's automod rules (plaintext config every member's client needs); null until a manager sets them. */
   automod?: AutomodConfig | null;
   settings?: ServerSettings;
+  /** This server's bots with their slash commands (no tokens). Absent or empty when there are none. */
+  bots?: BotSummary[];
 }
 
 export interface GuildMessage {
@@ -85,6 +90,9 @@ export interface GuildMessage {
   epoch: number;
   clientId: string;
   mentions: MessageMentions;
+  /** Webhook and bot posts: epoch 0, `body` is plain text, `authorName` is the name shown (author is "wh:..." or "bot:..."). */
+  plain?: true;
+  authorName?: string;
 }
 
 export interface MemberEntry {

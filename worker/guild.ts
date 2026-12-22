@@ -40,6 +40,27 @@ import {
   viewers,
 } from "./guild-structure";
 import { AuditLog } from "./guild-audit";
+import {
+  authBot,
+  BotState,
+  botMessage,
+  botRespond,
+  botsForStructure,
+  createBot,
+  createWebhook,
+  deleteBot,
+  deleteWebhook,
+  ensureBotSchema,
+  hookPost,
+  interact,
+  listBots,
+  listWebhooks,
+  putCommands,
+  rotateBot,
+  rotateWebhook,
+  type BotsHost,
+} from "./guild-bots";
+import { BOT_LIMITS, isIntegrationAuthor } from "../shared/bots";
 import { automodForStructure, automodGate, AutomodState, setAutomod } from "./guild-automod";
 import { recordInvite, serverSettings, setServerSettings } from "./guild-settings";
 import {
@@ -96,8 +117,8 @@ export const MEDIA_LIMITS = {
 } as const;
 
 /** Errors cross the Durable Object RPC boundary as plain Errors, so the status travels in the message: "[403] text". */
-function fail(status: number, message: string): never {
-  throw new Error(`[${status}] ${message}`);
+function fail(status: number, message: string, code?: string): never {
+  throw new Error(`[${status}${code ? `|${code}` : ""}] ${message}`);
 }
 
 interface Row {
@@ -125,6 +146,8 @@ export class Guild extends DurableObject<Env> {
     messages: false,
     r2Puts: false,
     voice: false,
+    plain: false,
+    botsOff: false,
     /** Voice+video kB (today / last 30 days) as of `at`, including what this object had not flushed yet. */
     dayKb: 0,
     monthKb: 0,
@@ -136,6 +159,10 @@ export class Guild extends DurableObject<Env> {
   private modState = new ModState();
   private automodState = new AutomodState();
   private host: ModHost | undefined;
+  private botState = new BotState();
+  private botsHostCache: BotsHost | undefined;
+  /** Plaintext posts (webhooks, bots) not yet added to the daily meter. Flushed with the message counter. */
+  private pendingPlain = 0;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -169,6 +196,7 @@ export class Guild extends DurableObject<Env> {
       `);
       ensureStructureSchema(this.sql);
       ensureReports(this.sql);
+      ensureBotSchema(this.sql);
       this.audit = new AuditLog(this.sql);
       this.voice = new VoiceHub({
         ctx,
@@ -333,6 +361,7 @@ export class Guild extends DurableObject<Env> {
       channels: (await this.listChannels(actor)) as ChannelInfo[],
       automod: automodForStructure(this.sql, this.automodState),
       settings: serverSettings(this.sql),
+      ...this.botsOf(),
       categories: this.sql
         .exec("SELECT id, name, position FROM categories ORDER BY position, name")
         .toArray()
@@ -356,7 +385,7 @@ export class Guild extends DurableObject<Env> {
     this.member(userId);
     const rows = this.sql
       .exec(
-        `SELECT c.id, c.name, c.position, c.category_id, c.type, c.topic, c.private, c.epoch, c.slow_mode, c.rotate_pending,
+        `SELECT c.id, c.name, c.position, c.category_id, c.type, c.topic, c.private, c.epoch, c.slow_mode, c.rotate_pending, c.allow_plain,
                 COALESCE(r.last_read_id, 0) AS last_read
            FROM channels c LEFT JOIN read_state r ON r.channel_id = c.id AND r.user_id = ?1
           ORDER BY c.position, c.created_at`,
@@ -399,6 +428,7 @@ export class Guild extends DurableObject<Env> {
           .one().n as number,
         slowMode: r.slow_mode as number,
         rotatePending: !!r.rotate_pending,
+        allowPlain: !!r.allow_plain,
       });
     }
     return out;
@@ -455,7 +485,14 @@ export class Guild extends DurableObject<Env> {
   editChannel(
     actor: string,
     channelId: string,
-    patch: { name?: string; topic?: string; categoryId?: string | null; position?: number; slowMode?: number },
+    patch: {
+      name?: string;
+      topic?: string;
+      categoryId?: string | null;
+      position?: number;
+      slowMode?: number;
+      allowPlain?: boolean;
+    },
   ): void {
     this.assertChannel(channelId);
     if (!can(channelPerms(this.sql, actor, channelId), P.manageChannels)) fail(404, "Not found.");
@@ -487,6 +524,13 @@ export class Guild extends DurableObject<Env> {
       if (was !== patch.slowMode)
         this.audit.record(actor, "channel.slowmode", null, { ch: channelId, secs: patch.slowMode });
     }
+    if (patch.allowPlain !== undefined) {
+      const was = !!(this.sql.exec("SELECT allow_plain FROM channels WHERE id = ?1", channelId).one()
+        .allow_plain as number);
+      this.sql.exec("UPDATE channels SET allow_plain = ?2 WHERE id = ?1", channelId, patch.allowPlain ? 1 : 0);
+      if (was !== patch.allowPlain)
+        this.audit.record(actor, "channel.plain", null, { ch: channelId, on: patch.allowPlain ? 1 : 0 });
+    }
     this.broadcastAll({ type: "structure" });
   }
 
@@ -507,6 +551,7 @@ export class Guild extends DurableObject<Env> {
     this.sql.exec("DELETE FROM key_checks WHERE channel_id = ?1", channelId);
     this.sql.exec("DELETE FROM seal_rejects WHERE channel_id = ?1", channelId);
     this.sql.exec("DELETE FROM reports WHERE channel_id = ?1", channelId);
+    this.sql.exec("DELETE FROM webhooks WHERE channel_id = ?1", channelId);
     this.sql.exec("DELETE FROM read_state WHERE channel_id = ?1", channelId);
     this.sql.exec("DELETE FROM channels WHERE id = ?1", channelId);
     this.broadcastAll({ type: "structure" });
@@ -976,6 +1021,125 @@ export class Guild extends DurableObject<Env> {
   private releaseSlot(c: { key: string; prev: number | undefined }): void {
     if (c.prev === undefined) this.lastSend.delete(c.key);
     else this.lastSend.set(c.key, c.prev);
+  }
+
+  // ---------- Webhooks and bots (Phase 8h/8i): thin delegates, the logic lives in guild-bots.ts ----------
+
+  /** The structure's `bots` field: public names and commands, only when there are any. */
+  private botsOf(): { bots?: ReturnType<typeof botsForStructure> } {
+    const bots = botsForStructure(this.sql);
+    return bots.length ? { bots } : {};
+  }
+
+  listWebhooks(actor: string) {
+    return listWebhooks(this.botsHost(), actor);
+  }
+  createWebhook(
+    actor: string,
+    p: { id: string; channelId: string; name: string; avatarColor?: string | null; tokenHash: string },
+  ) {
+    return createWebhook(this.botsHost(), actor, p);
+  }
+  rotateWebhook(actor: string, id: string, tokenHash: string) {
+    return rotateWebhook(this.botsHost(), actor, id, tokenHash);
+  }
+  deleteWebhook(actor: string, id: string) {
+    deleteWebhook(this.botsHost(), this.botState, actor, id);
+    return { ok: true };
+  }
+  hookPost(id: string, hash: string, body: { content: string; username?: string }) {
+    return hookPost(this.botsHost(), this.botState, id, hash, body);
+  }
+  listBots(actor: string) {
+    return listBots(this.botsHost(), actor);
+  }
+  createBot(
+    actor: string,
+    p: { id: string; name: string; avatarColor?: string | null; scopes: string[]; tokenHash: string },
+  ) {
+    return createBot(this.botsHost(), actor, p);
+  }
+  rotateBot(actor: string, id: string, tokenHash: string) {
+    return rotateBot(this.botsHost(), actor, id, tokenHash);
+  }
+  deleteBot(actor: string, id: string) {
+    deleteBot(this.botsHost(), this.botState, actor, id);
+    return { ok: true };
+  }
+  botCommands(id: string, hash: string, commands: unknown) {
+    return putCommands(this.botsHost(), id, hash, commands);
+  }
+  botMessage(id: string, hash: string, body: { channelId: string; content: string }) {
+    return botMessage(this.botsHost(), this.botState, id, hash, body);
+  }
+  botRespond(id: string, hash: string, interactionId: string, body: { content: string; ephemeral?: boolean }) {
+    return botRespond(this.botsHost(), this.botState, id, hash, interactionId, body);
+  }
+
+  private botsHost(): BotsHost {
+    return (this.botsHostCache ??= {
+      sql: this.sql,
+      audit: this.audit,
+      authorize: (a, n) => this.check(a, n),
+      broadcastAll: (e) => this.broadcastAll(e),
+      sendTo: (u, e) => this.sendTo(u, e),
+      botSockets: (id) => this.ctx.getWebSockets("bot:" + id),
+      closeBotSockets: (id, why) => {
+        for (const ws of this.ctx.getWebSockets("bot:" + id)) {
+          try {
+            ws.close(1008, why);
+          } catch {
+            /* already closing */
+          }
+        }
+      },
+      botsOn: async () => !(await this.overBudget()).botsOff,
+      assertPlainAllowed: async () => {
+        const b = await this.overBudget();
+        if (b.botsOff) fail(503, "Webhooks and bots are turned off for this app.", "bots_off");
+        if (b.plain) fail(429, "Relay has reached today's limit for webhook and bot posts.", "rate_day");
+      },
+      postPlain: (author, channelId, name, content) => this.deliverPlain(author, channelId, name, content),
+    });
+  }
+
+  /**
+   * One plaintext-marked message (epoch 0) from a webhook or bot. The body is plain text with mentions already
+   * defanged; no mention rows are written, so nobody is pinged. Counts in the message meter and the plaintext meter.
+   */
+  private async deliverPlain(author: string, channelId: string, name: string, content: string): Promise<GuildMessage> {
+    if ((await this.overBudget()).messages) fail(429, "Relay has reached today's message limit. Try again tomorrow.");
+    const now = Date.now();
+    const clientId = `n:${name}`;
+    const id = this.sql
+      .exec(
+        "INSERT INTO messages (channel_id, author, body, reply_to, created_at, epoch, client_id) VALUES (?1, ?2, ?3, NULL, ?4, 0, ?5) RETURNING id",
+        channelId,
+        this.authorIdx(author),
+        content,
+        now,
+        clientId,
+      )
+      .one().id as number;
+    const message: GuildMessage = {
+      id,
+      channelId,
+      authorId: author,
+      body: content,
+      replyTo: null,
+      createdAt: now,
+      editedAt: null,
+      reactions: {},
+      epoch: 0,
+      clientId,
+      mentions: { users: [], roles: [], everyone: false },
+      plain: true,
+      authorName: name,
+    };
+    this.countMessage(1);
+    this.pendingPlain++;
+    this.broadcastTo(channelId, { type: "message", message });
+    return message;
   }
 
   // ---------- Pins ----------
@@ -1471,21 +1635,58 @@ export class Guild extends DurableObject<Env> {
   async fetch(request: Request): Promise<Response> {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket")
       return new Response("Expected WebSocket", { status: 426 });
+    if (new URL(request.url).pathname === "/api/bots/gateway") return this.botGateway(request);
     const userId = request.headers.get("X-User-Id");
     if (!userId || !isMember(this.sql, userId)) return new Response("Not found", { status: 404 });
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
     const sid = crypto.randomUUID();
-    server.serializeAttachment({ userId, sid } satisfies Attachment);
+    server.serializeAttachment({
+      userId,
+      sid,
+      name: (request.headers.get("X-Username") ?? "").slice(0, 40),
+    } satisfies Attachment);
     this.voice.onSocketOpen(userId, sid);
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  /** Only typing is accepted from clients (relayed, never stored, at most one per 2 s); messages go through HTTP. */
-  webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): void {
-    const me = (ws.deserializeAttachment() as { userId: string } | null)?.userId;
-    // 200 characters for everything, except voice-media (stream descriptors) which has its own cap.
-    if (!me || typeof raw !== "string" || raw.length > VOICE_MEDIA_FRAME_MAX) return;
+  /**
+   * A bot's gateway socket (Phase 8i). The Worker verified the token's tag and passed SHA-256 of the secret; the stored
+   * hash decides here. Hibernating like every socket here, one per bot (a newer connection replaces the older), and it
+   * only ever receives `interaction` frames (see botsHost.botSockets users and `broadcast`, which skips these sockets).
+   */
+  private botGateway(request: Request): Response {
+    const id = request.headers.get("X-Bot-Id") ?? "";
+    try {
+      authBot(this.sql, id, request.headers.get("X-Bot-Hash") ?? "", "commands");
+    } catch (e) {
+      const scope = e instanceof Error && e.message.startsWith("[403");
+      return new Response(scope ? "Missing scope" : "Unauthorized", { status: scope ? 403 : 401 });
+    }
+    for (const old of this.ctx.getWebSockets("bot:" + id)) {
+      try {
+        old.close(1000, "Replaced by a newer connection");
+      } catch {
+        /* already closing */
+      }
+    }
+    const { 0: client, 1: server } = new WebSocketPair();
+    this.ctx.acceptWebSocket(server, ["bot:" + id]);
+    server.serializeAttachment({ botId: id });
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  /** Only typing, voice flags and slash commands are accepted from clients (never stored); messages go through HTTP. */
+  webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): void | Promise<void> {
+    const att = ws.deserializeAttachment() as { userId?: string; botId?: string; name?: string } | null;
+    if (att?.botId) {
+      // Bots send nothing but the "ping" the auto-response already answered without waking this object.
+      ws.close(1008, "Bots send no frames");
+      return;
+    }
+    const me = att?.userId;
+    // 200 characters for everything, except voice-media and interact, which have their own caps.
+    if (!me || typeof raw !== "string" || raw.length > BOT_LIMITS.interactFrame) return;
     let data: { type?: unknown; channelId?: unknown; muted?: unknown; deafened?: unknown };
     try {
       data = JSON.parse(raw);
@@ -1493,6 +1694,8 @@ export class Guild extends DurableObject<Env> {
       return;
     }
     if (data === null || typeof data !== "object") return;
+    if (data.type === "interact") return interact(this.botsHost(), this.botState, me, att?.name ?? "", data);
+    if (raw.length > VOICE_MEDIA_FRAME_MAX) return;
     if (data.type === "voice-media") return this.voice.onMedia(ws, data as Record<string, unknown>);
     if (raw.length > 200) return;
     if (data.type === "voice-self") return this.voice.onSelf(ws, data);
@@ -1524,7 +1727,9 @@ export class Guild extends DurableObject<Env> {
   private broadcast(event: object, exceptUserId?: string): void {
     const text = JSON.stringify(event);
     for (const ws of this.ctx.getWebSockets()) {
-      if (exceptUserId && (ws.deserializeAttachment() as { userId?: string } | null)?.userId === exceptUserId) continue;
+      const a = ws.deserializeAttachment() as { userId?: string; botId?: string } | null;
+      if (a?.botId) continue; // bots never receive guild events
+      if (exceptUserId && a?.userId === exceptUserId) continue;
       try {
         ws.send(text);
       } catch {
@@ -1534,7 +1739,9 @@ export class Guild extends DurableObject<Env> {
   }
 
   /** The free-plan day budget is a hard stop, not just a warning. Checked against D1 at most once a minute. */
-  private async overBudget(force = false): Promise<{ messages: boolean; r2Puts: boolean; voice: boolean }> {
+  private async overBudget(
+    force = false,
+  ): Promise<{ messages: boolean; r2Puts: boolean; voice: boolean; plain: boolean; botsOff: boolean }> {
     const now = Date.now();
     if (force || now - this.budget.at > 60_000) {
       const e = await exceeded(this.env).catch(() => null);
@@ -1544,6 +1751,8 @@ export class Guild extends DurableObject<Env> {
         messages: e?.messages ?? false,
         r2Puts: e?.r2Puts ?? false,
         voice: e?.voice ?? false,
+        plain: e?.plain ?? false,
+        botsOff: e?.botsOff ?? false,
         dayKb: (e?.voiceDayKb ?? 0) + pending,
         monthKb: (e?.voiceMonthKb ?? 0) + pending,
         totalAt: this.voice.totalKb,
@@ -1569,13 +1778,16 @@ export class Guild extends DurableObject<Env> {
     const messages = this.pendingMsgs;
     const r2Puts = this.pendingPuts;
     const voiceKb = Math.floor(this.voice.pendingKb);
-    if (!messages && !r2Puts && !voiceKb) return;
+    const plainPosts = this.pendingPlain;
+    if (!messages && !r2Puts && !voiceKb && !plainPosts) return;
     this.pendingMsgs = 0;
     this.pendingPuts = 0;
+    this.pendingPlain = 0;
     this.voice.pendingKb -= voiceKb;
-    await addUsage(this.env, { messages, r2Puts, voiceKb }).catch(() => {
+    await addUsage(this.env, { messages, r2Puts, voiceKb, plainPosts }).catch(() => {
       this.pendingMsgs += messages;
       this.pendingPuts += r2Puts;
+      this.pendingPlain += plainPosts;
       this.voice.pendingKb += voiceKb;
     });
   }
@@ -1731,7 +1943,9 @@ export class Guild extends DurableObject<Env> {
 }
 
 function toMessage(r: Row, mentions?: MessageMentions): GuildMessage {
+  const plain = (r.epoch as number) === 0 && isIntegrationAuthor(String(r.author_id));
   return {
+    ...(plain ? { plain: true as const, authorName: String(r.client_id).slice(2) } : {}),
     id: r.id as number,
     channelId: r.channel_id as string,
     authorId: r.author_id as string,
@@ -1798,6 +2012,18 @@ const RPC_METHODS = [
   "setAutomod",
   "setServerSettings",
   "recordInvite",
+  "listWebhooks",
+  "createWebhook",
+  "rotateWebhook",
+  "deleteWebhook",
+  "hookPost",
+  "listBots",
+  "createBot",
+  "rotateBot",
+  "deleteBot",
+  "botCommands",
+  "botMessage",
+  "botRespond",
   "pinMessage",
   "unpinMessage",
   "listPins",

@@ -111,4 +111,6 @@ export interface SiteSettings {
   registrationOpen: boolean;
   /** While on, only admins can use the app; everyone else sees a maintenance screen. */
   maintenance: boolean;
+  /** Owner kill switch: off stops every webhook post, bot connection and slash command (Phase 8h/8i). */
+  bots: boolean;
 }
