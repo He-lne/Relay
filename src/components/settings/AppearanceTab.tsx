@@ -20,6 +20,7 @@ import {
 import { useDynamicT } from "../../i18n";
 import { CheckIcon, MonitorIcon, MoonIcon, SendIcon, SunIcon } from "../ui";
 import { AppearanceTools } from "./AppearanceTools";
+import { LocalWallpaper } from "./LocalWallpaper";
 import { useSettingSaver, SectionTitle, Segmented, ToggleRow, StatusLine } from "./settingsShared";
 
 export function AppearanceTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) => void }) {
@@ -56,108 +57,16 @@ export function AppearanceTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: M
             </button>
           ))}
         </div>
-        <div className="mt-4 grid gap-4 lg:grid-cols-2">
-          <StylePicker
-            label={t("settings.lightTheme.label")}
-            optionPrefix="settings.lightTheme.option"
-            options={LIGHT_THEMES}
-            value={s.lightTheme}
-            swatches={{
-              classic: ["#ffffff", "#f4f4f5"],
-              cream: ["#fffdf8", "#f3ecdd"],
-              cool: ["#fbfdff", "#e7edf4"],
-              rose: ["#fffbfc", "#fbe4ea"],
-              mint: ["#fbfffd", "#dff3ea"],
-              lilac: ["#fdfcff", "#ece6fb"],
-              sky: ["#fbfeff", "#e0f1fc"],
-              sand: ["#fffefa", "#efe7d6"],
-              peach: ["#fffbf7", "#fbe7d6"],
-              fog: ["#fafafa", "#e6e6e6"],
-            }}
-            onPick={(v) => save({ lightTheme: v as LightTheme, theme: s.theme === "dark" ? "light" : s.theme })}
-          />
-          <StylePicker
-            label={t("settings.darkTheme.label")}
-            optionPrefix="settings.darkTheme.option"
-            options={DARK_THEMES}
-            value={s.darkTheme}
-            swatches={{
-              classic: ["#18181b", "#09090b"],
-              dim: ["#1c2938", "#15202b"],
-              amoled: ["#050505", "#000000"],
-              midnight: ["#0d1428", "#070b1a"],
-              forest: ["#0f1d17", "#0a1410"],
-              wine: ["#221016", "#170a0f"],
-              ocean: ["#0b1e29", "#06141c"],
-              mocha: ["#1f1915", "#15110e"],
-              grape: ["#1b1328", "#120c1c"],
-              nordic: ["#2e3440", "#242933"],
-              slate: ["#111827", "#0b1120"],
-              plum: ["#241024", "#1a0b1a"],
-            }}
-            onPick={(v) => save({ darkTheme: v as DarkTheme, theme: s.theme === "light" ? "dark" : s.theme })}
-          />
-        </div>
       </section>
 
       <section>
         <SectionTitle title={t("tab.app.color")} hint={t("tab.app.colorHint")} />
-        <Swatches label={t("tab.app.color")} value={s.accentColor} onPick={(c) => save({ accentColor: c })} />
-        <CustomColor value={s.accentColor} onPick={(c) => save({ accentColor: c })} />
-      </section>
-
-      <section>
-        <div className="flex items-end justify-between gap-3">
-          <SectionTitle title={t("tab.app.bubble")} hint={t("tab.app.bubbleHint")} />
-          {s.bubbleColor !== s.accentColor && (
-            <button
-              onClick={() => save({ bubbleColor: s.accentColor })}
-              className="min-h-11 shrink-0 rounded-lg px-2 py-1 text-xs font-medium text-accent-fg hover:bg-accent/10"
-            >
-              {t("tab.app.matchColor")}
-            </button>
-          )}
-        </div>
-        <p className="mt-3 text-xs font-medium tracking-wide text-zinc-500 uppercase dark:text-zinc-400">
-          {t("tab.app.colors")}
-        </p>
         <Swatches
-          label={t("settings.bubbleColor.label")}
-          value={s.bubbleColor}
-          onPick={(c) => save({ bubbleColor: c })}
+          label={t("tab.app.color")}
+          value={s.accentColor}
+          onPick={(c) => save({ accentColor: c, bubbleColor: c })}
         />
-        <CustomColor value={s.bubbleColor} onPick={(c) => save({ bubbleColor: c })} />
-        <p className="mt-4 text-xs font-medium tracking-wide text-zinc-500 uppercase dark:text-zinc-400">
-          {t("tab.app.gradients")}
-        </p>
-        <div className="mt-2 flex flex-wrap gap-2.5" role="radiogroup" aria-label={t("tab.app.gradientLabel")}>
-          {(Object.keys(GRADIENTS) as GradientName[]).map((name) => {
-            const look = bubbleLook(name);
-            const selected = s.bubbleColor === name;
-            return (
-              <button
-                key={name}
-                role="radio"
-                aria-checked={selected}
-                aria-label={t(`settings.color.${name}`)}
-                title={t(`settings.color.${name}`)}
-                onClick={() => save({ bubbleColor: name })}
-                className={`flex size-9 items-center justify-center rounded-full transition hover:scale-110 ${selected ? "ring-2 ring-offset-2 ring-offset-white dark:ring-offset-zinc-900" : ""}`}
-                style={{ background: look.background, ["--tw-ring-color" as string]: look.solid }}
-              >
-                {selected && <CheckIcon className="size-4" style={{ color: look.ink }} />}
-              </button>
-            );
-          })}
-        </div>
-        <div className="mt-5">
-          <ToggleRow
-            title={t("settings.showOthersBubbles.label")}
-            description={t("tab.app.showOthersHelp")}
-            checked={s.showOthersBubbles}
-            onChange={() => save({ showOthersBubbles: !s.showOthersBubbles })}
-          />
-        </div>
+        <CustomColor value={s.accentColor} onPick={(c) => save({ accentColor: c, bubbleColor: c })} />
       </section>
 
       <section>
@@ -193,27 +102,140 @@ export function AppearanceTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: M
             </button>
           ))}
         </div>
+        <LocalWallpaper />
       </section>
 
-      <section className="space-y-4">
-        <SectionTitle title={t("tab.app.shapes")} />
-        <Segmented
-          label={t("settings.avatarShape.label")}
-          value={s.avatarShape}
-          options={[
-            ["circle", t("settings.avatarShape.option.circle")],
-            ["rounded", t("settings.avatarShape.option.rounded")],
-            ["square", t("settings.avatarShape.option.square")],
-          ]}
-          onPick={(v) => save({ avatarShape: v })}
-        />
-        <ToggleRow
-          title={t("settings.animations.label")}
-          description={t("tab.app.animationsHelp")}
-          checked={s.animations}
-          onChange={() => save({ animations: !s.animations })}
-        />
-      </section>
+      <details className="group rounded-2xl ring-1 ring-zinc-200 dark:ring-zinc-700">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-4 py-3 text-sm font-semibold hover:bg-zinc-50 dark:hover:bg-zinc-800/60">
+          <span>
+            {t("appearance.more")}
+            <span className="block text-xs font-normal text-muted">{t("appearance.moreHint")}</span>
+          </span>
+          <span aria-hidden="true" className="transition group-open:rotate-180">
+            ⌄
+          </span>
+        </summary>
+        <div className="space-y-8 px-4 pb-5 pt-2">
+          <section>
+            <SectionTitle title={t("settings.lightTheme.label")} />
+            <div className="mt-4 grid gap-4 lg:grid-cols-2">
+              <StylePicker
+                label={t("settings.lightTheme.label")}
+                optionPrefix="settings.lightTheme.option"
+                options={LIGHT_THEMES}
+                value={s.lightTheme}
+                swatches={{
+                  classic: ["#ffffff", "#f4f4f5"],
+                  cream: ["#fffdf8", "#f3ecdd"],
+                  cool: ["#fbfdff", "#e7edf4"],
+                  rose: ["#fffbfc", "#fbe4ea"],
+                  mint: ["#fbfffd", "#dff3ea"],
+                  lilac: ["#fdfcff", "#ece6fb"],
+                  sky: ["#fbfeff", "#e0f1fc"],
+                  sand: ["#fffefa", "#efe7d6"],
+                  peach: ["#fffbf7", "#fbe7d6"],
+                  fog: ["#fafafa", "#e6e6e6"],
+                }}
+                onPick={(v) => save({ lightTheme: v as LightTheme, theme: s.theme === "dark" ? "light" : s.theme })}
+              />
+              <StylePicker
+                label={t("settings.darkTheme.label")}
+                optionPrefix="settings.darkTheme.option"
+                options={DARK_THEMES}
+                value={s.darkTheme}
+                swatches={{
+                  classic: ["#18181b", "#09090b"],
+                  dim: ["#1c2938", "#15202b"],
+                  amoled: ["#050505", "#000000"],
+                  midnight: ["#0d1428", "#070b1a"],
+                  forest: ["#0f1d17", "#0a1410"],
+                  wine: ["#221016", "#170a0f"],
+                  ocean: ["#0b1e29", "#06141c"],
+                  mocha: ["#1f1915", "#15110e"],
+                  grape: ["#1b1328", "#120c1c"],
+                  nordic: ["#2e3440", "#242933"],
+                  slate: ["#111827", "#0b1120"],
+                  plum: ["#241024", "#1a0b1a"],
+                }}
+                onPick={(v) => save({ darkTheme: v as DarkTheme, theme: s.theme === "light" ? "dark" : s.theme })}
+              />
+            </div>
+          </section>
+          <section>
+            <div className="flex items-end justify-between gap-3">
+              <SectionTitle title={t("tab.app.bubble")} hint={t("tab.app.bubbleHint")} />
+              {s.bubbleColor !== s.accentColor && (
+                <button
+                  onClick={() => save({ bubbleColor: s.accentColor })}
+                  className="min-h-11 shrink-0 rounded-lg px-2 py-1 text-xs font-medium text-accent-fg hover:bg-accent/10"
+                >
+                  {t("tab.app.matchColor")}
+                </button>
+              )}
+            </div>
+            <p className="mt-3 text-xs font-medium tracking-wide text-zinc-500 uppercase dark:text-zinc-400">
+              {t("tab.app.colors")}
+            </p>
+            <Swatches
+              label={t("settings.bubbleColor.label")}
+              value={s.bubbleColor}
+              onPick={(c) => save({ bubbleColor: c })}
+            />
+            <CustomColor value={s.bubbleColor} onPick={(c) => save({ bubbleColor: c })} />
+            <p className="mt-4 text-xs font-medium tracking-wide text-zinc-500 uppercase dark:text-zinc-400">
+              {t("tab.app.gradients")}
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2.5" role="radiogroup" aria-label={t("tab.app.gradientLabel")}>
+              {(Object.keys(GRADIENTS) as GradientName[]).map((name) => {
+                const look = bubbleLook(name);
+                const selected = s.bubbleColor === name;
+                return (
+                  <button
+                    key={name}
+                    role="radio"
+                    aria-checked={selected}
+                    aria-label={t(`settings.color.${name}`)}
+                    title={t(`settings.color.${name}`)}
+                    onClick={() => save({ bubbleColor: name })}
+                    className={`flex size-9 items-center justify-center rounded-full transition hover:scale-110 ${selected ? "ring-2 ring-offset-2 ring-offset-white dark:ring-offset-zinc-900" : ""}`}
+                    style={{ background: look.background, ["--tw-ring-color" as string]: look.solid }}
+                  >
+                    {selected && <CheckIcon className="size-4" style={{ color: look.ink }} />}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="mt-5">
+              <ToggleRow
+                title={t("settings.showOthersBubbles.label")}
+                description={t("tab.app.showOthersHelp")}
+                checked={s.showOthersBubbles}
+                onChange={() => save({ showOthersBubbles: !s.showOthersBubbles })}
+              />
+            </div>
+          </section>
+
+          <section className="space-y-4">
+            <SectionTitle title={t("tab.app.shapes")} />
+            <Segmented
+              label={t("settings.avatarShape.label")}
+              value={s.avatarShape}
+              options={[
+                ["circle", t("settings.avatarShape.option.circle")],
+                ["rounded", t("settings.avatarShape.option.rounded")],
+                ["square", t("settings.avatarShape.option.square")],
+              ]}
+              onPick={(v) => save({ avatarShape: v })}
+            />
+            <ToggleRow
+              title={t("settings.animations.label")}
+              description={t("tab.app.animationsHelp")}
+              checked={s.animations}
+              onChange={() => save({ animations: !s.animations })}
+            />
+          </section>
+        </div>
+      </details>
 
       <AppearanceTools />
 

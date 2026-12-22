@@ -191,6 +191,8 @@ export class Guild extends DurableObject<Env> {
           epoch INTEGER NOT NULL DEFAULT 1, client_id TEXT NOT NULL DEFAULT ''
         );
         CREATE INDEX IF NOT EXISTS messages_channel ON messages(channel_id, id);
+        CREATE TABLE IF NOT EXISTS expiry (message_id INTEGER PRIMARY KEY, channel_id TEXT NOT NULL, at INTEGER NOT NULL);
+        CREATE INDEX IF NOT EXISTS expiry_at ON expiry(at);
         CREATE TABLE IF NOT EXISTS authors (idx INTEGER PRIMARY KEY, user_id TEXT NOT NULL UNIQUE);
         CREATE TABLE IF NOT EXISTS uploads (
           id TEXT PRIMARY KEY, user_id TEXT NOT NULL, bytes INTEGER NOT NULL, chunks INTEGER NOT NULL,
@@ -936,7 +938,15 @@ export class Guild extends DurableObject<Env> {
   async send(
     userId: string,
     channelId: string,
-    msg: { body: string; epoch: number; clientId: string; replyTo: number | null; mentions?: MessageMentions },
+    msg: {
+      body: string;
+      epoch: number;
+      clientId: string;
+      replyTo: number | null;
+      mentions?: MessageMentions;
+      /** Seconds until the server deletes the message (disappearing messages). */
+      ttl?: number;
+    },
   ): Promise<GuildMessage> {
     const perms = this.viewChannel(userId, channelId);
     if (!can(perms, P.send)) fail(403, "You can't send messages in this channel.");
@@ -1002,7 +1012,15 @@ export class Guild extends DurableObject<Env> {
     channelId: string,
     perms: number,
     slow: number,
-    msg: { body: string; epoch: number; clientId: string; replyTo: number | null; mentions?: MessageMentions },
+    msg: {
+      body: string;
+      epoch: number;
+      clientId: string;
+      replyTo: number | null;
+      mentions?: MessageMentions;
+      /** Seconds until the server deletes the message (disappearing messages). */
+      ttl?: number;
+    },
   ): Promise<GuildMessage> {
     const mentions = this.checkMentions(userId, channelId, perms, msg.mentions);
     // Server-enforced automod (metadata only): send rate and how many people one message names.
@@ -1028,7 +1046,7 @@ export class Guild extends DurableObject<Env> {
   private async deliver(
     userId: string,
     channelId: string,
-    msg: { body: string; epoch: number; clientId: string; replyTo: number | null },
+    msg: { body: string; epoch: number; clientId: string; replyTo: number | null; ttl?: number },
     mentions: MessageMentions,
   ): Promise<GuildMessage> {
     const { body, epoch, clientId, replyTo } = msg;
@@ -1051,6 +1069,11 @@ export class Guild extends DurableObject<Env> {
         clientId,
       )
       .one().id as number;
+    if (msg.ttl) {
+      const at = now + msg.ttl * 1000;
+      this.sql.exec("INSERT INTO expiry (message_id, channel_id, at) VALUES (?1, ?2, ?3)", id, channelId, at);
+      this.ctx.waitUntil(this.armSweep(at));
+    }
     // One row per named person, one '*' row for @everyone, one '&roleId' row per role. Never one per member.
     const keys = [...mentions.users, ...(mentions.everyone ? ["*"] : []), ...mentions.roles.map((r) => "&" + r)];
     for (const k of keys)
@@ -1398,13 +1421,30 @@ export class Guild extends DurableObject<Env> {
     const row = this.messageRow(channelId, id);
     if (!row) fail(404, "Not found.");
     if (row!.author_id !== userId && !can(perms, P.manageMessages)) fail(403, "You can only delete your own messages.");
+    this.dropMessage(channelId, id);
+    noteModDelete(this.modHost(), userId, row!.author_id as string, channelId, id, reason);
+  }
+
+  /** Removes one message and everything hanging off it, and tells the channel. */
+  private dropMessage(channelId: string, id: number): void {
     this.sql.exec("DELETE FROM messages WHERE id = ?1", id);
     this.sql.exec("DELETE FROM reactions WHERE message_id = ?1", id);
+    this.sql.exec("DELETE FROM expiry WHERE message_id = ?1", id);
     this.sql.exec("DELETE FROM mentions WHERE channel_id = ?1 AND message_id = ?2", channelId, id);
     if (this.sql.exec("DELETE FROM pins WHERE channel_id = ?1 AND message_id = ?2", channelId, id).rowsWritten > 0)
       this.broadcastTo(channelId, { type: "pins", channelId, messageId: id, pinned: false });
     this.broadcastTo(channelId, { type: "delete", channelId, id });
-    noteModDelete(this.modHost(), userId, row!.author_id as string, channelId, id, reason);
+  }
+
+  /** Disappearing messages whose time has come (at most 200 per alarm; the next alarm picks up the rest). */
+  private expireMessages(now: number): void {
+    const due = this.sql.exec("SELECT message_id, channel_id FROM expiry WHERE at <= ?1 LIMIT 200", now).toArray();
+    for (const d of due) this.dropMessage(d.channel_id as string, d.message_id as number);
+    for (const d of due) this.sql.exec("DELETE FROM expiry WHERE message_id = ?1", d.message_id);
+  }
+
+  private expiryDeadline(): number | null {
+    return this.sql.exec("SELECT MIN(at) AS t FROM expiry").one().t as number | null;
   }
 
   // ---------- Moderation (Phase 8): thin delegates, the logic lives in guild-mod.ts ----------
@@ -1637,6 +1677,7 @@ export class Guild extends DurableObject<Env> {
       for (const u of old) this.sql.exec("UPDATE uploads SET deleted = 1 WHERE id = ?1", u.id);
     }
     this.sql.exec("DELETE FROM uploads WHERE deleted = 1 AND created_at < ?1", now - DAY_MS);
+    this.expireMessages(now);
     await this.voice.tick();
     await this.schedule();
   }
@@ -1655,7 +1696,9 @@ export class Guild extends DurableObject<Env> {
 
   /** One scheduler for uploads and voice: the alarm is always the earlier of the two deadlines (none: hibernate). */
   private async schedule(): Promise<void> {
-    const times = [this.uploadDeadline(), this.voice.nextDeadline()].filter((t): t is number => t !== null);
+    const times = [this.uploadDeadline(), this.voice.nextDeadline(), this.expiryDeadline()].filter(
+      (t): t is number => t !== null,
+    );
     if (times.length) await this.ctx.storage.setAlarm(Math.max(Math.min(...times), Date.now()) + 1000);
   }
 

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { cleanBanner } from "../../../shared/banner";
+import { BannerPicker } from "./BannerPicker";
 import { PROFILE_LIMITS } from "../../../shared/profile";
 import { normalizeHex } from "../../../shared/theme/contrast";
 import { LIMITS, type Me } from "../../../shared/types";
@@ -51,7 +53,7 @@ export function profilePatch(
   if (f.displayName.trim() && f.displayName.trim() !== me.displayName) patch.displayName = f.displayName;
   if (f.bio.trim() !== me.bio) patch.bio = f.bio;
   if (f.pronouns.trim() !== (me.pronouns ?? "")) patch.pronouns = f.pronouns.trim() || null;
-  const banner = normalizeHex(f.banner);
+  const banner = normalizeHex(f.banner) ?? cleanBanner(f.banner);
   if (banner !== (me.bannerColor ?? null)) patch.bannerColor = banner;
   const accent = normalizeHex(f.accent);
   if (accent !== (me.profileAccent ?? null)) patch.profileAccent = accent;
@@ -91,7 +93,7 @@ export function ProfileTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) 
   const [status, setStatus] = useState<Status>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const badBanner = banner !== "" && !normalizeHex(banner);
+  const badBanner = banner !== "" && !normalizeHex(banner) && !cleanBanner(banner);
   const badAccent = accent !== "" && !normalizeHex(accent);
   const patch = profilePatch(
     me,
@@ -347,13 +349,7 @@ export function ProfileTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) 
 
       <fieldset className="space-y-3 rounded-2xl bg-zinc-50 p-4 dark:bg-zinc-800/60">
         <legend className="px-1 text-sm font-semibold">{t("social.profile.colours")}</legend>
-        <ColourField
-          label={t("social.profile.banner")}
-          value={banner}
-          onChange={setBanner}
-          bad={badBanner}
-          fallback="#52525b"
-        />
+        <BannerPicker value={banner} onChange={setBanner} />
         <ColourField
           label={t("social.profile.accent")}
           value={accent}
@@ -364,7 +360,7 @@ export function ProfileTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) 
         <div>
           <p className="mb-1.5 text-sm font-medium">{t("social.profile.preview")}</p>
           <ProfileView
-            bannerColor={normalizeHex(banner)}
+            bannerColor={normalizeHex(banner) ?? cleanBanner(banner)}
             accent={normalizeHex(accent)}
             avatar={<Avatar name={me.displayName} seed={me.id} user={me} size="lg" />}
             name={displayName.trim() || me.displayName}

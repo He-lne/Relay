@@ -1,4 +1,5 @@
 import { ApiError } from "../api";
+import { richPreview } from "./rich";
 import { REPORT_REASONS, type ReportReason } from "../../../shared/moderation";
 
 /** Pure helpers for the moderation UI (no I/O, no React) so the rules can be unit tested. */
@@ -41,7 +42,7 @@ export function reportErrorKey(
 /** A single line of a message for lists: whitespace collapsed, cut at `max` characters (by code point). */
 export function snippet(text: string | null, max = 80): string {
   if (text === null) return "";
-  const flat = text.replace(/\s+/g, " ").trim();
+  const flat = richPreview(text).replace(/\s+/g, " ").trim();
   const chars = [...flat];
   return chars.length > max ? chars.slice(0, max).join("") + "..." : flat;
 }

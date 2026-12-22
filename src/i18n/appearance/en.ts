@@ -79,5 +79,18 @@ const en: Record<string, string> = {
   "appearance.device.copied": "Diagnostics copied.",
   "appearance.device.copyFailed": "Could not copy automatically. Copy the text below by hand.",
   "appearance.device.manual": "Diagnostics",
+  "appearance.more": "More options",
+  "appearance.moreHint": "Light and dark styles, bubbles, shapes, tools",
+  "appearance.wall.live": "Live wallpapers",
+  "appearance.wall.mine": "Your own picture",
+  "appearance.wall.choose": "Choose a picture",
+  "appearance.wall.useMine": "Use my picture",
+  "appearance.wall.remove": "Delete my picture",
+  "appearance.wall.off": "No custom wallpaper",
+  "appearance.wall.tooBig": "That picture is bigger than 12 MB.",
+  "appearance.wall.badType": "Choose a PNG, JPEG, WebP or GIF picture.",
+  "appearance.wall.dim": "Readability layer: {n}%",
+  "appearance.wall.blur": "Blur: {n}px",
+  "appearance.wall.note": "Only on this device. Your picture is never uploaded.",
 };
 export default en;

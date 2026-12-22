@@ -154,10 +154,12 @@ for (const locale of ["en", "ar", "fr"] as const) {
       await statusGroup.getByLabel(tr(locale, "social.profile.statusText")).fill("In a meeting");
       await statusGroup.getByRole("button", { name: "💻" }).click();
       await expect(statusGroup.getByRole("button", { name: "💻" })).toHaveAttribute("aria-pressed", "true");
-      const banner = dialog.getByLabel(tr(locale, "social.profile.hex", { name: tr(locale, "social.profile.banner") }));
-      await banner.fill("#12");
+      const accent = dialog.getByLabel(tr(locale, "social.profile.hex", { name: tr(locale, "social.profile.accent") }));
+      await accent.fill("#12");
       await expect(dialog.getByRole("alert").filter({ hasText: tr(locale, "social.profile.hexBad") })).toBeVisible();
-      await banner.fill("#0e7490");
+      await accent.fill("#4f46e5");
+      // The banner is picked from live presets or a colour picker; a solid colour shows straight away.
+      await dialog.getByLabel(tr(locale, "social.profile.bannerSolid"), { exact: true }).first().fill("#0e7490");
       await expect(dialog.getByTestId("profile-banner")).toHaveCSS("background-color", "rgb(14, 116, 144)");
       await dialog.getByRole("button", { name: tr(locale, "tab.profile.save") }).click();
       await expect(dialog.getByText(tr(locale, "tab.profile.saved"))).toBeVisible();

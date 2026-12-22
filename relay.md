@@ -40,7 +40,7 @@ Make owner: `wrangler d1 execute relay-chat-db --remote --command "UPDATE users 
 
 ## Status / next
 
-Phases 0-10 DONE (Phase 10 = final hardening, docs/PHASE10_FINDINGS.md). Not deployed: Anas runs docs/DEPLOY.md (wipe + first deploy; needs the PEPPER secret) and docs/MANUAL_TESTS.md by hand. Open items: docs/BLOCKED.md.
+Phases 0-10 DONE (Phase 10 = final hardening, docs/PHASE10_FINDINGS.md). DEPLOYED 2026-12-21 at https://relay-chat.bunbunchat.workers.dev (new D1 id in wrangler.jsonc; backup + PEPPER.txt + vapid.txt in ~/Anas/Projects/Relay-backup, outside the repo). Redeploy = `npm run deploy` (ask first, auto mode blocks it). Open items: docs/BLOCKED.md. Wishlist vs Discord/Telegram: docs/GAPS.md.
 
 ## Claude skills (linked in .claude/skills from ~/Anas/Claude)
 
@@ -56,5 +56,5 @@ Options catalog (every setting, by role): `docs/OPTIONS_CATALOG.md`. Every featu
 Node (installed 2026-12-21, deps done): run commands as `nix --extra-experimental-features 'nix-command flakes' shell nixpkgs#nodejs_22 -c <cmd>` (no system changes).
 Phase 3 DONE: guild client lib src/lib/guilds, UI src/components/guilds (lazy via Sidebar new-chat > Servers; ?guild-join=code), strings src/i18n/guilds/_, e2e/guilds.spec.ts. dialogs.tsx should be split lazily in Phase 10. Phase 4 DONE: markdown/mentions/replies/pins/search/drafts/slow mode in src/lib/guilds + src/components/guilds (pins lazy; search index and drafts local). Parallel agents collide in src/components/guilds: run reviewers one at a time.
 Phases 5-9 DONE: voice/video/screenshare (worker/{realtime,guild-voice,guilds-voice}.ts, src/lib/voice, per-stream egress meter, unverified against the real SFU), profiles/themes/notify, moderation/automod/webhooks/bots (docs/BOT_API.md), PWA push + offline (public/sw.js, worker/{push,webpush-crypto,guild-push}.ts, src/lib/offline). Size gate = initial JS 520/155.5 kB. Migrations 0010-0021 not applied remotely.
-Phase 10: tests in worker/**tests**/{pentest,fuzz}, src/lib/**tests**/fuzz; e2e/a12-audit is opt-in (A12=1). Secrets: PEPPER required (local: scripts/dev-vars.mjs makes .dev.vars). Docs: README, ARCHITECTURE, SECURITY, DATA_MAP, DEPLOY, MANUAL_TESTS.
+2026-12-22: server rich messages (`<rx:..>` envelope: polls via reactions, stickers, sealed pictures/GIFs, view once, server-side ttl), live banners (shared/banner.ts), local wallpapers (src/lib/wallpaperLocal.ts), simplified Appearance. See docs/DECISIONS.md. Phase 10: tests in worker/**tests**/{pentest,fuzz}, src/lib/**tests**/fuzz; e2e/a12-audit is opt-in (A12=1). Secrets: PEPPER required (local: scripts/dev-vars.mjs makes .dev.vars). Docs: README, ARCHITECTURE, SECURITY, DATA_MAP, DEPLOY, MANUAL_TESTS.
 Update this file at the end of each session.

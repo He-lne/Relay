@@ -35,6 +35,7 @@ import {
 } from "../../lib/guilds/guildStore";
 import { createDraftSaver, loadGuildDraft } from "../../lib/guilds/guildDraftsStore";
 import { extractMentions } from "../../lib/guilds/markdown";
+import { decodeRich, encodeRich, richPreview, type Rich } from "../../lib/guilds/rich";
 import { shownName } from "../../lib/guilds/names";
 import { openProfileCard } from "../../lib/guilds/profileCard";
 import { isTimedOut } from "../../lib/guilds/modActions";
@@ -47,6 +48,8 @@ import { PinsPanel } from "./PinsPanel";
 import { useSlash } from "./useSlash";
 import { isIntegrationAuthor } from "../../../shared/bots";
 
+const RichMessage = lazy(() => import("./rich/RichMessage").then((m) => ({ default: m.RichMessage })));
+const AttachSheet = lazy(() => import("./rich/AttachSheet").then((m) => ({ default: m.AttachSheet })));
 const ModDeleteDialog = lazy(() => import("./mod/ModDeleteDialog").then((m) => ({ default: m.ModDeleteDialog })));
 const BulkDeleteDialog = lazy(() => import("./mod/BulkDeleteDialog").then((m) => ({ default: m.BulkDeleteDialog })));
 const ReportDialog = lazy(() => import("./mod/ReportDialog").then((m) => ({ default: m.ReportDialog })));
@@ -211,7 +214,13 @@ const MessageRow = memo(function MessageRow(p: RowProps) {
   const t = useDynamicT();
   const compact = p.layout === "compact";
   const gated = useGuilds((s) => hasClientRules(s.structure?.automod));
-  const reactions = Object.entries(m.reactions ?? {}).filter(([, ids]) => ids.length > 0);
+  const isRich = !m.plain && m.text !== null && m.text.startsWith("<rx:");
+  const isPoll = isRich && decodeRich(m.text!)?.rich.t === "poll";
+  const guildId = useGuilds((s) => s.activeGuild);
+  // A poll's votes are reactions: the poll shows them as bars, so the number chips would only repeat them.
+  const reactions = Object.entries(m.reactions ?? {}).filter(
+    ([emoji, ids]) => ids.length > 0 && !(isPoll && /^(\d|🔟)/u.test(emoji)),
+  );
   return (
     <article
       id={"msg-" + m.id}
@@ -295,6 +304,10 @@ const MessageRow = memo(function MessageRow(p: RowProps) {
           >
             {m.plain ? (
               <MessageContent text={m.text} plainMentions />
+            ) : isRich && guildId ? (
+              <Suspense fallback={<div className="h-16" aria-hidden="true" />}>
+                <RichMessage m={m} guildId={guildId} text={m.text} />
+              </Suspense>
             ) : gated ? (
               <Suspense fallback={<MessageContent text={m.text} />}>
                 <AutomodGate
@@ -373,7 +386,7 @@ const MessageRow = memo(function MessageRow(p: RowProps) {
       </div>
       {!p.editing && !m.pending && (
         <MessageActions
-          canEdit={p.canEdit && m.text !== null}
+          canEdit={p.canEdit && m.text !== null && !isRich}
           canDelete={p.canDelete}
           canPin={p.canPin}
           canReport={p.canReport}
@@ -426,6 +439,7 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
   const [modDelete, setModDelete] = useState<ShownMessage | null>(null);
   const [reporting, setReporting] = useState<ShownMessage | null>(null);
   const [bulk, setBulk] = useState(false);
+  const [attaching, setAttaching] = useState(false);
   const picks = useRef(new Map<string, string>());
   const pendingCaret = useRef<number | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -665,6 +679,17 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
     }
   };
 
+  const sendRich = async (rich: Rich, caption: string, opts: { ttl: number }) => {
+    if (!channelId) return;
+    const once = rich.t === "once" || (rich as { once?: boolean }).once === true;
+    // View-once messages also expire on the server after a day, so a copy nobody opened does not stay forever.
+    const ttl = opts.ttl || (once ? 86_400 : 0);
+    const reply = replyTo;
+    stick.current = true;
+    await sendMessage(channelId, encodeRich(rich, caption), reply?.id ?? null, undefined, ttl || undefined);
+    setReplyTo(null);
+  };
+
   const actions = useMemo<RowActions>(
     () => ({
       reply: (m) => {
@@ -709,7 +734,7 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
       },
       copy: (m) => {
         if (m.text === null) return;
-        void navigator.clipboard?.writeText(m.text).then(() => setNotice(t("guild.chan.copied")));
+        void navigator.clipboard?.writeText(richPreview(m.text)).then(() => setNotice(t("guild.chan.copied")));
       },
       jump: (id) => {
         const el = document.getElementById("msg-" + id);
@@ -781,7 +806,7 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
   const replyInfo = (id: number) => {
     const o = byId.get(id);
     if (!o) return undefined;
-    const raw = o.text === null ? t("guild.chan.cantDecryptShort") : o.text.replace(/\s+/g, " ");
+    const raw = o.text === null ? t("guild.chan.cantDecryptShort") : richPreview(o.text).replace(/\s+/g, " ");
     return { name: nameOf(o.authorId), snippet: raw.length > SNIPPET ? raw.slice(0, SNIPPET) + "..." : raw };
   };
   const rows: React.ReactNode[] = [];
@@ -835,7 +860,7 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
 
   return (
     <section
-      className="relative flex h-full min-w-0 flex-1 flex-col bg-white text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100"
+      className="server-wall relative flex h-full min-w-0 flex-1 flex-col bg-white text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100"
       aria-label={`#${channel.name}`}
     >
       {showPins && channelId && (
@@ -1049,6 +1074,16 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
           </p>
         )}
         <div className="flex items-end gap-2">
+          <button
+            type="button"
+            disabled={blocked || !canSend}
+            onClick={() => setAttaching(true)}
+            aria-haspopup="dialog"
+            aria-label={t("guild.rich.attach")}
+            className={`inline-flex size-11 shrink-0 items-center justify-center rounded-lg border border-zinc-300 text-xl hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800 ${FOCUS}`}
+          >
+            <span aria-hidden="true">＋</span>
+          </button>
           <textarea
             ref={area}
             data-composer
@@ -1133,6 +1168,16 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
         {slowHint && <p className="mt-1 text-xs text-muted">{t("guild.chan.slowMode", { seconds: slow })}</p>}
       </form>
       <Suspense fallback={null}>
+        {attaching && channelId && (
+          <AttachSheet
+            channelId={channelId}
+            onSend={sendRich}
+            onClose={() => {
+              setAttaching(false);
+              area.current?.focus();
+            }}
+          />
+        )}
         {modDelete && channelId && (
           <ModDeleteDialog
             channelId={channelId}

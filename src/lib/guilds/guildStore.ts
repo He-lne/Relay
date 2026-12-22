@@ -797,7 +797,8 @@ function announce(guildId: string, m: GuildMessage): void {
       const r = ring;
       if (!r) return null;
       if (!r.hasCurrentKey(m.channelId)) await r.load(m.channelId).catch(() => {});
-      return r.decrypt(m.channelId, m);
+      const plain = await r.decrypt(m.channelId, m);
+      return plain === null || !plain.startsWith("<rx:") ? plain : (await import("./rich")).richPreview(plain);
     },
     onClick: () => void openChannel(m.channelId),
   }).catch(() => {});
@@ -829,6 +830,8 @@ export async function sendMessage(
   text: string,
   replyTo: number | null = null,
   mentions?: MessageMentions,
+  /** Disappearing message: the server deletes it after this many seconds. Never queued offline (the timer must start). */
+  ttl?: number,
 ): Promise<void> {
   const guildId = state.activeGuild;
   if (!guildId || !ring) return;
@@ -839,9 +842,17 @@ export async function sendMessage(
   const { body, epoch, clientId } = enc;
   let sent: GuildMessage;
   try {
-    sent = await guildApi.send(guildId, channelId, { body, epoch, clientId, replyTo, mentions });
+    sent = await guildApi.send(guildId, channelId, {
+      body,
+      epoch,
+      clientId,
+      replyTo,
+      mentions,
+      ...(ttl ? { ttl } : {}),
+    });
   } catch (e) {
     // No connection: keep the already encrypted message in the outbox; it goes out when we are back (plaintext is never queued).
+    if ((e as { status?: number }).status === 0 && ttl) throw new Error(translateDynamic("guild.rich.offlineTtl"));
     if ((e as { status?: number }).status === 0) return queueSend(guildId, channelId, text, enc, replyTo, mentions);
     throw e;
   }
@@ -852,6 +863,10 @@ export async function sendMessage(
   if (!list.some((x) => x.id === shown.id || x.clientId === shown.clientId))
     set({ messages: { ...state.messages, [channelId]: [...list, shown].slice(-MAX_LIVE_MESSAGES) } });
 }
+
+/** Runs `f` with the open server and its keys (attachments live in their own lazy module). */
+export const withRing = <T>(f: (guildId: string, r: Keyring) => Promise<T>): Promise<T> =>
+  state.activeGuild && ring ? f(state.activeGuild, ring) : Promise.reject(new Error("Not connected."));
 
 /** Re-encrypts with the channel's current key (the message keeps its clientId, which is bound into the ciphertext). */
 export async function editMessage(channelId: string, id: number, text: string): Promise<void> {

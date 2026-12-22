@@ -80,5 +80,18 @@ const fr: Record<string, string> = {
   "appearance.device.copied": "Diagnostic copié.",
   "appearance.device.copyFailed": "Copie automatique impossible. Copiez le texte ci-dessous à la main.",
   "appearance.device.manual": "Diagnostic",
+  "appearance.more": "Plus d'options",
+  "appearance.moreHint": "Styles clair et sombre, bulles, formes, outils",
+  "appearance.wall.live": "Fonds animés",
+  "appearance.wall.mine": "Votre image",
+  "appearance.wall.choose": "Choisir une image",
+  "appearance.wall.useMine": "Utiliser mon image",
+  "appearance.wall.remove": "Supprimer mon image",
+  "appearance.wall.off": "Aucun fond personnalisé",
+  "appearance.wall.tooBig": "Cette image dépasse 12 Mo.",
+  "appearance.wall.badType": "Choisissez une image PNG, JPEG, WebP ou GIF.",
+  "appearance.wall.dim": "Couche de lisibilité : {n} %",
+  "appearance.wall.blur": "Flou : {n} px",
+  "appearance.wall.note": "Uniquement sur cet appareil. Votre image n'est jamais envoyée.",
 };
 export default fr;

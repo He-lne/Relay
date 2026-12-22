@@ -847,3 +847,166 @@ samp,
 :root[data-code="courier"] {
   --code-font: "Courier New", Courier, monospace;
 }
+
+/* Built-in stickers: motion is decoration only and stops for people who ask for less. */
+@keyframes relay-st-bounce {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8%);
+  }
+}
+@keyframes relay-st-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes relay-st-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.12);
+  }
+}
+@keyframes relay-st-wiggle {
+  0%,
+  100% {
+    transform: rotate(-6deg);
+  }
+  50% {
+    transform: rotate(6deg);
+  }
+}
+@keyframes relay-st-float {
+  0%,
+  100% {
+    transform: translateY(3%);
+  }
+  50% {
+    transform: translateY(-5%);
+  }
+}
+.relay-st-bounce {
+  animation: relay-st-bounce 1.4s ease-in-out infinite;
+}
+.relay-st-spin {
+  animation: relay-st-spin 6s linear infinite;
+}
+.relay-st-pulse {
+  animation: relay-st-pulse 1.6s ease-in-out infinite;
+}
+.relay-st-wiggle {
+  animation: relay-st-wiggle 1.2s ease-in-out infinite;
+}
+.relay-st-float {
+  animation: relay-st-float 2.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  [class*="relay-st-"] {
+    animation: none;
+  }
+}
+
+/* Live profile banners: slow, subtle motion that stops for people who ask for less. */
+@keyframes banner-flow {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+@keyframes banner-pulse {
+  0%,
+  100% {
+    filter: saturate(1) brightness(1);
+  }
+  50% {
+    filter: saturate(1.4) brightness(1.15);
+  }
+}
+@keyframes banner-shimmer {
+  0% {
+    background-position: 0% 0%;
+  }
+  100% {
+    background-position: 200% 0%;
+  }
+}
+.banner-flow {
+  animation: banner-flow 10s ease-in-out infinite;
+}
+.banner-pulse {
+  animation:
+    banner-flow 16s ease-in-out infinite,
+    banner-pulse 3s ease-in-out infinite;
+}
+.banner-shimmer {
+  animation: banner-shimmer 5s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .banner-live {
+    animation: none;
+  }
+}
+
+/* Your own wallpaper (this device only): picture or live gradient behind chats and servers, under a readable scrim. */
+@keyframes wall-flow {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+html[data-wall] .chat-wall,
+html[data-wall] .server-wall {
+  position: relative;
+  isolation: isolate;
+}
+html[data-wall] .chat-wall::before,
+html[data-wall] .server-wall::before {
+  content: "";
+  position: absolute;
+  inset: -24px;
+  z-index: -2;
+  pointer-events: none;
+  background: var(--wall-bg) center / cover;
+  filter: blur(var(--wall-blur, 0px));
+}
+html[data-wall="live"] .chat-wall::before,
+html[data-wall="live"] .server-wall::before {
+  background-size: 300% 300%;
+  animation: wall-flow 40s ease-in-out infinite;
+}
+html[data-wall] .chat-wall::after,
+html[data-wall] .server-wall::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: color-mix(in oklab, var(--wall-surface, #fff) var(--wall-dim, 55%), transparent);
+}
+html.dark[data-wall] {
+  --wall-surface: #18181b;
+}
+html[data-wall] .chat-wall {
+  background-image: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-wall="live"] .chat-wall::before,
+  html[data-wall="live"] .server-wall::before {
+    animation: none;
+  }
+}

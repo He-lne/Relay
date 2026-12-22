@@ -194,7 +194,14 @@ export const guildApi = {
   send: (
     id: string,
     channelId: string,
-    b: { body: string; epoch: number; clientId: string; replyTo?: number | null; mentions?: MessageMentions },
+    b: {
+      body: string;
+      epoch: number;
+      clientId: string;
+      replyTo?: number | null;
+      mentions?: MessageMentions;
+      ttl?: number;
+    },
   ) =>
     request<{ message: GuildMessage }>(`${g(id)}/channels/${channelId}/messages`, body("POST", b)).then(
       (r) => r.message,

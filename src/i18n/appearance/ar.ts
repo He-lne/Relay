@@ -77,5 +77,18 @@ const ar: Record<string, string> = {
   "appearance.device.copied": "تم نسخ التشخيص.",
   "appearance.device.copyFailed": "تعذّر النسخ تلقائياً. انسخ النص أدناه يدوياً.",
   "appearance.device.manual": "التشخيص",
+  "appearance.more": "خيارات إضافية",
+  "appearance.moreHint": "الأنماط الفاتحة والداكنة والفقاعات والأشكال والأدوات",
+  "appearance.wall.live": "خلفيات متحركة",
+  "appearance.wall.mine": "صورتك الخاصة",
+  "appearance.wall.choose": "اختر صورة",
+  "appearance.wall.useMine": "استخدم صورتي",
+  "appearance.wall.remove": "احذف صورتي",
+  "appearance.wall.off": "بدون خلفية مخصصة",
+  "appearance.wall.tooBig": "هذه الصورة أكبر من 12 ميغابايت.",
+  "appearance.wall.badType": "اختر صورة PNG أو JPEG أو WebP أو GIF.",
+  "appearance.wall.dim": "طبقة الوضوح: {n}%",
+  "appearance.wall.blur": "التمويه: {n}px",
+  "appearance.wall.note": "على هذا الجهاز فقط. لا تُرفع صورتك أبدًا.",
 };
 export default ar;

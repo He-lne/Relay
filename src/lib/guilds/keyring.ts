@@ -118,6 +118,19 @@ export class Keyring {
     return e !== undefined && this.keys.has(this.slot(channelId, e));
   }
 
+  /** The key attachments are sealed with (the current epoch's), or throws while we wait for it. */
+  currentKey(channelId: string): { epoch: number; key: Uint8Array } {
+    const epoch = this.current.get(channelId);
+    const key = epoch === undefined ? undefined : this.keys.get(this.slot(channelId, epoch));
+    if (epoch === undefined || !key) throw new Error("Waiting for the channel key.");
+    return { epoch, key };
+  }
+
+  /** The key of one epoch, or undefined when this person never received it. */
+  keyAt(channelId: string, epoch: number): Uint8Array | undefined {
+    return this.keys.get(this.slot(channelId, epoch));
+  }
+
   currentEpoch(channelId: string): number | undefined {
     return this.current.get(channelId);
   }
@@ -129,9 +142,7 @@ export class Keyring {
     /** Edits reuse the message's original clientId, because it is bound into the ciphertext. */
     reuseClientId?: string,
   ): Promise<{ body: string; epoch: number; clientId: string }> {
-    const epoch = this.current.get(channelId);
-    const key = epoch === undefined ? undefined : this.keys.get(this.slot(channelId, epoch));
-    if (epoch === undefined || !key) throw new Error("Waiting for the channel key.");
+    const { epoch, key } = this.currentKey(channelId);
     const clientId = reuseClientId ?? crypto.randomUUID();
     const body = await encryptMessage(key, text, {
       guildId: this.guildId,

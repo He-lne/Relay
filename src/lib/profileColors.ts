@@ -17,3 +17,10 @@ export function legibleOn(color: string | null | undefined, surface: string, fal
   const c = normalizeHex(color);
   return c && contrastRatio(c, safeHex(surface, "#ffffff")) >= min ? c : fallback;
 }
+
+/** Black or white, whichever keeps the best worst-case contrast over every stop of a gradient. */
+export function readableOnAll(colors: string[]): "#000000" | "#ffffff" {
+  const cs = colors.map((c) => safeHex(c, DEFAULT_BANNER));
+  const worst = (ink: string) => Math.min(...cs.map((c) => contrastRatio(c, ink)));
+  return worst("#ffffff") >= worst("#000000") ? "#ffffff" : "#000000";
+}

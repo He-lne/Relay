@@ -11,6 +11,8 @@ Docs: [ARCHITECTURE](docs/ARCHITECTURE.md) · [SECURITY](docs/SECURITY.md) · [D
 - **Servers** with text and voice channels, categories, roles with permission bits, per-channel overrides, invites with expiry and limits, join rules, bans, timeouts, nicknames, profiles (pronouns, status, banner)
 - **Every server message is end-to-end encrypted** (AES-256-GCM, a key per channel that rotates when someone leaves); the server stores ciphertext only. Search, drafts and the offline cache are local, and sealed when an app passcode is set
 - Markdown, mentions (@user, @role, @everyone), replies, pins, reactions, slash commands, slow mode, unread and mention badges
+- **Photos and GIFs** (sealed on your device before upload), **48 built-in animated stickers** in 4 packs plus your own stickers and a personal GIF library (kept on your device), **polls** (votes are encrypted reactions), **disappearing messages** (the server deletes them on a timer) and **view once** messages and pictures
+- **Live profile banners** (10 animated gradients, or your own two colours with flow, pulse or shimmer) and **personal wallpapers** for chats and servers (your own picture or a live gradient, with blur and readability controls; stays on your device)
 - **Voice, video and screenshare** through the Cloudflare Realtime SFU (up to 10 in a voice channel), with a per-day egress meter that cuts video before the free quota runs out. Voice is encrypted in transit, not end to end
 - **Moderation:** audit log, reports, automod (word, link, mention-spam, raid rules), bulk delete, timeouts, bans
 - **Webhooks and bots** (plaintext posts, clearly marked): [docs/BOT_API.md](docs/BOT_API.md)
@@ -19,7 +21,7 @@ Docs: [ARCHITECTURE](docs/ARCHITECTURE.md) · [SECURITY](docs/SECURITY.md) · [D
 
 ## Not included (decided, not forgotten)
 
-Stickers, GIF picker, server polls, link embeds, scheduled messages and reminders in servers, view-once and disappearing messages in servers, custom emoji, syntax highlighting, custom fonts, scheduled themes, wallpapers per server, saved replies, translate, shortcut editor, animated avatars, end-to-end encrypted voice (SFrame), background blur, simulcast, outbound webhooks, bots that read messages, an Android APK and a Windows installer. See docs/BLOCKED.md.
+Link previews (on purpose: they would reveal your IP to other sites), scheduled messages and reminders in servers, custom server emoji, syntax highlighting, custom fonts, scheduled themes, wallpapers per server, saved replies, translate, shortcut editor, animated avatars, end-to-end encrypted voice (SFrame), background blur, simulcast, outbound webhooks, bots that read messages, an Android APK and a Windows installer. See docs/BLOCKED.md.
 
 ## Features
 

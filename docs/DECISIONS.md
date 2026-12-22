@@ -218,3 +218,14 @@
 - The D1 `LIMIT 1000` on blocks in the members list is a guard; a person with more blocks than that sees extras for the rest.
 - Production dependencies pinned exactly; `npm audit fix` applied (dev chain ws -> miniflare -> wrangler).
 - DEPLOY.md recommends deleting and recreating the D1 database for the wipe (one step, nothing left behind), with DROP TABLE as the alternative.
+
+## 2026-12-22: stickers, GIFs, polls, view once, live banners, wallpapers
+
+- **One envelope for rich messages.** A poll, sticker, picture or view-once message is ordinary end-to-end encrypted text that starts with `<rx:BASE64URL(JSON)>` (src/lib/guilds/rich.ts). The server needed no new message type; older apps show the raw text. Payloads are validated strictly when read.
+- **Poll votes are reactions** (the number emoji 1 to 10). The server never learns the question, the options or who voted. Cost: the end time and "one answer" rule are enforced by the app only.
+- **Pictures** are sealed with the channel key (AES-GCM, bound to the upload id, channel and epoch) and stored as ciphertext in R2 through the existing media routes (shared/crypto/blob.ts). The token carries the epoch the file was sealed under.
+- **No outside GIF service.** GIFs come from your own library (IndexedDB on the device). A Giphy or Tenor search would need your API key and would leak search terms; add it later only if you want that trade.
+- **Disappearing messages are server-side** (`expiry` table in the Guild object, deleted by the alarm). Never queued offline, because the timer has to start when the server receives them. View once also gets a one-day server timer.
+- **Banners** are a short validated string in `banner_color` (shared/banner.ts), so no CSS can be injected. **Wallpapers** are local to the device (a picture is never uploaded).
+- **Appearance** shows mode, one colour palette (sets the app and bubble colour together) and wallpapers by default; the old light and dark styles, bubble gradients, shapes and tools sit under "More options".
+- Initial JS budget raised from 520 to 524 kB raw and 155.5 to 157.5 kB gzip (target is still 180 kB gzip).

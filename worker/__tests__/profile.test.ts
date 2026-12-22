@@ -12,6 +12,21 @@ beforeEach(async () => {
 const DAY = 24 * 60 * 60 * 1000;
 const patch = (c: Parameters<typeof api>[0], body: unknown) => api(c, "PATCH", "/api/account", body);
 
+describe("live banners", () => {
+  it("stores the allowed forms, shows them to others and refuses anything else", async () => {
+    const a = await register("alice");
+    const b = await register("bobby");
+    for (const v of ["live:aurora", "live:sunset:shimmer", "live:#112233:#445566:pulse"]) {
+      const r = await patch(a, { bannerColor: v });
+      expect(r.status, v).toBe(200);
+      expect(r.body.user.bannerColor).toBe(v);
+    }
+    expect((await api(b, "GET", `/api/users/${a.userId}`)).body.profile.bannerColor).toBe("live:#112233:#445566:pulse");
+    for (const bad of ["live:nope", "live:aurora:spin", "live:#112233:url(x)", "live:__proto__", "x".repeat(41)])
+      expect((await patch(a, { bannerColor: bad })).status, bad).toBe(400);
+  });
+});
+
 describe("profile PATCH /api/account", () => {
   it("stores the new fields and returns them on me and on the profile card", async () => {
     const a = await register("alice");

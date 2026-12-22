@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { useDynamicT } from "../../i18n/core";
-import { DEFAULT_BANNER, legibleOn, readableOn, safeHex } from "../../lib/profileColors";
+import { bannerStyle, parseBanner } from "../../../shared/banner";
+import { DEFAULT_BANNER, legibleOn, readableOnAll } from "../../lib/profileColors";
 
 export interface ProfileViewProps {
   bannerColor?: string | null;
@@ -26,19 +27,21 @@ export interface ProfileViewProps {
  */
 export function ProfileView(p: ProfileViewProps) {
   const t = useDynamicT();
-  const banner = safeHex(p.bannerColor, DEFAULT_BANNER);
+  const parsed = parseBanner(p.bannerColor) ?? { kind: "solid" as const, color: DEFAULT_BANNER };
+  const banner = bannerStyle(parsed);
+  const bannerInk = readableOnAll(parsed.kind === "solid" ? [parsed.color] : parsed.colors);
   const surface = p.dark ? "#18181b" : "#ffffff";
   const accent = legibleOn(p.accent, surface, p.dark ? "#a5b4fc" : "#4338ca", 3);
   return (
     <div className="overflow-hidden rounded-2xl bg-white text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100">
       <div
-        className="flex h-16 items-start justify-start px-4 pt-2"
-        style={{ background: banner }}
+        className={"flex h-16 items-start justify-start px-4 pt-2 " + banner.className}
+        style={{ background: banner.background, backgroundSize: banner.size }}
         data-testid="profile-banner"
       >
         {p.pronouns && (
           // Text on the banner takes whichever of black and white reads better on that colour (at least 4.5:1).
-          <span className="text-xs font-semibold" style={{ color: readableOn(banner) }} data-testid="profile-pronouns">
+          <span className="text-xs font-semibold" style={{ color: bannerInk }} data-testid="profile-pronouns">
             {p.pronouns}
           </span>
         )}

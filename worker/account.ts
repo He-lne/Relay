@@ -1,4 +1,5 @@
 import { frag, joinFrags, sql, type Frag } from "./sql";
+import { cleanBanner } from "../shared/banner";
 import {
   isBubbleStyle,
   isAccentColor,
@@ -73,7 +74,7 @@ const profileBody = object({
   statusEmoji: optionalNullable(string(64, { raw: true })),
   statusExpiresAt: optionalNullable(int(0, Number.MAX_SAFE_INTEGER)),
   pronouns: optionalNullable(string(PROFILE_LIMITS.pronounsMax * 4, { raw: true })),
-  bannerColor: optionalNullable(string(16, { raw: true })),
+  bannerColor: optionalNullable(string(40, { raw: true })),
   profileAccent: optionalNullable(string(16, { raw: true })),
   settings: optionalNullable(anyValue),
 });
@@ -155,10 +156,11 @@ async function updateProfile(request: Request, env: Env, me: User): Promise<Resp
   ] as const) {
     const v = body[key];
     if (v === undefined) continue;
-    const hex = v === null || v === "" ? null : cleanHex(v);
-    if (v !== null && v !== "" && !hex) bad("Colors must be hex like #aabbcc.");
+    const clean = v === null || v === "" ? null : key === "bannerColor" ? cleanBanner(v) : cleanHex(v);
+    if (v !== null && v !== "" && !clean)
+      bad(key === "bannerColor" ? "That banner is not allowed." : "Colors must be hex like #aabbcc.");
     sets.push(col);
-    binds.push(hex);
+    binds.push(clean);
   }
   if (body.settings !== undefined && body.settings !== null) {
     if (typeof body.settings !== "object" || Array.isArray(body.settings))

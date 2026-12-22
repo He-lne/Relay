@@ -1,4 +1,5 @@
 import { settingsStore } from "../settingsStore";
+import { richPreview } from "./rich";
 import type { MessageMentions } from "../../../shared/types/guilds";
 import type { IndexedMessage } from "./searchQuery";
 import { hasPasscode } from "../passcode";
@@ -189,7 +190,7 @@ export class SearchIndex {
         channelId,
         id: m.id,
         authorId: m.authorId,
-        text: m.text,
+        text: richPreview(m.text),
         createdAt: m.createdAt,
         mentions: m.mentions,
       }));

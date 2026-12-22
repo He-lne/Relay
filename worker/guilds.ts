@@ -56,6 +56,7 @@ const sendBody = object({
   epoch: int(1, 1_000_000),
   clientId: string(64, { min: 8 }),
   replyTo: optional(int(1, Number.MAX_SAFE_INTEGER)),
+  ttl: optional(int(10, 7 * 86_400)),
   mentions: optional(object({ users: array(uuid, 10), roles: array(uuid, 5), everyone: bool() })),
 });
 const editBody = object({ body: string(32_100, { raw: true, min: 1 }), epoch: int(1, 1_000_000) });
@@ -310,6 +311,7 @@ export async function routeGuilds(request: Request, env: Env, url: URL): Promise
               body: b.body,
               epoch: b.epoch,
               clientId: b.clientId,
+              ttl: b.ttl,
               replyTo: b.replyTo ?? null,
               mentions: b.mentions,
             }),
