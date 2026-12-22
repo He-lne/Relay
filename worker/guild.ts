@@ -1,6 +1,16 @@
 import { DurableObject } from "cloudflare:workers";
 import { E2E_RE } from "../shared/types";
 import {
+  CHANNEL_TYPES,
+  type ChannelInfo,
+  type ChannelType,
+  type GuildMessage,
+  type NewChannel,
+  type SealInput,
+  type SealRow,
+  type Structure,
+} from "../shared/types/guilds";
+import {
   ALL,
   can,
   canEditRole,
@@ -27,67 +37,8 @@ import {
 import type { Env } from "./env";
 import { addUsage, exceeded } from "./usage";
 
-export const CHANNEL_TYPES = ["text", "announcement", "forum", "voice"] as const;
-export type ChannelType = (typeof CHANNEL_TYPES)[number];
-
-export interface ChannelInfo {
-  id: string;
-  name: string;
-  position: number;
-  categoryId: string | null;
-  type: ChannelType;
-  topic: string;
-  isPrivate: boolean;
-  /** The channel key epoch messages must use right now. */
-  epoch: number;
-  lastReadId: number;
-  unread: number;
-}
-
-/** A channel key sealed to one member (built and signed in the sender's browser; the server never sees the key). */
-export interface SealInput {
-  recipient: string;
-  sealed: string;
-  uploader: string;
-  sig: string;
-}
-export interface SealRow {
-  epoch: number;
-  sealed: string;
-  uploader: string;
-  sig: string;
-}
-
-export interface NewChannel {
-  /** Chosen by the creator's browser, because the key seals are signed over it. */
-  id: string;
-  name: string;
-  type: ChannelType;
-  categoryId: string | null;
-  topic: string;
-  isPrivate: boolean;
-  seals: SealInput[];
-}
-
-export interface Structure {
-  me: { perms: number; roleIds: string[]; isOwner: boolean };
-  channels: ChannelInfo[];
-  categories: { id: string; name: string; position: number }[];
-  roles: { id: string; name: string; color: string | null; position: number; perms: number }[];
-}
-
-export interface GuildMessage {
-  id: number;
-  channelId: string;
-  authorId: string;
-  body: string;
-  replyTo: number | null;
-  createdAt: number;
-  editedAt: number | null;
-  reactions: Record<string, string[]>;
-  epoch: number;
-  clientId: string;
-}
+export { CHANNEL_TYPES };
+export type { ChannelInfo, ChannelType, GuildMessage, NewChannel, SealInput, SealRow, Structure };
 
 export const GUILD_LIMITS = { channels: 50, channelName: 40, reactionKinds: 20, page: 100, burst: 8 } as const;
 const REFILL_MS = 1000;
@@ -532,6 +483,12 @@ export class Guild extends DurableObject<Env> {
         sig: r.sig as string,
       }));
     return { epoch, keys };
+  }
+
+  /** Everyone who can see the channel (what a rotation has to seal for). */
+  viewerIds(userId: string, channelId: string): string[] {
+    this.viewChannel(userId, channelId);
+    return viewers(this.sql, channelId);
   }
 
   /** People who can see the channel but hold no key for its current epoch yet (a member's client seals for them). */
@@ -1163,6 +1120,7 @@ const RPC_METHODS = [
   "overrides",
   "getKeys",
   "keyless",
+  "viewerIds",
   "putSeals",
   "rotate",
   "send",

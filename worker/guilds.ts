@@ -290,6 +290,7 @@ export async function routeGuilds(request: Request, env: Env, url: URL): Promise
       return json({ lastReadId: await call(() => stub.markRead(me.id, channelId, b.messageId)) });
     }
     if (sub === "/keys" && m === "GET") return json(await call(() => stub.getKeys(me.id, channelId)));
+    if (sub === "/viewers" && m === "GET") return json({ users: await call(() => stub.viewerIds(me.id, channelId)) });
     if (sub === "/keyless" && m === "GET") return json({ users: await call(() => stub.keyless(me.id, channelId)) });
     if (sub === "/keys" && m === "POST") {
       const b = await readBody(request, putKeysBody, 100_000);

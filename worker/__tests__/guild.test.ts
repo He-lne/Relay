@@ -1,14 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { api, authKeyFor, db, newClient, PASSWORD } from "./helpers";
-import {
-  addToGuild,
-  makeGuild,
-  openSocket,
-  read,
-  registerMember,
-  say,
-  type TestGuild,
-} from "./guild-helpers";
+import { addToGuild, makeGuild, openSocket, read, registerMember, say, type TestGuild } from "./guild-helpers";
 
 beforeEach(async () => {
   await db.batch([
