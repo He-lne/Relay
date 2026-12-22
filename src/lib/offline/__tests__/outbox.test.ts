@@ -149,3 +149,14 @@ describe("outbox", () => {
     expect(a).toBe(b);
   });
 });
+
+describe("outbox storage failure", () => {
+  it("maps a quota error to an OutboxError so the composer keeps the typed text", async () => {
+    const failing = new MemoryBackend();
+    failing.put = async () => {
+      throw new DOMException("full", "QuotaExceededError");
+    };
+    const b = new Outbox(failing, "u1");
+    await expect(b.add(item(1))).rejects.toMatchObject({ reason: "storage" });
+  });
+});

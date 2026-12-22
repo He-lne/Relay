@@ -14,7 +14,6 @@ const fr: Record<string, string> = {
   "pwa.install.body": "Ajoutez Relay à votre appareil pour y accéder rapidement, dans sa propre fenêtre.",
   "pwa.install.action": "Installer",
   "pwa.install.later": "Pas maintenant",
-  "pwa.install.iosBody": "Sur iPhone ou iPad, touchez le bouton Partager, puis choisissez Sur l'écran d'accueil.",
   "pwa.install.iosDone": "Compris",
   "pwa.offline.banner":
     "Vous êtes hors ligne. Les messages enregistrés s'affichent. Ceux que vous envoyez partiront au retour de la connexion.",
@@ -61,8 +60,6 @@ const fr: Record<string, string> = {
   "pwa.about.updateReady": "Une nouvelle version est prête. Utilisez le bouton Mettre à jour pour recharger.",
   "pwa.about.checkFailed": "Vérification impossible pour le moment.",
   "pwa.about.cache": "Messages enregistrés sur cet appareil",
-  "pwa.about.cacheValue": "{rows} messages, environ {size}",
-  "pwa.about.outbox": "{count} en attente d'envoi",
   "pwa.about.passcodeNote":
     "Les messages enregistrés sont du texte chiffré. Avec un code de verrouillage, ils sont verrouillés avec. Un code court décourage l'accès occasionnel, pas un attaquant déterminé.",
   "pwa.about.clear": "Effacer les données hors ligne",
@@ -71,8 +68,6 @@ const fr: Record<string, string> = {
   "pwa.about.installed": "Relay est installé sur cet appareil.",
   "pwa.about.installHelp": "Ajoutez Relay à votre appareil pour un accès rapide et une fenêtre dédiée.",
   "pwa.about.installBtn": "Installer",
-  "pwa.about.installIos":
-    "Sur iPhone ou iPad, touchez Partager puis Sur l'écran d'accueil. Les autres navigateurs proposent l'installation dans leur menu.",
   "pwa.about.push": "Notifications push",
   "pwa.about.changelog": "Voir les changements",
   "pwa.share.title": "Envoyer vers un salon",
@@ -87,5 +82,51 @@ const fr: Record<string, string> = {
   "pwa.share.failed": "Envoi impossible. Réessayez.",
   "pwa.share.sent": "Envoyé.",
   "pwa.share.server": "Serveur",
+  "pwa.install.iosBody":
+    "Sur iPhone ou iPad, touchez l'icône Partager (un carré avec une flèche vers le haut), puis choisissez Sur l'écran d'accueil.",
+  "pwa.install.iosIcon": "Icône Partager",
+  "pwa.about.installIos":
+    "Sur iPhone ou iPad, touchez l'icône Partager (un carré avec une flèche vers le haut), puis Sur l'écran d'accueil. Les autres navigateurs proposent l'installation dans leur menu.",
+  "pwa.about.cacheValue_one": "{count} message, environ {size}",
+  "pwa.about.cacheValue_many": "{count} messages, environ {size}",
+  "pwa.about.cacheValue_other": "{count} messages, environ {size}",
+  "pwa.about.outbox_one": "{count} message en attente d'envoi",
+  "pwa.about.outbox_many": "{count} messages en attente d'envoi",
+  "pwa.about.outbox_other": "{count} messages en attente d'envoi",
+  "pwa.about.clearTitle": "Effacer les données hors ligne ?",
+  "pwa.about.clearConfirm":
+    "La copie enregistrée des messages sur cet appareil est supprimée. Les messages écrits mais pas encore envoyés sont conservés. Vous pourrez les relire hors ligne après avoir ouvert chaque discussion en ligne.",
+  "pwa.about.clearFailed": "Impossible d'effacer les données hors ligne. Réessayez.",
+  "pwa.about.worker.loading": "Vérification...",
+  "pwa.about.on": "Activées",
+  "pwa.about.off": "Désactivées",
+  "pwa.about.newTab": "(s'ouvre dans un nouvel onglet)",
+  "pwa.outbox.storage":
+    "Il n'y a plus de place sur cet appareil pour garder ce message. Libérez de l'espace et réessayez.",
+  "pwa.outbox.deleteConfirm": "Supprimer ce message non envoyé ?",
+  "pwa.outbox.keep": "Garder",
+  "pwa.outbox.deleted": "Message non envoyé supprimé.",
+  "pwa.outbox.retrying": "Nouvel essai d'envoi.",
+  "pwa.offline.back": "Vous êtes de nouveau en ligne.",
+  "pwa.notice.missing":
+    "Cette conversation n'est pas disponible. Elle a peut-être été supprimée, ou vous n'en faites plus partie.",
+  "pwa.notice.dismiss": "Fermer",
+  "pwa.push.iosInstall":
+    "Sur iPhone ou iPad, ajoutez d'abord Relay à l'écran d'accueil (Partager, puis Sur l'écran d'accueil). Les notifications push fonctionnent à partir de là.",
+  "pwa.push.checking": "Vérification de la prise en charge des notifications push...",
+  "pwa.devices.removed": "Appareil supprimé.",
+  "pwa.devices.retry": "Réessayer",
+  "pwa.devices.loading": "Chargement des appareils",
+  "pwa.devices.service.google": "Google",
+  "pwa.devices.service.mozilla": "Mozilla",
+  "pwa.devices.service.windows": "Windows",
+  "pwa.devices.service.apple": "Apple",
+  "pwa.devices.service.other": "Autre service",
+  "pwa.share.loadFailed": "Impossible de charger vos serveurs. Vérifiez votre connexion et réessayez.",
+  "pwa.share.retry": "Réessayer",
+  "pwa.share.noChannels": "Ce serveur n'a aucun salon textuel où partager. Choisissez un autre serveur.",
+  "pwa.share.previewLabel": "Contenu partagé",
+  "pwa.share.loading": "Chargement de vos serveurs",
+  "pwa.offline.short": "Vous êtes hors ligne",
 };
 export default fr;

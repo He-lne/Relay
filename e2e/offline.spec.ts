@@ -116,8 +116,18 @@ test("offline: a queued message can be deleted before it is ever sent", async ({
   await composer.press("Enter");
   const row = page.locator("article", { hasText: "never sent" });
   await expect(row.locator("[data-pending]")).toBeVisible();
-  await row.getByRole("button", { name: "Delete this unsent message" }).click();
+  const del = row.getByRole("button", { name: "Delete this unsent message" });
+  await del.click();
+  // Deleting asks first: the message is still there, and Keep puts focus back on Delete.
+  await expect(row.getByText("Delete this unsent message?")).toBeVisible();
+  await expect(row.getByRole("button", { name: "Keep" })).toBeFocused();
+  await row.getByRole("button", { name: "Keep" }).click();
+  await expect(row.locator("[data-pending]")).toBeVisible();
+  await expect(del).toBeFocused();
+  await del.click();
+  await row.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(row).toHaveCount(0);
+  await expect(composer).toBeFocused(); // focus never falls to the page
   await context.setOffline(false);
   await page.waitForTimeout(1500);
   expect((await serverMessages(page)).count).toBe(1);
@@ -216,7 +226,16 @@ test.describe("settings: Notifications and About", () => {
       timeout: 15_000,
     });
     await expect(page.getByTestId("about-cache")).toContainText("messages");
-    await about.getByRole("button", { name: "Clear offline data" }).click();
+    const clearBtn = about.getByRole("button", { name: "Clear offline data" });
+    await clearBtn.click();
+    const confirm = page.getByRole("dialog", { name: "Clear offline data?" });
+    await expect(confirm).toContainText("Messages you wrote but haven't sent yet are kept");
+    await expect(about.getByText("Offline data cleared.")).toHaveCount(0); // nothing happens until confirmed
+    await page.keyboard.press("Escape");
+    await expect(confirm).toHaveCount(0);
+    await expect(clearBtn).toBeFocused();
+    await clearBtn.click();
+    await confirm.getByRole("button", { name: "Clear offline data" }).click();
     await expect(about.getByText("Offline data cleared.")).toBeVisible();
     expect(await auditSurface(about)).toEqual([]);
     expect(await noOverflow(page)).toBe(true);
@@ -241,4 +260,83 @@ test.describe("settings: Notifications and About", () => {
     expect(await noOverflow(page)).toBe(true);
     expect(await auditSurface(dialog.locator("section").first())).toEqual([]);
   });
+});
+
+/** From a channel, back to the channel list (phones show one pane at a time). */
+const toChannelList = async (page: Page) => {
+  const back = page.getByRole("button", { name: "Back to channels" }).first();
+  if (await back.isVisible()) await back.click();
+};
+
+test("deep link: tapping the same notification again reopens that channel after moving elsewhere", async ({ page }) => {
+  await inChannel(page, "deeptwice");
+  const { guildId, channelId } = await serverMessages(page);
+  await toChannelList(page);
+  await page.getByRole("button", { name: "Offline Server menu" }).click();
+  await page.getByRole("menuitem", { name: "Create channel" }).click();
+  await page.getByLabel("Channel name").fill("second");
+  await page.getByRole("dialog").getByRole("button", { name: "Create", exact: true }).click();
+  const tap = () =>
+    page.evaluate(
+      async ([mod, g, c]) =>
+        (await import(/* @vite-ignore */ mod)).setDeepLink({ kind: "guild", guildId: g, channelId: c }),
+      ["/src/lib/deepLink.ts", guildId, channelId],
+    );
+  await tap();
+  await expect(page.getByPlaceholder("Message #general")).toBeVisible({ timeout: 15_000 });
+  // Move to the other channel, then tap the very same notification again: it has to open #general again.
+  await toChannelList(page);
+  await page
+    .getByRole("button", { name: /second/ })
+    .first()
+    .click();
+  await expect(page.getByPlaceholder("Message #second")).toBeVisible();
+  await tap();
+  await expect(page.getByPlaceholder("Message #general")).toBeVisible({ timeout: 15_000 });
+});
+
+test("share picker: choosing another server swaps its channels at once and Continue lands in that server", async ({
+  page,
+}) => {
+  await inChannel(page, "sharesw");
+  await toChannelList(page);
+  await page.getByRole("button", { name: "Add a server" }).first().click();
+  await page.getByLabel(/name/i).first().fill("Second Server");
+  await page
+    .getByRole("button", { name: /Create/ })
+    .last()
+    .click();
+  await expect.poll(() => page.evaluate(async () => (await (await fetch("/api/guilds")).json()).guilds.length)).toBe(2);
+  const ids = await page.evaluate(async () => {
+    const gs = (await (await fetch("/api/guilds")).json()).guilds as { id: string; name: string }[];
+    const out: Record<string, string> = {};
+    for (const g of gs) {
+      const st = (await (await fetch(`/api/guilds/${g.id}/structure`)).json()).structure;
+      out[g.name] = st.channels[0].id;
+    }
+    return { out, gs };
+  });
+  const shareId = await page.evaluate(async (mod) => {
+    const { idb } = await import(/* @vite-ignore */ mod);
+    const id = crypto.randomUUID();
+    await idb().put("share", [
+      { id, createdAt: Date.now(), title: "", text: "shared into the second server", url: "", files: [] },
+    ]);
+    return id;
+  }, "/src/lib/offline/db.ts");
+  await page.goto(`/?share=${shareId}`);
+  const picker = page.getByRole("dialog", { name: "Send to a channel" });
+  await expect(picker).toBeVisible({ timeout: 20_000 });
+  await expect(picker.getByRole("heading", { name: "Send to a channel" })).toBeFocused();
+  expect(await auditSurface(picker)).toEqual([]);
+  const server = picker.getByLabel("Server");
+  const channel = picker.getByLabel("Channel");
+  await expect(channel).toBeEnabled();
+  const first = await channel.inputValue();
+  await server.selectOption({ label: "Second Server" });
+  await expect(channel).toBeEnabled();
+  await expect.poll(() => channel.inputValue()).toBe(ids.out["Second Server"]);
+  expect(first).not.toBe(ids.out["Second Server"]);
+  await picker.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByPlaceholder(/Message #/)).toHaveValue(/shared into the second server/, { timeout: 20_000 });
 });

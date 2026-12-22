@@ -347,8 +347,8 @@ const MessageRow = memo(function MessageRow(p: RowProps) {
         {m.pending && (
           <PendingStatus
             state={m.pending}
-            onRetry={() => void retryQueued(m.clientId)}
-            onDelete={() => void deleteQueued(m.clientId)}
+            onRetry={() => retryQueued(m.clientId)}
+            onDelete={() => deleteQueued(m.clientId)}
           />
         )}
         {p.confirmingDelete && (
@@ -1061,6 +1061,7 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
         <div className="flex items-end gap-2">
           <textarea
             ref={area}
+            data-composer
             value={text}
             rows={1}
             disabled={blocked}

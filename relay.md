@@ -37,6 +37,7 @@ Make owner: `wrangler d1 execute relay-chat-db --remote --command "UPDATE users 
   plaintext there and ciphertext in normal chats. Private key non-extractable.
 - Same-origin only (assertSameOrigin on writes + WS upgrades), strict CSP/HSTS headers, parameterized SQL only.
 - Session tokens stored hashed; PBKDF2 100k passwords; uploads typed by magic bytes.
+
 ## Status / next
 
 Phases 0-2 done (tests, settings engine, i18n, Argon2id login v2, passkeys, key hierarchy, strict CSP; Guild DO + R2 encrypted media + usage meter, no client UI yet). Next: Phase 3 (docs/PROGRESS.md).
@@ -55,6 +56,5 @@ Options catalog (every setting, by role): `docs/OPTIONS_CATALOG.md`. Every featu
 Node (installed 2026-12-21, deps done): run commands as `nix --extra-experimental-features 'nix-command flakes' shell nixpkgs#nodejs_22 -c <cmd>` (no system changes).
 Phase 3 DONE: guild client lib src/lib/guilds, UI src/components/guilds (lazy via Sidebar new-chat > Servers; ?guild-join=code), strings src/i18n/guilds/_, e2e/guilds.spec.ts. dialogs.tsx should be split lazily in Phase 10. Phase 4 DONE: markdown/mentions/replies/pins/search/drafts/slow mode in src/lib/guilds + src/components/guilds (pins lazy; search index and drafts local). Parallel agents collide in src/components/guilds: run reviewers one at a time.
 Phases 5-6 DONE (voice, video, screenshare; unverified against the real SFU/cameras, see docs/BLOCKED.md and docs/SECURITY_NOTES.md): worker/{realtime,guild-voice,guilds-voice}.ts (seats, HMAC token, same-channel pulls, per-stream egress meter 25 GB/day, video cut at 80%), client src/lib/voice/*, VoiceBar/VideoGrid in src/components/guilds. Encrypted in transit only.
-Phase 7 DONE: profiles+nicknames (shared/profile.ts), themes/a11y (shared/theme, ?safe-theme), notify levels (src/lib/notify). Size gate = initial JS (main + static imports), budget 520/155 kB.
-Phase 8 DONE (2026-12-22): moderation (audit, timeouts, kick/ban, mod delete, reports, key-check seal fix), automod, invites mgmt, webhooks+bots (worker/guild-{audit,mod,automod,bots}.ts, src/components/guilds/mod/, docs/BOT_API.md). Migrations 0018-0020. Next: Phase 9 PWA/web (docs/PROGRESS.md).
+Phases 7-9 DONE: profiles/themes/notify levels (shared/profile.ts, shared/theme, src/lib/notify); moderation, automod, invites, webhooks+bots (worker/guild-{audit,mod,automod,bots}.ts, src/components/guilds/mod/, docs/BOT_API.md); web PWA (public/sw.js, worker/{push,webpush-crypto,guild-push}.ts, src/lib/offline, outbox, share target). Size gate = initial JS 520/155.5 kB. Migrations 0010-0021 not applied remotely. Next: Phase 10 (docs/PHASE10_PLAN.md).
 Update this file at the end of each session.

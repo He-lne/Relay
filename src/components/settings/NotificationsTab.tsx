@@ -1,6 +1,7 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { type Me } from "../../../shared/types";
 import { disablePushHere, enablePush, pushStatus, type PushStatus } from "../../lib/pwaPush";
+import { iosHint, isInstalled } from "../../lib/pwaInstall";
 import { loadPwaStrings } from "../../i18n/pwaStrings";
 import { useSettingsSnapshot } from "../../lib/notify/useNotifyPrefs";
 import { settingsStore } from "../../lib/settingsStore";
@@ -21,8 +22,22 @@ export function NotificationsTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me
   const [pushError, setPushError] = useState<string | null>(null);
   const [explain, setExplain] = useState(false);
   const [devicesKey, setDevicesKey] = useState(0);
+  const explainer = useRef<HTMLDivElement>(null);
+  const pushRow = useRef<HTMLDivElement>(null);
   const snap = useSettingsSnapshot();
   const badgeOn = (snap.doc.user.appBadge ?? true) !== false;
+  const canBadge = "setAppBadge" in navigator; // hide the switch where the Badging API does not exist
+  // iPhone and iPad only offer push to an app added to the Home Screen: say so instead of a dead switch.
+  const iosNeedsInstall = push === "unsupported" && iosHint() && !isInstalled();
+
+  // The explainer opens with focus on it (its label and text are read out); closing hands focus back to the switch.
+  useEffect(() => {
+    if (explain) explainer.current?.focus();
+  }, [explain]);
+  const closeExplainer = () => {
+    setExplain(false);
+    requestAnimationFrame(() => pushRow.current?.querySelector<HTMLElement>('[role="switch"]')?.focus());
+  };
 
   useEffect(() => {
     void loadPwaStrings();
@@ -44,7 +59,7 @@ export function NotificationsTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me
     setPushError(null);
     try {
       setPush(push === "on" ? await disablePushHere() : await enablePush());
-      setExplain(false);
+      if (explain) closeExplainer();
       setDevicesKey((k) => k + 1);
     } catch (err) {
       setPushError(errText(err));
@@ -70,50 +85,69 @@ export function NotificationsTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me
           disabled={!supported || permission === "denied"}
           onChange={toggleNotifications}
         />
-        <ToggleRow
-          title={t("tab.notif.push")}
-          description={
-            push === "unsupported"
-              ? t("tab.notif.pushUnsupported")
-              : push === "unconfigured"
-                ? t("tab.notif.pushUnconfigured")
-                : push === "denied"
-                  ? t("tab.notif.blocked")
-                  : t("tab.notif.pushHelp")
-          }
-          checked={push === "on"}
-          disabled={pushBusy || push === null || push === "unsupported" || push === "unconfigured" || push === "denied"}
-          onChange={togglePush}
-        />
+        <div ref={pushRow}>
+          <ToggleRow
+            title={t("tab.notif.push")}
+            description={
+              push === null
+                ? t("pwa.push.checking")
+                : iosNeedsInstall
+                  ? t("pwa.push.iosInstall")
+                  : push === "unsupported"
+                    ? t("tab.notif.pushUnsupported")
+                    : push === "unconfigured"
+                      ? t("tab.notif.pushUnconfigured")
+                      : push === "denied"
+                        ? t("tab.notif.blocked")
+                        : t("tab.notif.pushHelp")
+            }
+            checked={push === "on"}
+            disabled={
+              pushBusy || push === null || push === "unsupported" || push === "unconfigured" || push === "denied"
+            }
+            onChange={togglePush}
+          />
+        </div>
         {explain && push === "off" && (
           <div
+            ref={explainer}
+            tabIndex={-1}
             role="group"
             aria-label={t("pwa.push.explainTitle")}
-            className="space-y-3 rounded-2xl bg-zinc-50 p-4 dark:bg-zinc-800/60"
+            aria-describedby="push-explainer-text"
+            onKeyDown={(e) => e.key === "Escape" && closeExplainer()}
+            className="space-y-3 rounded-2xl bg-zinc-50 p-4 outline-none focus-visible:outline-2 focus-visible:outline-sky-500 dark:bg-zinc-800/60"
           >
-            <p className="text-sm">{t("pwa.push.explainer")}</p>
+            <p id="push-explainer-text" className="text-sm">
+              {t("pwa.push.explainer")}
+            </p>
             <div className="flex flex-wrap gap-2">
               <button type="button" onClick={togglePush} disabled={pushBusy} className={primaryButton}>
                 {t("pwa.push.enable")}
               </button>
               <button
                 type="button"
-                onClick={() => setExplain(false)}
-                className="min-h-11 rounded-xl px-4 text-sm font-semibold hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:hover:bg-zinc-800"
+                onClick={closeExplainer}
+                className="min-h-11 min-w-11 rounded-xl px-4 text-sm font-semibold hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:hover:bg-zinc-800"
               >
                 {t("pwa.push.later")}
               </button>
             </div>
           </div>
         )}
-        {push === "denied" && <p className="text-sm text-zinc-600 dark:text-zinc-400">{t("pwa.push.deniedHelp")}</p>}
+        {/* Always mounted, so the text is announced when it appears. */}
+        <p role="status" className="text-sm text-zinc-600 empty:mb-0! dark:text-zinc-400">
+          {push === "denied" ? t("pwa.push.deniedHelp") : null}
+        </p>
         {pushError && <StatusLine status={{ kind: "error", text: pushError }} />}
-        <ToggleRow
-          title={t("pwa.badge.label")}
-          description={t("pwa.badge.help")}
-          checked={badgeOn}
-          onChange={() => void settingsStore().set("user", "appBadge", !badgeOn)}
-        />
+        {canBadge && (
+          <ToggleRow
+            title={t("pwa.badge.label")}
+            description={t("pwa.badge.help")}
+            checked={badgeOn}
+            onChange={() => void settingsStore().set("user", "appBadge", !badgeOn)}
+          />
+        )}
         <ToggleRow
           title={t("settings.notificationPreview.label")}
           description={t("tab.notif.previewHelp")}
@@ -136,7 +170,10 @@ export function NotificationsTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me
 
       {push === "on" && (
         <Suspense fallback={null}>
-          <PushDevices refreshKey={devicesKey} />
+          <PushDevices
+            refreshKey={devicesKey}
+            onRemoved={() => pushStatus().then(setPush, () => setPush("unsupported"))}
+          />
         </Suspense>
       )}
       {error && <StatusLine status={{ kind: "error", text: error }} />}

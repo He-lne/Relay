@@ -19,6 +19,8 @@ const wipeOffline = () => import("./lib/offline/clear").then((m) => m.wipeAllOff
 
 // A notification tap or the share target opens the app with ids in the URL: hold them until the app is unlocked.
 initDeepLinks();
+// Shared text older than 10 minutes never lingers: purge expired items at boot (the one in the address bar is kept).
+void import("./lib/share").then((m) => m.purgeShares({ expiredOnly: true })).catch(() => {});
 
 export default function App() {
   const [ready, setReady] = useState(false);
@@ -42,7 +44,10 @@ function AppShell({ onReady, onMe }: { onReady: (ready: boolean) => void; onMe: 
 
   // Locking forgets the key that opens the offline caches; unlocking brings it back (passcode.ts).
   useEffect(() => {
-    if (locked) void import("./lib/offline/seal").then((m) => m.dropSealKey());
+    if (!locked) return;
+    void import("./lib/offline/seal").then((m) => m.dropSealKey());
+    // Shared text sits in the clear in a temp store: locking removes it (the picker re-reads it after unlock).
+    void import("./lib/share").then((m) => m.purgeShares()).catch(() => {});
   }, [locked]);
 
   // Notification taps wait for the unlock, then navigate (C7).
@@ -77,6 +82,9 @@ function AppShell({ onReady, onMe }: { onReady: (ready: boolean) => void; onMe: 
       void import("./lib/guilds/searchIndex").then((m) => m.wipeSearchIndex()).catch(() => {});
       void wipeOffline();
       void forgetIdentity().catch(() => {});
+      // Like logout(): forget the seal key and this device's push subscription (best effort).
+      void import("./lib/offline/seal").then((m) => m.dropSealKey()).catch(() => {});
+      void disablePush().catch(() => {});
       setMe(null);
     };
     window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
@@ -121,7 +129,7 @@ function AppShell({ onReady, onMe }: { onReady: (ready: boolean) => void; onMe: 
     // Like Telegram: signing out removes this device's secret-chat keys, passcode and push subscription.
     await disablePush().catch(() => {});
     await wipeAllKeys();
-    clearPasscode();
+    await clearPasscode();
     clearAllDrafts();
     clearGuildDrafts();
     await import("./lib/guilds/searchIndex").then((m) => m.wipeSearchIndex()).catch(() => {});

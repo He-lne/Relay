@@ -562,7 +562,7 @@ function PasscodeSection({ me }: { me: Me }) {
             <button
               className={`${secondary} text-red-600 dark:text-red-400`}
               onClick={() => {
-                clearPasscode();
+                void clearPasscode();
                 setCurrent(null);
               }}
             >

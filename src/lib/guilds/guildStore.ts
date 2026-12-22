@@ -237,7 +237,12 @@ export async function initGuilds(userId: string): Promise<void> {
   window.addEventListener("online", onBackOnline);
   set({ meId: userId });
   try {
-    set({ guilds: await guildApi.list() });
+    const list = await guildApi.list();
+    set({ guilds: list });
+    // Saved messages of servers I have left (or was removed from while the app was closed) are erased.
+    void offlineStore(userId)
+      .retainGuilds(list.map((g) => g.id))
+      .catch(() => {});
   } catch (e) {
     fail(e);
   }
@@ -361,10 +366,14 @@ async function loadMessages(channelId: string): Promise<void> {
   let offline = false;
   try {
     raw = await guildApi.messages(guildId, channelId);
-    if (me)
-      void offlineStore(me.id)
-        .putMessages(channelId, raw)
+    if (me) {
+      const store = offlineStore(me.id);
+      // Newest page from the server: save it, then forget saved rows the server no longer has (deleted while offline).
+      void store
+        .putMessages(channelId, raw, guildId)
+        .then(() => store.reconcile(channelId, raw))
         .catch(() => {});
+    }
   } catch (e) {
     const status = (e as { status?: number }).status;
     if (status === 404 && me)
@@ -641,7 +650,7 @@ async function onEvent(guildId: string, e: GuildEvent): Promise<void> {
       markRead(channelId, shown.id);
       if (me)
         void offlineStore(me.id)
-          .putMessages(channelId, [e.message])
+          .putMessages(channelId, [e.message], guildId)
           .catch(() => {});
       return;
     }
@@ -651,7 +660,7 @@ async function onEvent(guildId: string, e: GuildEvent): Promise<void> {
       patchMessages(e.message.channelId, (list) => list.map((x) => (x.id === shown.id ? shown : x)));
       if (me)
         void offlineStore(me.id)
-          .putMessages(e.message.channelId, [e.message])
+          .putMessages(e.message.channelId, [e.message], guildId)
           .catch(() => {});
       return;
     }

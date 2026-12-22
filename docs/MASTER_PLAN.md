@@ -58,7 +58,7 @@ D5 **Scale target.** Recommended design target: 10–30 friends, 1–3 servers. 
 | 6   | Video, camera, screenshare up to 4K, video controls                                | Done   |
 | 7   | Customization: profiles, themes, layout, notifications                             | Done   |
 | 8   | Moderation, audit log, bots/webhooks, invites                                      | Done   |
-| 9   | Apps everywhere: platform layer, PWA, desktop installers, Android APK (section 11) | To do  |
+| 9   | Apps everywhere: platform layer, PWA, desktop installers, Android APK (section 11) | Done   |
 | 10  | Final hardening: pen-test pass, fuzzing, load test, docs                           | To do  |
 
 ### Phase 0: Foundations (1 session). Also: i18n + RTL scaffolding (English, Arabic, French), see DECISIONS.md

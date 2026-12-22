@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { GuildMessage } from "../../../../shared/types/guilds";
 import { MemoryBackend } from "../db";
 import { deriveSealKey } from "../seal";
-import { MAX_CHANNELS, MAX_PER_CHANNEL, OfflineStore, type StoreEnv } from "../store";
+import { MAX_AGE_MS, MAX_CHANNELS, MAX_PER_CHANNEL, OfflineStore, type StoreEnv } from "../store";
 
 const CANARY = "PLAINTEXT-CANARY-do-not-store";
 const msg = (id: number, channelId = "c1", extra: Record<string, unknown> = {}): GuildMessage =>
@@ -116,5 +116,50 @@ describe("offline message cache", () => {
     const s = await store.stats();
     expect(s.rows).toBe(2);
     expect(s.bytes).toBeGreaterThan(50);
+  });
+});
+
+describe("offline cache hygiene", () => {
+  it("after an online fetch, rows the server no longer returns inside the page are removed", async () => {
+    await store.putMessages("c1", [msg(1), msg(2), msg(3), msg(4)]);
+    await store.reconcile("c1", [msg(2), msg(4)]); // 3 was deleted while offline; 1 is older than the page
+    expect((await store.getMessages("c1")).map((m) => m.id)).toEqual([1, 2, 4]);
+    await store.reconcile("c1", []); // an empty channel
+    expect(await store.getMessages("c1")).toEqual([]);
+  });
+
+  it("drops rows not refreshed within the maximum age", async () => {
+    await store.putMessages("c1", [msg(1)]);
+    env.t += MAX_AGE_MS + 5;
+    expect(await store.getMessages("c1")).toEqual([]);
+    expect(everything()).not.toContain("cid1");
+  });
+
+  it("forgets the channels of servers that are no longer mine, including ones saved without a server", async () => {
+    await store.putMessages("c1", [msg(1, "c1")], "gA");
+    await store.putMessages("c2", [msg(1, "c2")], "gB");
+    await store.putMessages("c3", [msg(1, "c3")]); // saved before servers were recorded
+    await store.retainGuilds(["gA"]);
+    expect(await store.getMessages("c1")).toHaveLength(1);
+    expect(await store.getMessages("c2")).toEqual([]);
+    expect(await store.getMessages("c3")).toEqual([]);
+  });
+
+  it("binds each sealed row to its slot: a sealed row moved to another key does not open", async () => {
+    env.pass = true;
+    env.k = await deriveSealKey("1234", new Uint8Array(16));
+    await store.putMessages("c1", [msg(1, "c1", { body: "v1.one" }), msg(2, "c1", { body: "v1.two" })]);
+    const rows = [...backend.data.msgs.values()] as { k: string; sealed: unknown }[];
+    const [a, b] = rows;
+    (b as { sealed: unknown }).sealed = (a as { sealed: unknown }).sealed; // swap row 1's ciphertext into row 2's slot
+    backend.data.msgs.set(b.k, b);
+    expect((await store.getMessages("c1")).map((m) => m.body)).toEqual(["v1.one"]);
+  });
+
+  it("returns nothing while locked even if unsealed rows from before the passcode are still there", async () => {
+    await store.putMessages("c1", [msg(1)]);
+    env.pass = true;
+    env.k = null;
+    expect(await store.getMessages("c1")).toEqual([]);
   });
 });

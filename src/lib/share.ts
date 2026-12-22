@@ -1,4 +1,4 @@
-import { idb } from "./offline/db";
+import { idb, type Backend } from "./offline/db";
 
 /**
  * Share target, page side (docs/PHASE9_PLAN.md 9.9). The service worker stored what the OS shared in the temp `share`
@@ -28,6 +28,29 @@ export async function readShare(id: string, now = Date.now()): Promise<SharedIte
     return { ...row, files: (row.files ?? []).map((f) => ({ name: f.name, type: f.type })) };
   } catch {
     return null;
+  }
+}
+
+/**
+ * Removes shared items from the temp store: all of them (the app locked), or only the expired ones (boot). The item the
+ * address bar still points at survives either, so a share that arrives while the app is locked is there after unlock.
+ */
+export async function purgeShares(
+  opts: { expiredOnly?: boolean; now?: number; keep?: string | null } = {},
+  db: Backend = idb(),
+): Promise<void> {
+  try {
+    const keep = opts.keep === undefined ? shareIdFromUrl() : opts.keep;
+    const now = opts.now ?? Date.now();
+    const rows = await db.all<{ id: string; createdAt: number }>("share");
+    const gone = rows.filter((r) => r.id !== keep && (!opts.expiredOnly || now - r.createdAt > SHARE_TTL_MS));
+    if (gone.length)
+      await db.delete(
+        "share",
+        gone.map((r) => r.id),
+      );
+  } catch {
+    // no database yet: nothing to purge
   }
 }
 

@@ -1,6 +1,7 @@
+import { reportMissingDeepLink } from "../../lib/deepLink";
 import { settingsStore } from "../../lib/settingsStore";
 import { legacy } from "../../lib/notify/dispatch";
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useDynamicT } from "../../i18n/core";
 import {
   guildSnapshot,
@@ -94,22 +95,27 @@ export function GuildShell({
   }, [ready, activeGuild, guilds, joinCode, target]);
 
   // Notification tap: open that server, then that channel if I can see it (otherwise the server's first channel).
-  const [targetDone, setTargetDone] = useState<string | null>(null);
+  // Each tap makes a new target object, so tapping the same notification twice works (handled once per object).
+  const handled = useRef<object | null>(null);
   useEffect(() => {
-    if (!ready || !target) return;
-    const key = target.guildId + target.channelId;
-    if (targetDone === key) return;
-    setTargetDone(key);
+    if (!ready || !target || handled.current === target) return;
+    handled.current = target;
     const known = guilds.some((g) => g.id === target.guildId);
-    if (!known) return onExit(); // not a server of mine: back to the home view
+    if (!known) {
+      reportMissingDeepLink();
+      return onExit(); // not a server of mine: back to the home view, with a notice
+    }
     void (async () => {
       await openGuild(target.guildId);
       const s = guildSnapshot();
-      if (s.activeGuild !== target.guildId || !s.structure?.channels.some((c) => c.id === target.channelId)) return;
+      if (s.activeGuild !== target.guildId || !s.structure?.channels.some((c) => c.id === target.channelId)) {
+        reportMissingDeepLink(); // the server opens, but that channel is gone or hidden from me
+        return;
+      }
       await openChannel(target.channelId);
       setView("channel");
     })();
-  }, [ready, target, guilds, targetDone, onExit]);
+  }, [ready, target, guilds, onExit]);
 
   // Keep this server's push preferences in step with the notification settings (only when push is on).
   const presenceNow = me.settings?.presence;

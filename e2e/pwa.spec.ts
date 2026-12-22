@@ -110,6 +110,33 @@ test.describe("update UX", () => {
     });
   });
 
+  test("on a 390px screen the toast spans the width, clear of the edges and the install banner", async ({
+    page,
+    baseURL,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signedIn(page, baseURL!, "upd4"); // a fresh CF-Connecting-IP per sign-up (fakeIp)
+    await page.addInitScript(() => {
+      if (!localStorage.getItem("relay.install.visits")) localStorage.setItem("relay.install.visits", "1");
+    });
+    await page.goto("/");
+    await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+    await page.evaluate(() => navigator.serviceWorker.register("/sw.js?next=2", { scope: "/" }));
+    await fireInstallable(page);
+    const toast = page.getByTestId("update-toast");
+    const banner = page.getByTestId("install-banner");
+    await expect(toast).toBeVisible({ timeout: 15_000 });
+    await expect(banner).toBeVisible();
+    const t = (await toast.boundingBox())!;
+    const b = (await banner.boundingBox())!;
+    expect(t.width).toBeGreaterThanOrEqual(350); // was about half the screen
+    expect(t.x).toBeGreaterThanOrEqual(8);
+    expect(t.x + t.width).toBeLessThanOrEqual(390 - 8);
+    expect(t.y + t.height).toBeLessThanOrEqual(b.y); // stacked, not overlapping
+    expect(await noOverflow(page)).toBe(true);
+  });
+
   test("minBuild blocks the app with an accessible update screen", async ({ page, baseURL }) => {
     await signedIn(page, baseURL!, "upd2");
     await page.route("**/version.json", (route) =>

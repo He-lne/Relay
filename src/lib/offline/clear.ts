@@ -1,8 +1,8 @@
 import { deleteOfflineDb, idb } from "./db";
 
-/** "Clear offline data": the message cache and temp share files. Unsent messages in the outbox are kept. */
-export async function clearOfflineCache(): Promise<void> {
-  if (typeof indexedDB === "undefined") return;
+/** "Clear offline data": the message cache and temp share files. Unsent messages in the outbox are kept. True when done. */
+export async function clearOfflineCache(): Promise<boolean> {
+  if (typeof indexedDB === "undefined") return true;
   try {
     const db = idb();
     await db.clear("msgs");
@@ -12,8 +12,9 @@ export async function clearOfflineCache(): Promise<void> {
       "kv",
       idx.map((r) => r.k),
     );
+    return true;
   } catch {
-    // nothing stored
+    return false;
   }
 }
 

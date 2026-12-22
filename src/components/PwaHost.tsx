@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { loadPwaStrings } from "../i18n/pwaStrings";
 import { shareIdFromUrl, stripShareFromUrl } from "../lib/share";
+import { DeepLinkNotice } from "./DeepLinkNotice";
 import { InstallPrompt } from "./InstallPrompt";
 import { UpdateToast } from "./UpdateToast";
 
@@ -30,8 +31,15 @@ export default function PwaHost({ showInstall, userId }: { showInstall: boolean;
   if (!loaded) return null; // never flash English before the language pack arrives
   return (
     <>
-      <UpdateToast />
-      {showInstall && <InstallPrompt />}
+      {/* One stack for the bottom banners, above the composer and the home indicator, so they never overlap. */}
+      <div
+        data-testid="pwa-stack"
+        className="pointer-events-none fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-[60] mx-auto flex max-w-md flex-col gap-2"
+      >
+        {showInstall && <DeepLinkNotice />}
+        <UpdateToast />
+        {showInstall && <InstallPrompt />}
+      </div>
       {showInstall && shareId && (
         <Suspense fallback={null}>
           <SharePicker

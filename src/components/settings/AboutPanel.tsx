@@ -9,6 +9,7 @@ import { offlineStore } from "../../lib/offline/store";
 import { canInstall, iosHint, install, isInstalled, onInstallChange } from "../../lib/pwaInstall";
 import { pushStatus, type PushStatus } from "../../lib/pwaPush";
 import { checkNow, lastCheckedAt, runningBuild, updateSnapshot } from "../../lib/swUpdate";
+import { ConfirmDialog } from "../Dialogs";
 import { DownloadIcon } from "../ui";
 import { primaryButton, SectionTitle, StatusLine } from "./settingsShared";
 
@@ -19,18 +20,27 @@ const secondary =
   "disabled:opacity-50 dark:border-zinc-600 dark:hover:bg-zinc-800";
 export const CHANGELOG_URL = "https://github.com/Anas2103/Relay/commits/main";
 
-const kb = (bytes: number) =>
-  bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1048576).toFixed(1)} MB`;
+/** "12 KB" / "1.4 MB" in the person's number format and language. */
+const size = (bytes: number) => {
+  const mb = bytes >= 1024 * 1024;
+  return new Intl.NumberFormat(intlLocale(), {
+    style: "unit",
+    unit: mb ? "megabyte" : "kilobyte",
+    maximumFractionDigits: mb ? 1 : 0,
+  }).format(mb ? bytes / 1048576 : Math.max(1, Math.round(bytes / 1024)));
+};
 
-type Worker = "active" | "waiting" | "none";
+type Worker = "loading" | "active" | "waiting" | "none";
 
 /** Settings > About: version, update check, install, offline data and the devices that get push. */
 export function AboutPanel({ me }: { me: Me }) {
   const t = useDynamicT();
-  const [worker, setWorker] = useState<Worker>("none");
+  const [worker, setWorker] = useState<Worker>(navigator.serviceWorker ? "loading" : "none");
   const [checked, setChecked] = useState(lastCheckedAt());
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ kind: "error" | "success"; text: string } | null>(null);
+  const [cleared, setCleared] = useState<{ kind: "error" | "success"; text: string } | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
   const [cache, setCache] = useState<{ rows: number; bytes: number; queued: number } | null>(null);
   const [installable, setInstallable] = useState(canInstall());
   const [push, setPush] = useState<PushStatus | null>(null);
@@ -43,9 +53,10 @@ export function AboutPanel({ me }: { me: Me }) {
 
   useEffect(() => {
     void loadPwaStrings();
-    void navigator.serviceWorker
-      ?.getRegistration()
-      .then((r) => setWorker(r?.waiting ? "waiting" : r?.active ? "active" : "none"));
+    void navigator.serviceWorker?.getRegistration().then(
+      (r) => setWorker(r?.waiting ? "waiting" : r?.active ? "active" : "none"),
+      () => setWorker("none"),
+    );
     void measure();
     pushStatus().then(setPush, () => setPush("unsupported"));
     return onInstallChange(() => setInstallable(canInstall()));
@@ -53,6 +64,7 @@ export function AboutPanel({ me }: { me: Me }) {
   }, []);
 
   async function check() {
+    if (busy) return; // aria-disabled, not disabled: focus stays on the button while it works
     setBusy(true);
     setResult(null);
     try {
@@ -68,10 +80,12 @@ export function AboutPanel({ me }: { me: Me }) {
     }
   }
 
+  /** Throws (so the confirm dialog shows the reason and stays open) when nothing could be cleared. */
   async function clear() {
-    await clearOfflineCache();
+    const ok = await clearOfflineCache();
     await measure();
-    setResult({ kind: "success", text: t("pwa.about.cleared") });
+    if (!ok) throw new Error(t("pwa.about.clearFailed"));
+    setCleared({ kind: "success", text: t("pwa.about.cleared") });
   }
 
   const time = checked
@@ -102,18 +116,24 @@ export function AboutPanel({ me }: { me: Me }) {
           </div>
           <div className={row}>
             <dt className="text-zinc-600 dark:text-zinc-400">{t("pwa.about.push")}</dt>
-            <dd className="font-medium">{push === "on" ? "✓" : "–"}</dd>
+            <dd className="font-medium">{push === null ? "…" : t(push === "on" ? "pwa.about.on" : "pwa.about.off")}</dd>
           </div>
         </dl>
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" onClick={() => void check()} disabled={busy} className={primaryButton}>
+          <button
+            type="button"
+            onClick={() => void check()}
+            aria-disabled={busy}
+            aria-busy={busy}
+            className={`${primaryButton} aria-disabled:opacity-50`}
+          >
             {busy ? t("pwa.about.checking") : t("pwa.about.check")}
           </button>
           <span className="text-sm text-zinc-600 dark:text-zinc-400">
             {time ? t("pwa.about.lastCheck", { time }) : t("pwa.about.never")}
           </span>
         </div>
-        <div aria-live="polite">{result && <StatusLine status={result} />}</div>
+        <StatusLine status={result} />
         <a
           href={CHANGELOG_URL}
           target="_blank"
@@ -121,6 +141,7 @@ export function AboutPanel({ me }: { me: Me }) {
           className="inline-flex min-h-11 items-center text-sm font-medium text-sky-800 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:text-sky-300"
         >
           {t("pwa.about.changelog")}
+          <span className="sr-only"> {t("pwa.about.newTab")}</span>
         </a>
       </section>
 
@@ -152,18 +173,29 @@ export function AboutPanel({ me }: { me: Me }) {
         <SectionTitle title={t("pwa.about.cache")} hint={t("pwa.about.passcodeNote")} />
         {cache && (
           <p className="text-sm" data-testid="about-cache">
-            {t("pwa.about.cacheValue", { rows: cache.rows, size: kb(cache.bytes) })}
+            {t("pwa.about.cacheValue", { count: cache.rows, size: size(cache.bytes) })}
             {cache.queued > 0 && <> · {t("pwa.about.outbox", { count: cache.queued })}</>}
           </p>
         )}
-        <button type="button" onClick={() => void clear()} className={secondary}>
+        <button type="button" onClick={() => (setCleared(null), setConfirmClear(true))} className={secondary}>
           {t("pwa.about.clear")}
         </button>
+        <StatusLine status={cleared} />
+        {confirmClear && (
+          <ConfirmDialog
+            title={t("pwa.about.clearTitle")}
+            message={t("pwa.about.clearConfirm")}
+            confirmLabel={t("pwa.about.clear")}
+            danger
+            onConfirm={clear}
+            onClose={() => setConfirmClear(false)}
+          />
+        )}
       </section>
 
       {push === "on" && (
         <Suspense fallback={null}>
-          <PushDevices />
+          <PushDevices onRemoved={() => pushStatus().then(setPush, () => setPush("unsupported"))} />
         </Suspense>
       )}
     </div>

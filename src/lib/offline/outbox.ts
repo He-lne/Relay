@@ -27,8 +27,14 @@ export interface QueuedMessage {
 }
 
 export class OutboxError extends Error {
-  constructor(readonly reason: "full" | "too_large") {
-    super(reason === "full" ? "The outbox is full." : "That message is too large to queue.");
+  constructor(readonly reason: "full" | "too_large" | "storage") {
+    super(
+      reason === "full"
+        ? "The outbox is full."
+        : reason === "storage"
+          ? "There is no room left on this device to queue the message."
+          : "That message is too large to queue.",
+    );
   }
 }
 
@@ -80,7 +86,12 @@ export class Outbox {
       state: "queued",
       createdAt: item.createdAt ?? this.now(),
     };
-    await this.backend.put("outbox", [row]);
+    try {
+      await this.backend.put("outbox", [row]);
+    } catch {
+      // Quota exceeded or storage blocked: refuse with a reason the composer can show, so the typed text is kept.
+      throw new OutboxError("storage");
+    }
     return row;
   }
 

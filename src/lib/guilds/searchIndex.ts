@@ -58,6 +58,7 @@ interface SealedRow {
   sealed: Sealed;
 }
 type Secret = Pick<IndexedMessage, "authorId" | "text" | "mentions">;
+const rowAad = (r: { guildId: string; channelId: string; id: number }) => `${r.guildId}|${r.channelId}|${r.id}`;
 
 /** With an app passcode the message text, author and mentions are sealed with the passcode key (docs/PHASE9_PLAN.md 9.2). */
 export async function sealDoc(d: IndexedMessage, key: CryptoKey): Promise<SealedRow> {
@@ -67,13 +68,13 @@ export async function sealDoc(d: IndexedMessage, key: CryptoKey): Promise<Sealed
     channelId: d.channelId,
     id: d.id,
     createdAt: d.createdAt,
-    sealed: await sealJson(key, secret),
+    sealed: await sealJson(key, secret, rowAad(d)),
   };
 }
 export async function openDoc(row: IndexedMessage | SealedRow, key: CryptoKey | null): Promise<IndexedMessage | null> {
   if (!("sealed" in row)) return row;
   if (!key) return null;
-  const s = await openJson<Secret>(key, row.sealed);
+  const s = await openJson<Secret>(key, row.sealed, rowAad(row));
   return s ? { guildId: row.guildId, channelId: row.channelId, id: row.id, createdAt: row.createdAt, ...s } : null;
 }
 

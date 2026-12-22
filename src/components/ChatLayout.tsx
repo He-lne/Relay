@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { DeepLink } from "../lib/deepLink";
+import { reportMissingDeepLink, type DeepLink } from "../lib/deepLink";
 import {
   isMuted,
   type CallInfo,
@@ -53,6 +53,7 @@ const GuildShell = lazy(async () => {
   ]);
   return { default: m.GuildShell };
 });
+const OfflineCue = lazy(() => import("./guilds/OfflineBanner").then((m) => ({ default: m.OfflineCue })));
 const CallScreen = lazy(() => import("./CallScreen").then((m) => ({ default: m.CallScreen })));
 
 export interface Presence {
@@ -285,16 +286,23 @@ export function ChatLayout({
       setAppBadge?: (n?: number) => Promise<void>;
       clearAppBadge?: () => Promise<void>;
     };
-    // The settings engine stays out of the initial bundle: read the appBadge switch when the count changes.
+    // The settings engine stays out of the initial bundle: read the appBadge switch when the count changes, and
+    // again when the switch itself is flipped (so turning it off clears the icon at once).
     let live = true;
+    let stop: (() => void) | undefined;
     void import("../lib/settingsStore").then((m) => {
       if (!live) return;
-      const badgeOn = m.settingsStore().resolved().appBadge?.value !== false;
-      if (totalUnread && badgeOn) nav.setAppBadge?.(totalUnread).catch(() => {});
-      else nav.clearAppBadge?.().catch(() => {});
+      const apply = () => {
+        const badgeOn = m.settingsStore().resolved().appBadge?.value !== false;
+        if (totalUnread && badgeOn) nav.setAppBadge?.(totalUnread).catch(() => {});
+        else nav.clearAppBadge?.().catch(() => {});
+      };
+      apply();
+      stop = m.settingsStore().subscribe(apply);
     });
     return () => {
       live = false;
+      stop?.();
     };
   }, [totalUnread]);
 
@@ -314,7 +322,7 @@ export function ChatLayout({
       if (rooms.some((r) => r.id === deepLink.roomId)) {
         setServersOpen(false);
         selectRoom(deepLink.roomId);
-      }
+      } else reportMissingDeepLink();
     }
     onDeepLinkDone?.();
   }, [deepLink, roomsLoaded, rooms, selectRoom, onDeepLinkDone]);
@@ -536,6 +544,9 @@ export function ChatLayout({
 
   return (
     <div className="flex h-dvh overflow-hidden md:gap-2 md:p-2">
+      <Suspense fallback={null}>
+        <OfflineCue />
+      </Suspense>
       <div
         className={`panel w-full shrink-0 md:block md:w-[calc(20rem*var(--sidebar-scale,1))] lg:w-[calc(24rem*var(--sidebar-scale,1))] ${active ? "hidden" : "block"}`}
       >

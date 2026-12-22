@@ -12,6 +12,8 @@ import { currentSealKey, openJson, sealJson, type Sealed } from "./seal";
  */
 export const MAX_PER_CHANNEL = 200;
 export const MAX_CHANNELS = 20;
+/** Saved rows not refreshed for this long are dropped (a chat that was deleted or left while the app was closed). */
+export const MAX_AGE_MS = 30 * 24 * 3600_000;
 
 /** The only fields that are ever written. */
 export interface CachedMessage {
@@ -38,7 +40,7 @@ interface Row {
 }
 interface ChanIndex {
   k: string;
-  list: { c: string; seen: number }[];
+  list: { c: string; seen: number; g?: string }[];
 }
 
 export interface StoreEnv {
@@ -85,7 +87,7 @@ export class OfflineStore {
     return this.env.enabled() && (!this.env.passcodeSet() || !!this.env.key());
   }
 
-  async putMessages(channelId: string, msgs: GuildMessage[]): Promise<void> {
+  async putMessages(channelId: string, msgs: GuildMessage[], guildId?: string): Promise<void> {
     if (!this.writable()) return;
     // Webhook and bot posts are plaintext by design: never copy them to disk.
     const keep = msgs.filter((m) => m.epoch !== 0 && !m.plain && typeof m.body === "string");
@@ -96,13 +98,59 @@ export class OfflineStore {
     for (const m of keep) {
       const msg = pick(m);
       const base = { k: rowKey(this.u, channelId, m.id), u: this.u, c: channelId, id: m.id, seen };
-      rows.push(key ? { ...base, sealed: await sealJson(key, msg) } : { ...base, msg });
+      rows.push(key ? { ...base, sealed: await sealJson(key, msg, base.k) } : { ...base, msg });
     }
     await this.backend.put("msgs", rows);
-    await this.trim(channelId, seen);
+    await this.trim(channelId, seen, guildId);
   }
 
-  private async trim(channelId: string, seen: number): Promise<void> {
+  /**
+   * After an online fetch of the newest page: rows the server no longer returns inside that window (deleted or
+   * moderated while this device was offline) are removed. Older rows, outside the window, are left alone.
+   */
+  async reconcile(channelId: string, fetched: GuildMessage[]): Promise<void> {
+    if (!this.writable()) return;
+    const ids = new Set(fetched.map((m) => m.id));
+    const lowest = fetched.length ? Math.min(...ids) : 0;
+    const rows = await this.backend.all<Row>("msgs", chanPrefix(this.u, channelId));
+    const stale = rows.filter((r) => !ids.has(r.id) && (fetched.length === 0 || r.id >= lowest));
+    if (stale.length)
+      await this.backend.delete(
+        "msgs",
+        stale.map((r) => r.k),
+      );
+    await this.pruneOld();
+  }
+
+  /** Drops rows and channels older than `MAX_AGE_MS` without a refresh. */
+  async pruneOld(): Promise<void> {
+    const cutoff = this.now() - MAX_AGE_MS;
+    const rows = await this.backend.all<Row>("msgs", this.u + "|");
+    const old = rows.filter((r) => r.seen < cutoff);
+    if (old.length)
+      await this.backend.delete(
+        "msgs",
+        old.map((r) => r.k),
+      );
+    const idxKey = "chans:" + this.u;
+    const idx = await this.backend.get<ChanIndex>("kv", idxKey);
+    if (idx && idx.list.some((x) => x.seen < cutoff))
+      await this.backend.put("kv", [{ ...idx, list: idx.list.filter((x) => x.seen >= cutoff) }]);
+  }
+
+  /** Servers I am no longer in: their saved channels go. Channels saved before servers were recorded go too. */
+  async retainGuilds(guildIds: string[]): Promise<void> {
+    const idxKey = "chans:" + this.u;
+    const idx = await this.backend.get<ChanIndex>("kv", idxKey);
+    if (!idx) return;
+    const keep = new Set(guildIds);
+    const gone = idx.list.filter((x) => !x.g || !keep.has(x.g));
+    if (!gone.length) return;
+    for (const x of gone) await this.dropChannelRows(x.c);
+    await this.backend.put("kv", [{ ...idx, list: idx.list.filter((x) => !gone.includes(x)) }]);
+  }
+
+  private async trim(channelId: string, seen: number, guildId?: string): Promise<void> {
     const mine = await this.backend.all<Row>("msgs", chanPrefix(this.u, channelId));
     if (mine.length > MAX_PER_CHANNEL)
       await this.backend.delete(
@@ -111,7 +159,10 @@ export class OfflineStore {
       );
     const idxKey = "chans:" + this.u;
     const idx = (await this.backend.get<ChanIndex>("kv", idxKey)) ?? { k: idxKey, list: [] };
-    idx.list = [{ c: channelId, seen }, ...idx.list.filter((x) => x.c !== channelId)].sort((a, b) => b.seen - a.seen);
+    const g = guildId ?? idx.list.find((x) => x.c === channelId)?.g;
+    idx.list = [{ c: channelId, seen, ...(g ? { g } : {}) }, ...idx.list.filter((x) => x.c !== channelId)].sort(
+      (a, b) => b.seen - a.seen,
+    );
     for (const old of idx.list.splice(MAX_CHANNELS)) await this.dropChannelRows(old.c);
     await this.backend.put("kv", [idx]);
   }
@@ -127,13 +178,15 @@ export class OfflineStore {
   /** Cached messages of one channel, oldest first. A locked (sealed) store returns nothing. */
   async getMessages(channelId: string): Promise<GuildMessage[]> {
     if (!this.env.enabled()) return [];
+    const key = this.env.key();
+    if (this.env.passcodeSet() && !key) return []; // locked: even unsealed leftovers from before the passcode stay hidden
+    await this.pruneOld().catch(() => {});
     const rows = await this.backend.all<Row>("msgs", chanPrefix(this.u, channelId));
     const out: GuildMessage[] = [];
-    const key = this.env.key();
     for (const r of rows) {
       if (r.msg) out.push(revive(r.msg));
       else if (r.sealed && key) {
-        const m = await openJson<CachedMessage>(key, r.sealed);
+        const m = await openJson<CachedMessage>(key, r.sealed, r.k);
         if (m) out.push(revive(m));
       }
     }

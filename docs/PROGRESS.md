@@ -7,7 +7,7 @@ Agents editing the same files must not run together; e2e needs E2E_PORT and --wo
 
 ## Next step
 
-Phase 9, web/PWA part only (skip Android APK and Windows installer): offline shell cache (service worker), Web Push with encrypted payloads, install prompt, app lock exists; write docs/PHASE9_PLAN.md, cf-free-tier audit, build, gates (reviewers read-only in parallel, then one fixer per area), keep relay.md <=60 lines. Phase 8 DONE.
+Phase 10 (final hardening, audits, docs; see docs/PHASE10_PLAN.md): run audits A1-A12 as parallel read-only agents, then fixes F1-F7 one editor at a time, write README/ARCHITECTURE/SECURITY/DATA_MAP/DEPLOY/MANUAL_TESTS, then the final report. Phase 9 DONE.
 
 ## Log
 
@@ -21,3 +21,4 @@ Phase 9, web/PWA part only (skip Android APK and Windows installer): offline she
 - 2026-12-22: Phase 6 DONE: camera, screenshare (<=4K with confirm), watch-to-pull model, per-stream egress meter, degradation (video cut at 80 %), viewer rate-report quorum, grid/focus/PiP; reviews fixed. Unverified against real SFU/cameras. Main JS 464.9 kB.
 - 2026-12-22: Phase 7 DONE: profiles/nicknames, theme builder, a11y/region/device options, notification levels; 3 gates fixed (nickname race, bio mention spoof, focus trap, notify memo, first-paint theme guard). Initial JS 514.8/153.2 kB.
 - 2026-12-22: Phase 8 DONE: moderation, audit, automod, invites, webhooks, bots; 3 parallel read-only reviews + 2 fixers. Initial JS 515.0/153.3 kB. Migrations 0010-0020 not applied remotely.
+- 2026-12-22: Phase 9 (web/PWA) DONE: push (RFC 8291), SW shell cache, update/install UX, offline ciphertext cache, outbox, share target, About; 3 reviews + 2 fixers. Initial JS 519.5/155.5 kB.

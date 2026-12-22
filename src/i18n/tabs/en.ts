@@ -137,7 +137,7 @@ const en: Record<string, string> = {
   "tab.sec.signOut": "Sign out",
   "tab.sec.passcode": "Passcode lock",
   "tab.sec.passcodeHint":
-    "Lock Relay on this device with a PIN, so nobody can read your chats if they pick up your phone or computer. Only stored on this device.",
+    "Lock Relay on this device with a PIN, so nobody can read your chats if they pick up your phone or computer. Only stored on this device. A short PIN keeps casual snoopers out, but it cannot stop someone who copies this browser's data and tries every PIN.",
   "tab.sec.lockNow": "Lock now",
   "tab.sec.change": "Change",
   "tab.sec.setPasscode": "Set a passcode",

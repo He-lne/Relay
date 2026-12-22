@@ -191,3 +191,13 @@
 - Visible-window pushes now show a silent notification that is closed after 1 s (Safari revokes subscriptions that push silently) and message the page.
 - Mentions use a separate push `Topic` (channel id + ":mention") and `renotify: true`.
 - flushOutbox and pushsubscriptionchange first ask `/api/me` and compare to the stored uid; a 401 there clears the outbox.
+
+## Phase 9 UI and client security fixes (2026-12-22)
+
+- Update screen: while a call defers the update, a banner replaces the blocking screen (it covered the hang-up button). The bottom banners (update toast, install banner, "chat not available" notice) share one fixed stack in `PwaHost`, above the composer and the home indicator.
+- Deep links: each tap carries a new target object, so the same notification can be tapped again; a missing chat or server shows a notice and moves focus to it (`DeepLinkNotice`).
+- Offline cue for direct messages and groups is a small top pill (`OfflineCue`, lazy); channels keep the full banner. One polite live region carries "back online" and the outbox announcements.
+- Deleting an unsent message asks first (Delete / Keep). "Clear offline data" asks first and says unsent messages stay.
+- Count and size strings use plural keys and `Intl.NumberFormat` units (en, fr, ar with all Arabic plural forms).
+- PBKDF2 raised to 600k for new verifiers and the seal key, derived in parallel; see SECURITY_NOTES.md for measured latency and the short-PIN limit.
+- **Skipped (pure nits or not cheap):** Escape/Cancel in the share picker still discards the shared item (that is what Cancel means; the item expires in 10 minutes anyway). Allowing a longer passphrase instead of a 4 to 8 digit PIN (the lock screen keypad is numeric; a design change, not a fix). Re-keying existing 310k verifiers automatically (they are upgraded when the PIN is next changed; the PIN is never stored, so it cannot be done silently). `pwa.share.failed` and `pwa.share.sent` strings are now unused and left in the packs.

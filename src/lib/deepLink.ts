@@ -18,6 +18,19 @@ export function parseDeepLink(search: string): DeepLink | null {
   return null;
 }
 
+/** A tap that led nowhere (the chat is gone, or I am not in it): the lazy notice in the PWA host says so. */
+export const DEEPLINK_MISSING = "relay:deeplink-missing";
+let missing = false;
+export function reportMissingDeepLink(): void {
+  missing = true;
+  window.dispatchEvent(new Event(DEEPLINK_MISSING));
+}
+export function takeMissingDeepLink(): boolean {
+  const m = missing;
+  missing = false;
+  return m;
+}
+
 let pending: DeepLink | null = null;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());

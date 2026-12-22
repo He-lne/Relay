@@ -143,7 +143,7 @@ const fr: Record<string, string> = {
   "tab.sec.signOut": "Se déconnecter",
   "tab.sec.passcode": "Verrouillage par code",
   "tab.sec.passcodeHint":
-    "Verrouillez Relay sur cet appareil avec un code PIN : personne ne pourra lire vos discussions s'il prend votre téléphone ou ordinateur. Stocké uniquement sur cet appareil.",
+    "Verrouillez Relay sur cet appareil avec un code PIN : personne ne pourra lire vos discussions s'il prend votre téléphone ou ordinateur. Stocké uniquement sur cet appareil. Un PIN court écarte les curieux, mais n'arrête pas quelqu'un qui copie les données de ce navigateur et essaie tous les codes.",
   "tab.sec.lockNow": "Verrouiller maintenant",
   "tab.sec.change": "Modifier",
   "tab.sec.setPasscode": "Définir un code",
