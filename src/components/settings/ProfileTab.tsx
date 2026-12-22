@@ -182,7 +182,7 @@ export function ProfileTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) 
         </button>
         <div className="space-y-2">
           <p className="font-medium">{me.displayName}</p>
-          <p className="text-sm text-zinc-500 dark:text-zinc-400">
+          <p className="text-sm text-muted">
             <bdi>@{me.username}</bdi>
             {me.superAdmin ? ` · ${t("common.owner")}` : me.role === "admin" ? ` · ${t("common.admin")}` : ""}
           </p>

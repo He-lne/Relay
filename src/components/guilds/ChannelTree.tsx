@@ -165,7 +165,7 @@ export function ChannelTree({
             <Spinner className="size-4" /> {t("guild.shell.loading")}
           </p>
         ) : sections.length === 0 ? (
-          <p className="p-3 text-sm text-zinc-500 dark:text-zinc-400">{t("guild.shell.noChannels")}</p>
+          <p className="p-3 text-sm text-muted">{t("guild.shell.noChannels")}</p>
         ) : (
           sections.map((sec) => {
             const open = sec.id === null || !collapsed.has(sec.id);
@@ -226,7 +226,7 @@ export function ChannelTree({
                             <Hash c={c} />
                             <span className="truncate">{c.name}</span>
                             {isVoice && here > 0 && (
-                              <span className="ms-auto text-xs text-zinc-500 dark:text-zinc-400">
+                              <span className="ms-auto text-xs text-muted">
                                 {t("guild.voice.count", { count: here })}
                               </span>
                             )}
@@ -378,7 +378,7 @@ function CreateChannelDialog({
           />
           <span>
             <span className="font-medium">{t("guild.shell.private")}</span>
-            <span className="block text-xs text-zinc-500 dark:text-zinc-400">{t("guild.shell.privateHint")}</span>
+            <span className="block text-xs text-muted">{t("guild.shell.privateHint")}</span>
           </span>
         </label>
         <label className="mt-3 flex min-h-11 items-start gap-3 text-sm">
@@ -390,7 +390,7 @@ function CreateChannelDialog({
           />
           <span>
             <span className="font-medium">{t("guild.voice.newVoice")}</span>
-            <span className="block text-xs text-zinc-500 dark:text-zinc-400">{t("guild.voice.newVoiceHint")}</span>
+            <span className="block text-xs text-muted">{t("guild.voice.newVoiceHint")}</span>
           </span>
         </label>
         {error && (

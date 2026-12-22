@@ -142,6 +142,20 @@ describe("push prefs mirror", () => {
     expect(plain).toEqual({ level: "all", mutedUntil: 0, dndUntil: 0, channels: [] });
   });
 
+  it("mirrors the suppress @everyone / roles switches (server over account)", () => {
+    const a = computePushPrefs({ now, user: { notifySuppressEveryone: "on" }, channels: [] });
+    expect(a.suppressEveryone).toBe(true);
+    expect(a.suppressRoles).toBeUndefined();
+    const b = computePushPrefs({
+      now,
+      user: { notifySuppressEveryone: "on", notifySuppressRoles: "on" },
+      server: { notifySuppressEveryone: "off" },
+      channels: [],
+    });
+    expect(b.suppressEveryone).toBeUndefined();
+    expect(b.suppressRoles).toBe(true);
+  });
+
   it("caps channel overrides at 20", () => {
     const channels = Array.from({ length: 30 }, (_, i) => ({
       id: `${i}`.padStart(8, "0") + "-0000-4000-8000-000000000000",

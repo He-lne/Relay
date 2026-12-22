@@ -65,11 +65,11 @@ export const SettingRow = memo(function SettingRow(p: RowProps) {
             </span>
           )}
         </div>
-        <p id={helpId} className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+        <p id={helpId} className="mt-0.5 text-xs text-muted">
           {t(helpKey(def.key))}
         </p>
         {!p.modified && !locked && (
-          <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400" data-testid="source">
+          <p className="mt-0.5 text-xs text-muted" data-testid="source">
             {p.source === "default"
               ? t("settings.ui.default")
               : t("settings.ui.inherited", { scope: t(`settings.scope.${p.source}`) })}

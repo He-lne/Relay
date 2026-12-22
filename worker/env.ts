@@ -24,6 +24,10 @@ export interface Env {
   /** Tests only: with MODE === "test", REALTIME_BASE replaces the Cloudflare URL. Never set in production. */
   MODE?: string;
   REALTIME_BASE?: string;
+  /** Login pepper (wrangler secret put PEPPER; openssl rand -base64 32). Required outside MODE=test|dev. */
+  PEPPER?: string;
+  /** Optional: pins the passkey relying party to this origin (wrangler var); defaults to the request host. */
+  ORIGIN?: string;
   /** Contact URL sent to push services (defaults to the app's address). */
   VAPID_SUBJECT?: string;
 }

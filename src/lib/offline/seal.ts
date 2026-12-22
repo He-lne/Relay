@@ -6,6 +6,8 @@
  * brute-forced offline whatever the iteration count (10^4 to 10^8 guesses): this deters casual access, not a forensic
  * attacker, and the settings text says so (docs/SECURITY_NOTES.md).
  */
+import { setDraftsSealed } from "../guilds/guildDraftsStore";
+
 const SALT_KEY = "relay:seal:salt";
 export const SEAL_ITERATIONS = 600_000;
 let key: CryptoKey | null = null;
@@ -36,15 +38,18 @@ export async function deriveSealKey(pin: string, saltBytes: Uint8Array<ArrayBuff
 /** Called right after the right PIN was typed (unlock, or setting a passcode). */
 export async function setSealFromPin(pin: string): Promise<void> {
   key = await deriveSealKey(pin);
+  setDraftsSealed(true);
 }
 /** Installs a key derived earlier, so the slow derivation can run alongside the PIN check instead of after it. */
 export const installSealKey = (k: CryptoKey): void => {
   key = k;
+  setDraftsSealed(true);
 };
 export const currentSealKey = (): CryptoKey | null => key;
 /** Called when the app locks: the cache becomes unreadable until the next unlock. */
 export const dropSealKey = (): void => {
   key = null;
+  setDraftsSealed(false);
 };
 
 export interface Sealed {

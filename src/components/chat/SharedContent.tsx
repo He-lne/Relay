@@ -71,11 +71,11 @@ export function SharedContent({ room, me, onJump, onOpenImage }: Props) {
 
       <div className="p-3">
         {!items ? (
-          <div className="flex justify-center py-10 text-zinc-400">
+          <div className="flex justify-center py-10 text-muted">
             <Spinner className="size-5" />
           </div>
         ) : items.length === 0 ? (
-          <p className="py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
+          <p className="py-10 text-center text-sm text-muted">
             {
               {
                 media: "No photos or videos yet.",
@@ -165,7 +165,7 @@ function MediaTile({ message: m, onOpen }: { message: Message; onOpen: () => voi
 
 function RowMeta({ message: m, meId, onJump }: { message: Message; meId: string; onJump: () => void }) {
   return (
-    <span className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+    <span className="flex items-center gap-2 text-xs text-muted">
       <span className="truncate">
         {m.userId === meId ? "You" : m.displayName} · {formatDateTime(m.createdAt)}
       </span>
@@ -185,7 +185,7 @@ function FileRow({ message: m, meId, onJump }: { message: Message; meId: string;
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-medium">{name}</span>
-        <span className="block text-xs text-zinc-500 dark:text-zinc-400">{formatBytes(m.meta?.size ?? 0)}</span>
+        <span className="block text-xs text-muted">{formatBytes(m.meta?.size ?? 0)}</span>
         <RowMeta message={m} meId={meId} onJump={onJump} />
       </span>
       <a

@@ -608,10 +608,10 @@ export function ChatLayout({
               <ChatIcon className="size-8" />
             </div>
             <h2 className="mt-5 text-lg font-semibold">Your messages</h2>
-            <p className="mt-1 max-w-xs text-sm text-zinc-500 dark:text-zinc-400">
+            <p className="mt-1 max-w-xs text-sm text-muted">
               Pick a conversation, or search for a friend's username to start a new one.
             </p>
-            <p className="mt-6 flex items-center gap-1.5 text-xs text-zinc-400">
+            <p className="mt-6 flex items-center gap-1.5 text-xs text-muted">
               <LockIcon className="size-3.5" /> Start a secret chat from any 1:1 chat for end-to-end encryption.
             </p>
           </div>
@@ -667,8 +667,8 @@ export function ChatLayout({
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold">{alert.title}</p>
-            <p className="mt-0.5 truncate text-xs text-zinc-500 dark:text-zinc-400">{alert.text}</p>
-            <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+            <p className="mt-0.5 truncate text-xs text-muted">{alert.text}</p>
+            <p className="mt-1.5 text-xs text-muted">
               {t("alert.notYou")}{" "}
               <button
                 onClick={() => {
@@ -743,7 +743,7 @@ function MaintenanceScreen({ onLogout, onRetry }: { onLogout: () => void; onRetr
         <WrenchIcon className="size-8" />
       </span>
       <h1 className="text-xl font-semibold">Back soon</h1>
-      <p className="max-w-sm text-sm text-zinc-500 dark:text-zinc-400">
+      <p className="max-w-sm text-sm text-muted">
         Relay is getting some maintenance. Your chats are safe; this page will reload by itself when we're back.
       </p>
       <button onClick={onLogout} className="rounded-xl px-4 py-2 text-sm font-medium text-accent-fg hover:bg-accent/10">

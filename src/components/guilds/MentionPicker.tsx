@@ -47,7 +47,7 @@ export function MentionPicker({
             {o.kind === "channel" ? "#" : "@"}
             {o.label}
           </span>
-          <span className="ms-auto shrink-0 text-xs text-zinc-500 dark:text-zinc-400">{o.hint}</span>
+          <span className="ms-auto shrink-0 text-xs text-muted">{o.hint}</span>
         </li>
       ))}
     </ul>

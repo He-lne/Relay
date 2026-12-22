@@ -37,3 +37,23 @@ describe("guild drafts", () => {
     expect(loadGuildDraft("g", "c")).toBe("abc");
   });
 });
+
+describe("guild drafts with an app passcode", () => {
+  it("are kept in memory only: nothing reaches localStorage, and old disk drafts are wiped", async () => {
+    const seal = await import("../../offline/seal");
+    localStorage.clear();
+    saveGuildDraft("g1", "c", "before the passcode");
+    expect(localStorage.getItem("relay:guild-drafts:v1")).toContain("before the passcode");
+    seal.installSealKey(await seal.deriveSealKey("1234"));
+    try {
+      saveGuildDraft("g1", "c2", "secret draft");
+      expect(loadGuildDraft("g1", "c2")).toBe("secret draft");
+      expect(localStorage.getItem("relay:guild-drafts:v1")).toBeNull();
+      saveGuildDraft("g1", "c2", "");
+      expect(loadGuildDraft("g1", "c2")).toBe("");
+    } finally {
+      seal.dropSealKey();
+      clearGuildDrafts();
+    }
+  });
+});

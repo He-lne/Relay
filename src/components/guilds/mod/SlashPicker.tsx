@@ -40,7 +40,7 @@ export function SlashPicker({
             <span className="max-w-[55%] min-w-0 shrink-0 truncate font-medium" dir="ltr">
               /{m.command.name}
               {m.command.options.map((o) => (
-                <span key={o.name} className="text-zinc-500 dark:text-zinc-400">
+                <span key={o.name} className="text-muted">
                   {o.required ? ` <${o.name}>` : ` [${o.name}]`}
                 </span>
               ))}
@@ -48,7 +48,7 @@ export function SlashPicker({
             <span className="min-w-0 flex-1 truncate text-xs text-zinc-600 dark:text-zinc-300">
               {m.command.description}
             </span>
-            <span className="max-w-[30%] shrink-0 truncate text-xs text-zinc-500 dark:text-zinc-400">{m.bot.name}</span>
+            <span className="max-w-[30%] shrink-0 truncate text-xs text-muted">{m.bot.name}</span>
           </li>
         ))}
       </ul>

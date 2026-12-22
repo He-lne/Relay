@@ -48,7 +48,7 @@ export default function DeviceTools() {
 
   return (
     <div className="space-y-5" data-testid="device-tools">
-      <p className="text-sm text-zinc-500 dark:text-zinc-400">{t("appearance.device.intro")}</p>
+      <p className="text-sm text-muted">{t("appearance.device.intro")}</p>
       <div className="flex flex-wrap gap-2">
         <button type="button" className={btn} onClick={() => setConfirm(true)}>
           {t("appearance.device.clear")}
@@ -60,7 +60,7 @@ export default function DeviceTools() {
           {t("appearance.device.copy")}
         </button>
       </div>
-      <p className="text-xs text-zinc-500 dark:text-zinc-400">{t("appearance.device.privacy")}</p>
+      <p className="text-xs text-muted">{t("appearance.device.privacy")}</p>
 
       {rows && (
         <div>
@@ -75,7 +75,7 @@ export default function DeviceTools() {
           <table className="w-full text-sm">
             <caption className="sr-only">{t("appearance.device.tableCaption")}</caption>
             <thead>
-              <tr className="text-start text-xs text-zinc-500 dark:text-zinc-400">
+              <tr className="text-start text-xs text-muted">
                 <th scope="col" className="py-1 text-start font-medium">
                   {t("appearance.device.key")}
                 </th>

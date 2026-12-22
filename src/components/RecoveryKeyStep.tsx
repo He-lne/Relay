@@ -51,7 +51,7 @@ export function RecoveryKeyStep({ recoveryKey, onDone }: { recoveryKey: string; 
           <h1 ref={heading} tabIndex={-1} className="mt-4 text-2xl font-semibold tracking-tight outline-none">
             {t("auth.recovery.title")}
           </h1>
-          <p className="mt-1.5 text-sm text-zinc-500 dark:text-zinc-400">{t("auth.recovery.intro")}</p>
+          <p className="mt-1.5 text-sm text-muted">{t("auth.recovery.intro")}</p>
         </div>
 
         <div
@@ -75,7 +75,7 @@ export function RecoveryKeyStep({ recoveryKey, onDone }: { recoveryKey: string; 
           </button>
         </div>
 
-        <p className="text-xs text-zinc-500 dark:text-zinc-400">{t("auth.recovery.tip")}</p>
+        <p className="text-xs text-muted">{t("auth.recovery.tip")}</p>
 
         <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm">
           <input

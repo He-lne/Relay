@@ -44,6 +44,18 @@ export const API_HEADERS: Record<string, string> = {
   "Strict-Transport-Security": HSTS,
 };
 
+/** Appended to dist/client/_headers by scripts/gen-sw.mjs: the shell files must revalidate, hashed assets never change. */
+export const CACHE_RULES = `
+/sw.js
+  Cache-Control: no-cache
+/version.json
+  Cache-Control: no-cache
+/manifest.webmanifest
+  Cache-Control: no-cache
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+`;
+
 /** Renders the `public/_headers` file for the given header map. */
 export function renderHeadersFile(headers: Record<string, string>): string {
   return `/*\n${Object.entries(headers)

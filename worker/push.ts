@@ -207,7 +207,10 @@ export async function sendPush(
         sql`DELETE FROM push_subscriptions WHERE fail_count >= ?1 AND endpoint IN (${marks(failed.length, 2)})`,
       ).bind(PUSH_FAIL_LIMIT, ...failed),
     );
-  if (statements.length) await env.DB.batch(statements).catch((err) => console.error("push cleanup failed", err));
+  if (statements.length)
+    await env.DB.batch(statements).catch((err) =>
+      console.error("push cleanup failed", err instanceof Error ? err.name : "error"),
+    );
   return stats;
 }
 

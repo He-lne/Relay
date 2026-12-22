@@ -179,7 +179,7 @@ export function PopMenu({
             {item.icon && <span className="shrink-0 opacity-80 [&>svg]:size-[1.15rem]">{item.icon}</span>}
             <span className="min-w-0 flex-1">
               {item.label}
-              {item.hint && <span className="block text-xs text-zinc-500 dark:text-zinc-400">{item.hint}</span>}
+              {item.hint && <span className="block text-xs text-muted">{item.hint}</span>}
             </span>
           </button>
         </li>
@@ -199,9 +199,7 @@ export function PopMenu({
           onClick={(e) => e.stopPropagation()}
         >
           <div className="mx-auto h-1 w-10 rounded-full bg-zinc-300 dark:bg-zinc-600" aria-hidden="true" />
-          {title && (
-            <p className="truncate px-4 pt-3 pb-1 text-sm font-semibold text-zinc-500 dark:text-zinc-400">{title}</p>
-          )}
+          {title && <p className="truncate px-4 pt-3 pb-1 text-sm font-semibold text-muted">{title}</p>}
           {list}
         </div>
       </div>
@@ -242,7 +240,7 @@ function SearchBox({
 }) {
   return (
     <div className="relative">
-      <SearchIcon className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-zinc-400" />
+      <SearchIcon className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-muted" />
       <input
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -312,7 +310,7 @@ function PeoplePicker({
                   <Avatar name={u.displayName} seed={u.id} user={u} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium">{u.displayName}</span>
-                    <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">
+                    <span className="block truncate text-xs text-muted">
                       <bdi>@{u.username}</bdi>
                     </span>
                   </span>
@@ -525,7 +523,7 @@ export function ForwardDialog({
             >
               <RoomAvatar room={r} />
               <span className="min-w-0 flex-1 truncate text-sm font-medium">{roomTitle(r)}</span>
-              {busy === r.id && <Spinner className="size-4 text-zinc-400" />}
+              {busy === r.id && <Spinner className="size-4 text-muted" />}
             </button>
           </li>
         ))}

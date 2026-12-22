@@ -5,7 +5,6 @@ import { authKeyFor } from "../../lib/authV2";
 import { formatRelative } from "../../lib/format";
 import { createPasskey, passkeysSupported } from "../../lib/passkeys";
 import { useDynamicT } from "../../i18n";
-import { ConfirmDialog } from "../Dialogs";
 import { KeyIcon, Spinner, TrashIcon } from "../ui";
 import { errText, inputClass, primaryButton, SectionTitle } from "./settingsShared";
 
@@ -67,6 +66,28 @@ export function PasskeysSection({ username }: { username: string }) {
     }
   }
 
+  function closeRemove() {
+    setRemoving(null);
+    setPassword("");
+    setError(null);
+  }
+
+  async function remove(e: FormEvent) {
+    e.preventDefault();
+    if (!removing) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.passkeys.remove(removing.id, await authKeyFor(username, password));
+      closeRemove();
+      await load();
+    } catch (err) {
+      setError(errText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function saveName(e: FormEvent) {
     e.preventDefault();
     if (!renaming || !renaming.name.trim()) return;
@@ -82,7 +103,7 @@ export function PasskeysSection({ username }: { username: string }) {
   return (
     <section className="space-y-3">
       <SectionTitle title={t("tab.passkeys.title")} />
-      <p className="text-xs text-zinc-500 dark:text-zinc-400">{t("tab.passkeys.hint")}</p>
+      <p className="text-xs text-muted">{t("tab.passkeys.hint")}</p>
 
       {list === null && !error && <Spinner />}
       {list && list.length === 0 && <p className="text-sm text-zinc-500">{t("tab.passkeys.none")}</p>}
@@ -116,7 +137,7 @@ export function PasskeysSection({ username }: { username: string }) {
                 <>
                   <span className="min-w-0 flex-1 text-sm">
                     <bdi className="block truncate font-medium">{p.name}</bdi>
-                    <span className="block text-xs text-zinc-500 dark:text-zinc-400">
+                    <span className="block text-xs text-muted">
                       {p.lastUsedAt
                         ? t("tab.passkeys.lastUsed", { when: formatRelative(p.lastUsedAt) })
                         : t("tab.passkeys.neverUsed")}
@@ -193,17 +214,34 @@ export function PasskeysSection({ username }: { username: string }) {
       )}
 
       {removing && (
-        <ConfirmDialog
-          title={t("tab.passkeys.removeTitle")}
-          message={t("tab.passkeys.removeMsg", { name: removing.name })}
-          confirmLabel={t("tab.passkeys.remove")}
-          danger
-          onConfirm={async () => {
-            await api.passkeys.remove(removing.id);
-            await load();
-          }}
-          onClose={() => setRemoving(null)}
-        />
+        <form onSubmit={remove} className="space-y-3 rounded-2xl p-4 ring-1 ring-zinc-200 dark:ring-zinc-800">
+          <input type="text" autoComplete="username" className="hidden" readOnly tabIndex={-1} aria-hidden="true" />
+          <p className="text-sm font-medium">{t("tab.passkeys.removeTitle")}</p>
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">
+            {t("tab.passkeys.removeMsg", { name: removing.name })}
+          </p>
+          <label className="block">
+            <span className="mb-1.5 block text-sm font-medium">{t("tab.sec.yourPassword")}</span>
+            <input
+              type="password"
+              className={inputClass}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
+              maxLength={LIMITS.passwordMax}
+              autoFocus
+            />
+          </label>
+          <div className="flex justify-end gap-2">
+            <button type="button" className={ghost} onClick={closeRemove}>
+              {t("tab.passkeys.cancel")}
+            </button>
+            <button type="submit" disabled={!password || busy} className={primaryButton}>
+              {busy && <Spinner />}
+              {t("tab.passkeys.remove")}
+            </button>
+          </div>
+        </form>
       )}
     </section>
   );

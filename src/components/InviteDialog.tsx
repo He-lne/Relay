@@ -80,7 +80,7 @@ export function InviteDialog({
         {invite ? (
           <>
             <h3 className="mt-4 max-w-full truncate px-2 text-lg font-semibold">{invite.name}</h3>
-            <p className="text-sm text-zinc-500 dark:text-zinc-400">
+            <p className="text-sm text-muted">
               {invite.memberCount} {invite.memberCount === 1 ? "member" : "members"}
             </p>
             <button
@@ -95,7 +95,7 @@ export function InviteDialog({
         ) : error ? (
           <p className="mt-4 text-sm text-red-600 dark:text-red-400">{error}</p>
         ) : (
-          <Spinner className="mt-6 size-6 text-zinc-400" />
+          <Spinner className="mt-6 size-6 text-muted" />
         )}
       </div>
     </Sheet>

@@ -88,7 +88,7 @@ export function SearchPanel({ onClose, onPicked }: { onClose: () => void; onPick
         className="pop-in flex max-h-[80dvh] w-full max-w-xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl ring-1 ring-zinc-900/10 dark:bg-zinc-900 dark:ring-white/10"
       >
         <div role="search" className="relative border-b border-zinc-200 dark:border-zinc-800">
-          <SearchIcon className="pointer-events-none absolute start-5 top-1/2 size-5 -translate-y-1/2 text-zinc-400" />
+          <SearchIcon className="pointer-events-none absolute start-5 top-1/2 size-5 -translate-y-1/2 text-muted" />
           <input
             autoFocus
             type="search"
@@ -101,7 +101,7 @@ export function SearchPanel({ onClose, onPicked }: { onClose: () => void; onPick
             className="min-h-14 w-full bg-transparent ps-12 pe-4 text-base outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-500 placeholder:text-zinc-500 dark:placeholder:text-zinc-400"
           />
         </div>
-        <p id="gs-search-hint" className="px-5 pt-2 text-xs text-zinc-500 dark:text-zinc-400">
+        <p id="gs-search-hint" className="px-5 pt-2 text-xs text-muted">
           {t("guild.search.hint")}
         </p>
         <p role="status" aria-live="polite" className="px-5 py-1 text-xs font-medium text-zinc-600 dark:text-zinc-300">
@@ -109,12 +109,12 @@ export function SearchPanel({ onClose, onPicked }: { onClose: () => void; onPick
         </p>
         <div className="min-h-0 flex-1 overflow-y-auto pb-2">
           {!enabled ? (
-            <div className="p-6 text-center text-sm text-zinc-500 dark:text-zinc-400">
+            <div className="p-6 text-center text-sm text-muted">
               <h3 className="font-semibold text-zinc-700 dark:text-zinc-200">{t("guild.search.disabled.title")}</h3>
               <p className="mt-1">{t("guild.search.disabled.body")}</p>
             </div>
           ) : results === null ? (
-            <p className="p-6 text-center text-sm text-zinc-500 dark:text-zinc-400">{t("guild.search.empty")}</p>
+            <p className="p-6 text-center text-sm text-muted">{t("guild.search.empty")}</p>
           ) : (
             <ul>
               {results.map((m) => {
@@ -127,7 +127,7 @@ export function SearchPanel({ onClose, onPicked }: { onClose: () => void; onPick
                       onClick={() => pick(m)}
                       className="flex min-h-11 w-full flex-col gap-0.5 px-5 py-2 text-start hover:bg-zinc-100 focus-visible:bg-zinc-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sky-500 dark:hover:bg-zinc-800 dark:focus-visible:bg-zinc-800"
                     >
-                      <span className="flex flex-wrap items-baseline gap-x-2 text-xs text-zinc-500 dark:text-zinc-400">
+                      <span className="flex flex-wrap items-baseline gap-x-2 text-xs text-muted">
                         <span className="font-semibold text-zinc-800 dark:text-zinc-100">
                           {shownName(u, t("guild.search.unknownUser"))}
                         </span>
@@ -150,9 +150,7 @@ export function SearchPanel({ onClose, onPicked }: { onClose: () => void; onPick
                 );
               })}
               {count >= MAX_RESULTS && (
-                <li className="px-5 py-2 text-xs text-zinc-500 dark:text-zinc-400">
-                  {t("guild.search.capped", { count: MAX_RESULTS })}
-                </li>
+                <li className="px-5 py-2 text-xs text-muted">{t("guild.search.capped", { count: MAX_RESULTS })}</li>
               )}
             </ul>
           )}

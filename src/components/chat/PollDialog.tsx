@@ -79,7 +79,7 @@ export function PollDialog({
                 {options.length > 2 && (
                   <button
                     onClick={() => setOptions((p) => p.filter((_, j) => j !== i))}
-                    className="flex size-9 shrink-0 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800"
+                    className="flex size-9 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800"
                     aria-label={`Remove answer ${i + 1}`}
                   >
                     <XIcon className="size-4" />
@@ -97,14 +97,14 @@ export function PollDialog({
             </button>
           )}
           {duplicate && <p className="mt-2 text-xs text-red-600 dark:text-red-400">Each answer must be different.</p>}
-          <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+          <p className="mt-2 text-xs text-muted">
             {LIMITS.pollOptionsMin}–{LIMITS.pollOptionsMax} answers. Everyone in the chat can see who voted for what.
           </p>
         </div>
         <label className="-mx-2 flex cursor-pointer items-center justify-between gap-4 rounded-xl px-2 py-1.5 hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
           <span>
             <span className="block text-sm font-medium">Allow multiple answers</span>
-            <span className="block text-xs text-zinc-500 dark:text-zinc-400">People can pick more than one.</span>
+            <span className="block text-xs text-muted">People can pick more than one.</span>
           </span>
           <input
             type="checkbox"

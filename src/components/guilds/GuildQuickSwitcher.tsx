@@ -48,7 +48,7 @@ export function GuildQuickSwitcher({
         className="pop-in flex max-h-[70dvh] w-full max-w-lg flex-col overflow-hidden rounded-3xl bg-white shadow-2xl ring-1 ring-zinc-900/10 dark:bg-zinc-900 dark:ring-white/10"
       >
         <div className="relative border-b border-zinc-200 dark:border-zinc-800">
-          <SearchIcon className="pointer-events-none absolute start-5 top-1/2 size-5 -translate-y-1/2 text-zinc-400" />
+          <SearchIcon className="pointer-events-none absolute start-5 top-1/2 size-5 -translate-y-1/2 text-muted" />
           <input
             autoFocus
             value={q}

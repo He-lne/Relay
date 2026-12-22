@@ -9,7 +9,9 @@ import { isUniqueViolation, validDisplayName, validUsername } from "./validate";
 /**
  * Login v2. The browser derives `authKey` (32 bytes) from the password with Argon2id and sends only that.
  * The server stores HMAC-SHA256(pepper, authKey): the pepper is a per-deployment random secret that lives
- * in D1 (`app_secrets`) and never leaves the Worker. authKey already has 256 bits of entropy, so a fast
+ * in the Worker secret `PEPPER` (wrangler secret put PEPPER) and never leaves the Worker. Only with MODE=test or
+ * MODE=dev (local .dev.vars) may a random pepper live in D1 (`app_secrets`) instead; a deployed Worker without
+ * PEPPER fails closed (500) rather than hashing with a secret stored next to the hashes. authKey already has 256 bits of entropy, so a fast
  * keyed hash is enough and costs almost no Worker CPU (no PBKDF2 here).
  */
 
@@ -58,7 +60,21 @@ export function onlyKeys(body: unknown, allowed: readonly string[]): Record<stri
 
 let pepperKey: Promise<CryptoKey> | null = null;
 
+/** Where the pepper comes from: the Worker secret, or (MODE test/dev only) the local database. Anything else is an error. */
+export function pepperSource(env: Pick<Env, "PEPPER" | "MODE">): "secret" | "database" {
+  if (env.PEPPER !== undefined) {
+    if (env.PEPPER.length < 32) throw new Error("PEPPER is too short (use: openssl rand -base64 32)");
+    return "secret";
+  }
+  if (env.MODE !== "test" && env.MODE !== "dev") throw new Error("PEPPER secret is not set");
+  return "database";
+}
+
 async function loadPepper(env: Env): Promise<CryptoKey> {
+  if (pepperSource(env) === "secret") {
+    const raw = new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(env.PEPPER!)));
+    return crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  }
   // INSERT OR IGNORE then SELECT: two Worker instances racing on first use agree on the stored value.
   await env.DB.prepare("INSERT OR IGNORE INTO app_secrets (name, value) VALUES ('login_pepper', ?1)")
     .bind(toB64Url(crypto.getRandomValues(new Uint8Array(32))))
@@ -77,6 +93,37 @@ function pepper(env: Env): Promise<CryptoKey> {
     throw err;
   });
   return pepperKey;
+}
+
+/** AES-GCM key for secrets stored in D1 (TOTP): derived from the pepper, so a D1 dump alone cannot read them. */
+async function sealKey(env: Env): Promise<CryptoKey> {
+  const raw = await hmac(env, "seal-v1", enc.encode("totp"));
+  return crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
+}
+
+/** "v1.<iv><ciphertext>" (base64url). */
+export async function sealSecret(env: Env, plain: string): Promise<string> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(
+    await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await sealKey(env), enc.encode(plain)),
+  );
+  const out = new Uint8Array(iv.length + ct.length);
+  out.set(iv);
+  out.set(ct, iv.length);
+  return `v1.${toB64Url(out)}`;
+}
+
+/** Reads a sealed value; a value without the prefix is a pre-sealing plaintext and is returned as is. */
+export async function openSecret(env: Env, stored: string): Promise<string> {
+  if (!stored.startsWith("v1.")) return stored;
+  const raw = fromB64Url(stored.slice(3), 256);
+  if (!raw || raw.length < 29) throw new Error("sealed value is damaged");
+  const plain = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: raw.slice(0, 12) },
+    await sealKey(env),
+    raw.slice(12),
+  );
+  return new TextDecoder().decode(plain);
 }
 
 async function hmac(env: Env, label: string, data: Uint8Array): Promise<Uint8Array> {

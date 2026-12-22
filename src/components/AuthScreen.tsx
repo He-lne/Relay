@@ -142,9 +142,7 @@ export function AuthScreen({ onAuthed }: { onAuthed: (user: Me) => void }) {
           <h1 className="mt-5 text-2xl font-semibold tracking-tight">
             {mode === "login" ? t("auth.welcomeBack") : t("auth.createTitle")}
           </h1>
-          <p className="mt-1.5 text-sm text-zinc-500 dark:text-zinc-400">
-            {mode === "login" ? t("auth.signinSub") : t("auth.createSub")}
-          </p>
+          <p className="mt-1.5 text-sm text-muted">{mode === "login" ? t("auth.signinSub") : t("auth.createSub")}</p>
         </div>
 
         <div className="mb-6 grid grid-cols-2 rounded-xl bg-zinc-200/60 p-1 text-sm font-medium dark:bg-zinc-900">
@@ -274,7 +272,7 @@ function TwoFactorStep({
             <KeyIcon className="size-7" />
           </span>
           <h1 className="mt-4 text-2xl font-semibold tracking-tight">{t("auth.2fa.title")}</h1>
-          <p id="2fa-help" className="mt-1.5 text-sm text-zinc-500 dark:text-zinc-400">
+          <p id="2fa-help" className="mt-1.5 text-sm text-muted">
             {recovery ? t("auth.2fa.recoveryHelp") : t("auth.2fa.codeHelp")}
           </p>
           {!recovery && (
@@ -381,7 +379,7 @@ function UnlockStep({
             <KeyIcon className="size-7" />
           </span>
           <h1 className="mt-4 text-2xl font-semibold tracking-tight">{t("auth.unlock.title")}</h1>
-          <p className="mt-1.5 text-sm text-zinc-500 dark:text-zinc-400">{t("auth.unlock.help")}</p>
+          <p className="mt-1.5 text-sm text-muted">{t("auth.unlock.help")}</p>
         </div>
         <input
           type="text"
@@ -453,7 +451,7 @@ function Field({
         {label}
       </label>
       {children}
-      {hint && <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">{hint}</p>}
+      {hint && <p className="mt-1.5 text-xs text-muted">{hint}</p>}
     </div>
   );
 }

@@ -4,6 +4,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
+import { CACHE_RULES } from "../shared/securityHeaders.ts";
 
 const SKIP = new Set(["sw.js", "version.json", "_headers", "index.html", ".assetsignore"]);
 
@@ -40,17 +41,6 @@ const walk = (dir, base = dir) =>
     const full = join(dir, n);
     return statSync(full).isDirectory() ? walk(full, base) : [relative(base, full)];
   });
-
-const CACHE_RULES = `
-/sw.js
-  Cache-Control: no-cache
-/version.json
-  Cache-Control: no-cache
-/manifest.webmanifest
-  Cache-Control: no-cache
-/assets/*
-  Cache-Control: public, max-age=31536000, immutable
-`;
 
 export function stampDist(dir) {
   const rels = walk(dir);

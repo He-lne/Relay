@@ -67,6 +67,14 @@ export default {
         .bind(Date.now() - 24 * 60 * 60 * 1000)
         .run(),
     );
+    // Invites past their expiry by a day are gone for good (the list and the join check already ignore them).
+    ctx.waitUntil(
+      env.DB.prepare(
+        "DELETE FROM guild_invites WHERE rowid IN (SELECT rowid FROM guild_invites WHERE expires_at < ?1 LIMIT 500)",
+      )
+        .bind(Date.now() - 24 * 60 * 60 * 1000)
+        .run(),
+    );
     // Once a day (the 03:00 UTC run, no extra trigger): forget push devices not seen for 45 days.
     const at = new Date(controller.scheduledTime);
     if (at.getUTCHours() === 3 && at.getUTCMinutes() < 15)
@@ -81,7 +89,7 @@ export default {
     } catch (err) {
       if (err instanceof HttpError)
         return secure(json(err.code ? { error: err.message, code: err.code } : { error: err.message }, err.status));
-      console.error(err);
+      console.error("request failed", err instanceof Error ? err.name : "error");
       return secure(json({ error: "Something went wrong. Please try again." }, 500));
     }
   },
@@ -281,7 +289,7 @@ async function iceServers(request: Request, env: Env): Promise<Response> {
     const servers = Array.isArray(data.iceServers) ? data.iceServers : [data.iceServers];
     return json({ iceServers: [...PUBLIC_STUN, ...servers], relay: true });
   } catch (err) {
-    console.error("TURN credentials failed", err);
+    console.error("TURN credentials failed", err instanceof Error ? err.name : "error");
     return json({ iceServers: PUBLIC_STUN, relay: false });
   }
 }

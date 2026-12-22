@@ -187,11 +187,17 @@ describe("passkey registration", () => {
     expect(JSON.stringify(list.body)).not.toContain("public");
     const id = list.body.passkeys[0].id;
     const bob = await register("bob");
-    expect((await api(bob, "DELETE", `/api/passkeys/${id}`)).status).toBe(404);
+    expect((await api(bob, "DELETE", `/api/passkeys/${id}`, { authKey: await authKeyFor(PASSWORD) })).status).toBe(404);
     expect((await api(bob, "PATCH", `/api/passkeys/${id}`, { name: "x" })).status).toBe(404);
     expect((await api(c, "PATCH", `/api/passkeys/${id}`, { name: "Phone" })).status).toBe(200);
     expect((await api(c, "GET", "/api/passkeys")).body.passkeys[0].name).toBe("Phone");
-    expect((await api(c, "DELETE", `/api/passkeys/${id}`)).status).toBe(200);
+    // a stolen session without the password cannot remove it
+    expect((await api(c, "DELETE", `/api/passkeys/${id}`, {})).status).toBe(400);
+    expect(
+      (await api(c, "DELETE", `/api/passkeys/${id}`, { authKey: await authKeyFor("nope-nope-1") })).status,
+    ).not.toBe(200);
+    expect((await api(c, "GET", "/api/passkeys")).body.passkeys).toHaveLength(1);
+    expect((await api(c, "DELETE", `/api/passkeys/${id}`, { authKey: await authKeyFor(PASSWORD) })).status).toBe(200);
     expect((await api(c, "GET", "/api/passkeys")).body.passkeys).toHaveLength(0);
   });
 

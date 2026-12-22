@@ -94,7 +94,7 @@ export function ReportDialog({
           </blockquote>
         )}
         {target.evidence !== undefined && (
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+          <p className="text-xs text-muted">
             This is a secret chat: the text above is shared with the admins so they can see what was said.
           </p>
         )}
@@ -202,7 +202,7 @@ export function ScheduleDialog({
           />
         </label>
         {!valid && <p className="text-xs text-red-600 dark:text-red-400">Pick a time at least a minute from now.</p>}
-        <p className="text-xs text-zinc-500 dark:text-zinc-400">It's sent automatically, even if your device is off.</p>
+        <p className="text-xs text-muted">It's sent automatically, even if your device is off.</p>
       </div>
     </Sheet>
   );
@@ -276,7 +276,7 @@ export function SeenBySheet({ readers, unread, onClose }: { readers: User[]; unr
         )}
         {unread.length > 0 && (
           <div>
-            <p className="text-xs font-semibold tracking-wide text-zinc-400 uppercase">Not yet</p>
+            <p className="text-xs font-semibold tracking-wide text-muted uppercase">Not yet</p>
             <ul className="mt-1 opacity-60">{unread.map(row)}</ul>
           </div>
         )}

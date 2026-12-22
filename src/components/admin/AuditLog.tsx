@@ -45,7 +45,7 @@ export function AuditLog() {
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative sm:w-80">
-          <SearchIcon className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-zinc-400" />
+          <SearchIcon className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-muted" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -84,9 +84,7 @@ export function AuditLog() {
                       </span>
                     )}
                   </p>
-                  {e.details && (
-                    <p className="mt-0.5 break-words text-xs text-zinc-500 dark:text-zinc-400">{e.details}</p>
-                  )}
+                  {e.details && <p className="mt-0.5 break-words text-xs text-muted">{e.details}</p>}
                 </div>
                 <time
                   className="shrink-0 text-xs text-zinc-500 tabular-nums dark:text-zinc-400"

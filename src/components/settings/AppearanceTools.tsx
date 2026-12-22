@@ -18,7 +18,7 @@ function Disclosure({ title, hint, children }: { title: string; hint: string; ch
     >
       <summary className={`flex min-h-11 cursor-pointer flex-col justify-center text-sm font-semibold ${focusRing}`}>
         {title}
-        <span className="text-xs font-normal text-zinc-500 dark:text-zinc-400">{hint}</span>
+        <span className="text-xs font-normal text-muted">{hint}</span>
       </summary>
       {opened && (
         <div className="mt-3">

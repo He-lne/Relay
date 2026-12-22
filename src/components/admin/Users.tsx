@@ -81,7 +81,7 @@ export function Users({ me, onToast }: { me: Me; onToast: (msg: string) => void 
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative sm:w-80">
-          <SearchIcon className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-zinc-400" />
+          <SearchIcon className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-muted" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -118,7 +118,7 @@ export function Users({ me, onToast }: { me: Me; onToast: (msg: string) => void 
             </button>
           ))}
         </div>
-        <label className="flex items-center gap-2 text-sm text-zinc-500 dark:text-zinc-400">
+        <label className="flex items-center gap-2 text-sm text-muted">
           Sort
           <select
             value={sort}
@@ -165,7 +165,7 @@ export function Users({ me, onToast }: { me: Me; onToast: (msg: string) => void 
                       {u.role === "admin" && !u.superAdmin && <Badge tone="indigo">Admin</Badge>}
                       {u.suspendedAt && <Badge tone="red">Suspended</Badge>}
                     </p>
-                    <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">
+                    <p className="truncate text-xs text-muted">
                       <bdi>@{u.username}</bdi>
                       {u.online && <span className="text-emerald-600 dark:text-emerald-400"> · online</span>}
                     </p>

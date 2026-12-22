@@ -294,7 +294,7 @@ function Welcome({ loading, onCreate, onJoin }: { loading: boolean; onCreate: ()
       ) : (
         <>
           <h2 className="text-lg font-semibold">{t("guild.shell.welcome.title")}</h2>
-          <p className="max-w-xs text-sm text-zinc-500 dark:text-zinc-400">{t("guild.shell.welcome.body")}</p>
+          <p className="max-w-xs text-sm text-muted">{t("guild.shell.welcome.body")}</p>
           <button
             onClick={onCreate}
             className="flex min-h-11 items-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-accent-ink"
@@ -342,7 +342,7 @@ function LeaveDialog({
         <h2 id="gs-leave" className="text-lg font-semibold">
           {t("guild.shell.leave.title", { name })}
         </h2>
-        <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">{t("guild.shell.leave.body")}</p>
+        <p className="mt-2 text-sm text-muted">{t("guild.shell.leave.body")}</p>
         {error && (
           <p role="alert" className="mt-3 text-sm text-red-600 dark:text-red-400">
             {error}

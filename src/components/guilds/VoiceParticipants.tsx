@@ -95,7 +95,7 @@ export function VoiceParticipantList({
               </span>
               <span className="min-w-0 flex-1 truncate text-sm">
                 {name}
-                {mine && <span className="ms-1 text-xs text-zinc-500 dark:text-zinc-400">{t("guild.voice.you")}</span>}
+                {mine && <span className="ms-1 text-xs text-muted">{t("guild.voice.you")}</span>}
                 {talking && <span className="sr-only"> {t("guild.voice.speaking")}</span>}
               </span>
               {p.srvMuted && (

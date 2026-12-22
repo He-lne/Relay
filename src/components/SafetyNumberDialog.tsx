@@ -98,7 +98,7 @@ export function SafetyNumberDialog({
               ))}
             </div>
             <p
-              className={`flex items-center gap-2 text-sm font-medium ${state === "verified" ? "text-emerald-700 dark:text-emerald-400" : "text-zinc-500 dark:text-zinc-400"}`}
+              className={`flex items-center gap-2 text-sm font-medium ${state === "verified" ? "text-emerald-700 dark:text-emerald-400" : "text-muted"}`}
             >
               {state === "verified" ? <CheckIcon className="size-4" /> : <KeyIcon className="size-4" />}
               {state === "verified" ? t("safety.verified") : t("safety.notVerified")}

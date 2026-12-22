@@ -86,7 +86,7 @@ export class GuildPush {
     try {
       return await this.run(authorId, channelId, mentions);
     } catch (e) {
-      console.error("guild push failed", e instanceof Error ? e.message : e);
+      console.error("guild push failed", e instanceof Error ? e.name : "error");
       return null;
     }
   }
@@ -102,20 +102,25 @@ export class GuildPush {
     const big = (this.sql.exec("SELECT COUNT(*) AS n FROM members").one().n as number) > PUSH_BIG_SERVER;
 
     const named = new Set(mentions.users);
+    const viaRole = new Set<string>();
     if (mentions.roles.length) {
       for (const r of this.sql.exec(
         sql`SELECT user_id FROM member_roles WHERE role_id IN (${marks(mentions.roles.length)})`,
         ...mentions.roles,
       ))
-        named.add(r.user_id as string);
+        viaRole.add(r.user_id as string);
     }
-    const isMentioned = (u: string) => mentions.everyone || named.has(u);
-
     const prefs = new Map<string, PushPrefs>();
     for (const r of this.sql.exec("SELECT user_id, prefs FROM push_prefs").toArray()) {
       const p = parsePushPrefs(JSON.parse(r.prefs as string));
       if (p) prefs.set(r.user_id as string, p);
     }
+    // @everyone and role pings only count for people who have not suppressed them (their own mirrored prefs).
+    const isMentioned = (u: string) => {
+      if (named.has(u)) return true;
+      const p = prefs.get(u);
+      return (mentions.everyone && !p?.suppressEveryone) || (viaRole.has(u) && !p?.suppressRoles);
+    };
     const online = this.host.online();
     const capped = await this.host.capped();
 

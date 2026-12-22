@@ -62,9 +62,7 @@ export function ChatsTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) =>
                 <span className="block text-lg leading-tight" aria-hidden="true">
                   {t("tab.fontSample")}
                 </span>
-                <span className="block text-xs text-zinc-500 dark:text-zinc-400">
-                  {t(`settings.font.option.${id}`)}
-                </span>
+                <span className="block text-xs text-muted">{t(`settings.font.option.${id}`)}</span>
               </button>
             ))}
           </div>

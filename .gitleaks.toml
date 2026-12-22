@@ -1,0 +1,11 @@
+# Secret scan config. Known false positives: throwaway test keys and the RFC 8291 test vector.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "test fixtures that protect nothing"
+paths = [
+  '''vitest\.config\.ts''',
+  '''worker/__tests__/webpushCrypto\.test\.ts''',
+  '''worker/__tests__/push-helpers\.ts''',
+]

@@ -60,7 +60,7 @@ export function SectionTitle({ title, hint }: { title: string; hint?: string }) 
   return (
     <div>
       <h3 className="text-sm font-semibold">{title}</h3>
-      {hint && <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{hint}</p>}
+      {hint && <p className="mt-0.5 text-xs text-muted">{hint}</p>}
     </div>
   );
 }
@@ -93,7 +93,7 @@ export function Slider({
           {unit}
         </span>
       </span>
-      {hint && <span className="block text-xs text-zinc-500 dark:text-zinc-400">{hint}</span>}
+      {hint && <span className="block text-xs text-muted">{hint}</span>}
       <input
         type="range"
         min={min}
@@ -168,7 +168,7 @@ export function ToggleRow({
     >
       <div className="min-w-0">
         <p className="text-sm font-medium">{title}</p>
-        <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{description}</p>
+        <p className="mt-0.5 text-xs text-muted">{description}</p>
       </div>
       <Switch checked={checked} onChange={() => onChange()} disabled={disabled} label={title} />
     </label>

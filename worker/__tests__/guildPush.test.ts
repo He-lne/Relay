@@ -129,6 +129,17 @@ describe("guild push dispatch (B6)", () => {
     expect(p.endpoints).toEqual([devs[carol.userId].endpoint]);
   });
 
+  it("@everyone is a mention for everyone except people who suppressed it (server-side)", async () => {
+    const { owner, bob, carol, g, devs } = await small();
+    expect((await setPrefs(bob, g, { level: "mentions", suppressEveryone: true })).status).toBe(200);
+    expect((await setPrefs(carol, g, { level: "mentions" })).status).toBe(200);
+    await sayMentioning(owner, g, [], true);
+    await settle();
+    const m = calls.filter((c) => c.payload.k === "mention").flatMap((c) => c.endpoints);
+    expect(m).toEqual([devs[carol.userId].endpoint]);
+    expect(calls.flatMap((c) => c.endpoints)).not.toContain(devs[bob.userId].endpoint);
+  });
+
   it("honours level nothing, mentions-only, mute, dnd and channel overrides", async () => {
     const { owner, bob, carol, g } = await small();
     const dave = await registerMember(uname());

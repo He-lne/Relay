@@ -187,9 +187,7 @@ export function AppearanceTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: M
                   </span>
                 )}
               </span>
-              <span
-                className={`text-xs ${s.wallpaper === name ? "font-semibold text-accent-fg" : "text-zinc-500 dark:text-zinc-400"}`}
-              >
+              <span className={`text-xs ${s.wallpaper === name ? "font-semibold text-accent-fg" : "text-muted"}`}>
                 {t(`settings.wallpaper.option.${name}`)}
               </span>
             </button>
@@ -220,7 +218,7 @@ export function AppearanceTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: M
       <AppearanceTools />
 
       {error && <StatusLine status={{ kind: "error", text: error }} />}
-      <p className="text-xs text-zinc-500 dark:text-zinc-400">{t("tab.app.sync")}</p>
+      <p className="text-xs text-muted">{t("tab.app.sync")}</p>
     </div>
   );
 }
@@ -377,7 +375,7 @@ export function AppearancePreview({ me }: { me: Me }) {
           <span className="msg-text bubble-fill bubble-shape join-br bubble-pad transition-colors">
             {t("tab.app.demoMine")} <span className="underline underline-offset-2">relay.app</span>
           </span>
-          <span className="mt-0.5 me-1 flex items-center gap-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+          <span className="mt-0.5 me-1 flex items-center gap-1 text-[11px] text-muted">
             9:41 <span className="text-accent-fg">✓✓</span>
           </span>
         </div>

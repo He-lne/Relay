@@ -4,6 +4,16 @@ const MAX = 4000;
 const DELAY = 400;
 
 type Store = Record<string, string>;
+/**
+ * With an app passcode (a seal key is in memory) drafts are never written to disk: plaintext in localStorage would
+ * defeat the lock. They live here until the tab closes. Without a passcode they persist as before (documented).
+ */
+const memory: Store = {};
+let sealed = false;
+/** Called by the seal module when the passcode key appears or goes away (kept apart so the initial JS stays small). */
+export const setDraftsSealed = (v: boolean): void => {
+  sealed = v;
+};
 const slot = (guildId: string, channelId: string) => `${guildId}:${channelId}`;
 
 function read(): Store {
@@ -16,13 +26,21 @@ function read(): Store {
 }
 
 export function loadGuildDraft(guildId: string, channelId: string): string {
-  const v = read()[slot(guildId, channelId)];
+  const v = memory[slot(guildId, channelId)] ?? read()[slot(guildId, channelId)];
   return typeof v === "string" ? v : "";
 }
 
 export function saveGuildDraft(guildId: string, channelId: string, text: string): void {
-  const all = read();
   const k = slot(guildId, channelId);
+  if (sealed) {
+    if (text.trim()) memory[k] = text.slice(0, MAX);
+    else delete memory[k];
+    // Anything saved before the passcode existed is removed from disk now.
+    wipeDisk();
+    return;
+  }
+  delete memory[k];
+  const all = read();
   if (text.trim()) all[k] = text.slice(0, MAX);
   else delete all[k];
   try {
@@ -35,6 +53,11 @@ export function saveGuildDraft(guildId: string, channelId: string, text: string)
 
 /** Called on logout. */
 export function clearGuildDrafts(): void {
+  for (const k of Object.keys(memory)) delete memory[k];
+  wipeDisk();
+}
+
+function wipeDisk(): void {
   try {
     localStorage.removeItem(KEY);
   } catch {

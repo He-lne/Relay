@@ -55,13 +55,13 @@ export function AdminReports({ onToast, onCount }: { onToast: (t: string) => voi
             <button
               key={v}
               onClick={() => setView(v)}
-              className={`rounded-lg px-4 py-1.5 transition ${view === v ? "bg-white shadow-sm dark:bg-zinc-700" : "text-zinc-500 dark:text-zinc-400"}`}
+              className={`rounded-lg px-4 py-1.5 transition ${view === v ? "bg-white shadow-sm dark:bg-zinc-700" : "text-muted"}`}
             >
               {v === "open" ? "Open" : "Closed"}
             </button>
           ))}
         </div>
-        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+        <p className="text-xs text-muted">
           People report messages from the message menu, or a person from their profile.
         </p>
       </div>
@@ -71,7 +71,7 @@ export function AdminReports({ onToast, onCount }: { onToast: (t: string) => voi
         </p>
       )}
       {!reports ? (
-        <div className="flex justify-center py-12 text-zinc-400">
+        <div className="flex justify-center py-12 text-muted">
           <Spinner className="size-6" />
         </div>
       ) : reports.length === 0 ? (
@@ -80,7 +80,7 @@ export function AdminReports({ onToast, onCount }: { onToast: (t: string) => voi
             <CheckIcon className="size-6" />
           </span>
           <p className="font-medium">{view === "open" ? "No open reports" : "Nothing here yet"}</p>
-          <p className="text-sm text-zinc-500 dark:text-zinc-400">
+          <p className="text-sm text-muted">
             {view === "open" ? "All clear. New reports show up here." : "Resolved and dismissed reports are kept here."}
           </p>
         </div>
@@ -95,7 +95,7 @@ export function AdminReports({ onToast, onCount }: { onToast: (t: string) => voi
                     <p className="truncate font-semibold">
                       {r.target ? r.target.displayName : "Deleted account"}
                       {r.target && (
-                        <span className="ms-1.5 text-sm font-normal text-zinc-500 dark:text-zinc-400">
+                        <span className="ms-1.5 text-sm font-normal text-muted">
                           <bdi>@{r.target.username}</bdi>
                         </span>
                       )}
@@ -105,7 +105,7 @@ export function AdminReports({ onToast, onCount }: { onToast: (t: string) => voi
                         </span>
                       )}
                     </p>
-                    <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">
+                    <p className="truncate text-xs text-muted">
                       Reported by {r.reporter ? `@${r.reporter.username}` : "a deleted account"} ·{" "}
                       {formatRelative(r.createdAt)}
                     </p>
@@ -141,7 +141,7 @@ export function AdminReports({ onToast, onCount }: { onToast: (t: string) => voi
                   )}
                 </div>
               ) : (
-                <p className="mt-3 text-xs text-zinc-500 dark:text-zinc-400">
+                <p className="mt-3 text-xs text-muted">
                   {r.status === "resolved" ? "Resolved" : "Dismissed"}
                   {r.resolvedBy ? ` by @${r.resolvedBy}` : ""}
                 </p>

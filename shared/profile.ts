@@ -36,20 +36,26 @@ const HIDDEN_KEEP_JOINER =
 
 /** One line of text: NFC, no hidden/bidi characters, whitespace collapsed, trimmed. */
 export function cleanLine(raw: string): string {
-  return raw.normalize("NFC").replace(HIDDEN, "").replace(/\s+/g, " ").trim();
+  return raw.replace(HIDDEN, "").normalize("NFC").replace(HIDDEN, "").replace(/\s+/g, " ").trim();
 }
 
 /** Like cleanLine but keeps the zero-width joiner so emoji sequences survive (status text). */
 export function cleanStatus(raw: string): string {
-  return raw.normalize("NFC").replace(HIDDEN_KEEP_JOINER, "").replace(/\s+/g, " ").trim();
+  return raw
+    .replace(HIDDEN_KEEP_JOINER, "")
+    .normalize("NFC")
+    .replace(HIDDEN_KEEP_JOINER, "")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 /** Multi-line text (bio): NFC, hidden characters removed, CRLF -> LF, at most one blank line in a row. */
 export function cleanMultiline(raw: string): string {
   return raw
-    .normalize("NFC")
     .replace(/\r\n?/g, "\n")
     .replace(HIDDEN_KEEP_JOINER, (c) => (c === "\u2028" || c === "\u2029" ? "\n" : ""))
+    .normalize("NFC")
+    .replace(HIDDEN_KEEP_JOINER, "")
     .replace(/[^\S\n]+/g, " ")
     .replace(/ ?\n ?/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
@@ -129,5 +135,9 @@ export function foldName(s: string): string {
     .replace(/\p{M}/gu, "")
     .replace(HIDDEN, "")
     .replace(/[\s_.\-'`·•]+/g, "");
-  return [...base].map((c) => CONFUSABLES[c] ?? c).join("");
+  // Capital I, lowercase l and | look alike in many fonts: one class, for collision checks only.
+  return [...base]
+    .map((c) => CONFUSABLES[c] ?? c)
+    .join("")
+    .replace(/[i|]/g, "l");
 }

@@ -8,7 +8,7 @@ export function LanguagePicker({ onChange }: { onChange?: (locale: Locale) => vo
     <div className="space-y-4">
       <fieldset>
         <legend className="mb-1 text-sm font-medium">{t("language.label")}</legend>
-        <p className="mb-3 text-xs text-zinc-500 dark:text-zinc-400">{t("language.hint")}</p>
+        <p className="mb-3 text-xs text-muted">{t("language.hint")}</p>
         <div className="grid gap-2 sm:grid-cols-3">
           {LOCALES.map((l) => (
             <label
@@ -44,7 +44,7 @@ export function LanguagePicker({ onChange }: { onChange?: (locale: Locale) => vo
           />
           <span>
             <span className="block font-medium">{t("language.arabicDigits")}</span>
-            <span className="block text-xs text-zinc-500 dark:text-zinc-400">{t("language.arabicDigits.hint")}</span>
+            <span className="block text-xs text-muted">{t("language.arabicDigits.hint")}</span>
           </span>
         </label>
       )}

@@ -117,7 +117,7 @@ export function UserDialog({
             <div>
               <h2 className="text-lg font-semibold">{isNew ? "New user" : "Edit user"}</h2>
               {user && (
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                <p className="text-xs text-muted">
                   Joined {formatDateTime(user.createdAt)} · {user.messageCount} messages
                 </p>
               )}
@@ -126,7 +126,7 @@ export function UserDialog({
           <button
             type="button"
             onClick={() => dialogRef.current?.close()}
-            className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+            className="rounded-lg p-1 text-muted hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
             aria-label="Close"
           >
             <XIcon className="size-5" />
@@ -304,7 +304,7 @@ function ActionRow({ title, description, children }: { title: string; descriptio
     <div className="flex items-center justify-between gap-4">
       <div className="min-w-0">
         <p className="text-sm font-medium">{title}</p>
-        <p className="text-xs text-zinc-500 dark:text-zinc-400">{description}</p>
+        <p className="text-xs text-muted">{description}</p>
       </div>
       {children}
     </div>

@@ -45,7 +45,7 @@ function Title({ title, hint, icon }: { title: string; hint?: string; icon?: Rea
       )}
       <div className="min-w-0">
         <h3 className="text-sm font-semibold">{title}</h3>
-        {hint && <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{hint}</p>}
+        {hint && <p className="mt-0.5 text-xs text-muted">{hint}</p>}
       </div>
     </div>
   );
@@ -237,9 +237,7 @@ function TwoFactorSection({
                 {t("tab.sec.openApp")}
               </a>
               <details className="w-full text-center">
-                <summary className="cursor-pointer text-xs text-zinc-500 dark:text-zinc-400">
-                  {t("tab.sec.cantScan")}
-                </summary>
+                <summary className="cursor-pointer text-xs text-muted">{t("tab.sec.cantScan")}</summary>
                 <p className="mt-2 rounded-lg bg-zinc-100 px-3 py-2 font-mono text-sm tracking-wider break-all select-all dark:bg-zinc-800">
                   {setup.secret.match(/.{1,4}/g)?.join(" ")}
                 </p>
@@ -430,7 +428,7 @@ function DevicesSection({
       <ErrorLine text={error ?? problem} />
       {!security ? (
         !error && (
-          <div className="flex justify-center py-6 text-zinc-500 dark:text-zinc-400">
+          <div className="flex justify-center py-6 text-muted">
             <Spinner className="size-5" />
           </div>
         )
@@ -458,7 +456,7 @@ function DevicesSection({
           <label className="flex items-center justify-between gap-3 rounded-2xl px-4 py-3 ring-1 ring-zinc-200 dark:ring-zinc-800">
             <span className="min-w-0">
               <span className="block text-sm font-medium">{t("tab.sec.idleTitle")}</span>
-              <span className="block text-xs text-zinc-500 dark:text-zinc-400">{t("tab.sec.idleHint")}</span>
+              <span className="block text-xs text-muted">{t("tab.sec.idleHint")}</span>
             </span>
             <select
               value={security.sessionIdleDays}
@@ -501,7 +499,7 @@ function DeviceRow({ session: s, busy, onRevoke }: { session: SessionInfo; busy:
       </span>
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">{s.device}</p>
-        <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">
+        <p className="truncate text-xs text-muted">
           {s.location} ·{" "}
           {s.current ? (
             <span className="font-medium text-accent-fg">{t("tab.sec.thisDevice")}</span>
@@ -627,9 +625,7 @@ function PasscodeSection({ me }: { me: Me }) {
               aria-label={t("tab.sec.repeatPinLabel")}
               aria-invalid={mismatch}
             />
-            <p
-              className={`text-center text-xs ${mismatch ? "text-red-600 dark:text-red-400" : "text-zinc-500 dark:text-zinc-400"}`}
-            >
+            <p className={`text-center text-xs ${mismatch ? "text-red-600 dark:text-red-400" : "text-muted"}`}>
               {mismatch ? t("tab.sec.pinMismatch") : t("tab.sec.pinHelp")}
             </p>
             <label className="flex items-center justify-between gap-3 text-sm">

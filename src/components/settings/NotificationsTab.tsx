@@ -163,7 +163,7 @@ export function NotificationsTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me
             save({ sounds: !me.settings.sounds });
           }}
         />
-        <p className="text-xs text-zinc-500 dark:text-zinc-400">{t("tab.notif.muteHint")}</p>
+        <p className="text-xs text-muted">{t("tab.notif.muteHint")}</p>
       </section>
 
       <NotifyGlobal />

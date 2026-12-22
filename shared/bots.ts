@@ -1,3 +1,4 @@
+import { cleanLine } from "./profile";
 /**
  * Webhooks and per-server bots (Phase 8h/8i): limits, the slash-command schema and the plaintext rules, shared by the
  * Guild Durable Object, the Worker routes and the client. Everything a webhook or bot posts is plaintext-marked
@@ -120,7 +121,7 @@ export function parseOptionValues(cmd: BotCommand, raw: unknown): Record<string,
   for (const k of Object.keys(given)) if (!cmd.options.some((o) => o.name === k)) return bad(`Unknown option "${k}".`);
   const out: Record<string, OptionValue> = {};
   for (const o of cmd.options) {
-    const v = given[o.name];
+    const v = Object.hasOwn(given, o.name) ? given[o.name] : undefined;
     if (v === undefined) {
       if (o.required) return bad(`Option "${o.name}" is required.`);
       continue;
@@ -176,10 +177,10 @@ export function cleanContent(v: string): string {
   return t;
 }
 
-/** A webhook or bot display name: 1 to 32 characters, no control characters. */
+/** A webhook or bot display name: 1 to 32 characters, no control, bidi or zero-width characters. */
 export function cleanName(v: string): string {
-  // eslint-disable-next-line no-control-regex
-  const t = v.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ").trim();
+  // Same cleaner as profile names: no bidi or zero-width characters, so a name cannot pose as a member.
+  const t = cleanLine(v);
   if (!t || t.length > BOT_LIMITS.name) return bad(`Names are 1 to ${BOT_LIMITS.name} characters.`);
   return t;
 }

@@ -142,12 +142,12 @@ export function ChatInfo(props: Props) {
               </h3>
             )}
             {peer && isDm && (
-              <p className="text-sm text-zinc-500 dark:text-zinc-400">
+              <p className="text-sm text-muted">
                 <bdi>@{peer.username}</bdi>
               </p>
             )}
             <p
-              className={`mt-1 text-sm ${presence?.online && isDm ? (profile?.dnd ? "text-red-600 dark:text-red-400" : "text-accent-fg") : "text-zinc-500 dark:text-zinc-400"}`}
+              className={`mt-1 text-sm ${presence?.online && isDm ? (profile?.dnd ? "text-red-600 dark:text-red-400" : "text-accent-fg") : "text-muted"}`}
             >
               {status}
             </p>
@@ -190,13 +190,13 @@ export function ChatInfo(props: Props) {
             {profile && isDm && (
               <div className="mt-4 w-full space-y-3 rounded-2xl bg-zinc-50 p-4 text-start dark:bg-zinc-800/60">
                 <div>
-                  <p className="text-xs font-medium tracking-wide text-zinc-400 uppercase">Bio</p>
-                  <p className={`mt-0.5 text-sm whitespace-pre-wrap ${profile.bio ? "" : "text-zinc-400 italic"}`}>
+                  <p className="text-xs font-medium tracking-wide text-muted uppercase">Bio</p>
+                  <p className={`mt-0.5 text-sm whitespace-pre-wrap ${profile.bio ? "" : "text-muted italic"}`}>
                     {profile.bio || "No bio yet."}
                   </p>
                 </div>
                 <div>
-                  <p className="text-xs font-medium tracking-wide text-zinc-400 uppercase">Joined</p>
+                  <p className="text-xs font-medium tracking-wide text-muted uppercase">Joined</p>
                   <p className="mt-0.5 text-sm">{joinedFmt.format(profile.createdAt)}</p>
                 </div>
               </div>
@@ -231,12 +231,10 @@ export function ChatInfo(props: Props) {
                 onClick={() => setSafety(true)}
                 className="flex min-h-11 w-full items-center gap-3 px-4 py-3 text-start text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800/60"
               >
-                <KeyIcon className="size-5 shrink-0 text-zinc-500 dark:text-zinc-400" />
+                <KeyIcon className="size-5 shrink-0 text-muted" />
                 <span className="min-w-0 flex-1">
                   <span className="block">{t("safety.open")}</span>
-                  <span className="block text-xs text-zinc-500 dark:text-zinc-400">
-                    {t("safety.openHint", { name: peer.displayName })}
-                  </span>
+                  <span className="block text-xs text-muted">{t("safety.openHint", { name: peer.displayName })}</span>
                 </span>
               </button>
             </div>

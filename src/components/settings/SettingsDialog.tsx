@@ -192,7 +192,7 @@ export function SettingsDialog({
               <Avatar name={me.displayName} seed={me.id} user={me} size="lg" />
               <span className="min-w-0">
                 <span className="block truncate font-semibold">{me.displayName}</span>
-                <span className="block truncate text-sm text-zinc-500 dark:text-zinc-400">
+                <span className="block truncate text-sm text-muted">
                   <bdi>@{me.username}</bdi>
                 </span>
               </span>

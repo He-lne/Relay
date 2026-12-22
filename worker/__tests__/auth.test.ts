@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { pepperSource } from "../authv2";
 import {
   api,
   authKeyFor,
@@ -315,11 +316,15 @@ describe("login v2 hardening", () => {
     );
   });
 
-  it("the pepper is created once, and a different pepper cannot be forged from outside", async () => {
-    await register("alice");
-    const rows = await db.prepare("SELECT value FROM app_secrets WHERE name = 'login_pepper'").all<{ value: string }>();
-    expect(rows.results).toHaveLength(1);
-    expect(rows.results[0].value).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  it("the pepper comes from the PEPPER secret; only MODE test/dev may fall back to the database; otherwise fail closed", async () => {
+    const long = "x".repeat(44);
+    expect(pepperSource({ PEPPER: long, MODE: undefined })).toBe("secret");
+    expect(pepperSource({ PEPPER: long, MODE: "test" })).toBe("secret");
+    expect(pepperSource({ PEPPER: undefined, MODE: "test" })).toBe("database");
+    expect(pepperSource({ PEPPER: undefined, MODE: "dev" })).toBe("database");
+    expect(() => pepperSource({ PEPPER: undefined, MODE: undefined })).toThrow(/not set/);
+    expect(() => pepperSource({ PEPPER: undefined, MODE: "prod" })).toThrow(/not set/);
+    expect(() => pepperSource({ PEPPER: "short", MODE: "test" })).toThrow(/too short/);
   });
 
   it("inline totp on login completes two-step in one request", async () => {

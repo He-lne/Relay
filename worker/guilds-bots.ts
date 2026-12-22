@@ -1,4 +1,6 @@
 import { toB64url } from "../shared/crypto/bytes";
+import { cleanName } from "../shared/bots";
+import { foldName } from "../shared/profile";
 import { BOT_LIMITS, BOT_SCOPES } from "../shared/bots";
 import { HEX_COLOR_RE } from "../shared/types/colors";
 import type { SessionUser } from "./auth";
@@ -70,6 +72,34 @@ async function sha256B64(s: string): Promise<string> {
 }
 
 /** A fresh token: the secret (32 random bytes), its HMAC tag, and the SHA-256 the Guild stores. */
+/** A webhook or bot may not be named like "System" or like a member (username, display name or nickname). */
+async function assertNameFree(
+  env: Env,
+  stub: ReturnType<typeof guildStub>,
+  guildId: string,
+  actor: string,
+  raw: string,
+): Promise<void> {
+  let key: string;
+  try {
+    key = foldName(cleanName(raw));
+  } catch {
+    return; // the Guild reports the invalid name with its own message
+  }
+  const taken = new Set<string>(["system"]);
+  const { results } = await env.DB.prepare(
+    "SELECT u.username, u.display_name AS displayName FROM guild_members gm JOIN users u ON u.id = gm.user_id WHERE gm.guild_id = ?1 LIMIT 5000",
+  )
+    .bind(guildId)
+    .all<{ username: string; displayName: string }>();
+  for (const u of results) {
+    taken.add(foldName(u.username));
+    taken.add(foldName(u.displayName));
+  }
+  for (const m of await call(() => stub.members(actor))) if (m.nickname) taken.add(foldName(m.nickname));
+  if (taken.has(key)) throw new HttpError(409, "Someone in this server already uses that name.", "name_taken");
+}
+
 export async function mintToken(env: Env, kind: Kind, guildId: string, id: string) {
   const secret = toB64url(crypto.getRandomValues(new Uint8Array(32)));
   const tag = toB64url(
@@ -315,6 +345,7 @@ export async function routeIntegrations(
     const id = crypto.randomUUID();
     if (hooks) {
       const b = await readBody(request, createHookBody, 1_000);
+      await assertNameFree(env, stub, guildId, me.id, b.name);
       const t = await mintToken(env, "wh", guildId, id);
       const webhook = await call(() =>
         stub.createWebhook(me.id, {
@@ -328,6 +359,7 @@ export async function routeIntegrations(
       return json({ webhook, token: t.token, path: `/api/hooks/${guildId}/${id}/${t.token}` }, 201);
     }
     const b = await readBody(request, createBotBody, 1_000);
+    await assertNameFree(env, stub, guildId, me.id, b.name);
     const t = await mintToken(env, "bot", guildId, id);
     const bot = await call(() =>
       stub.createBot(me.id, { id, name: b.name, avatarColor: b.avatarColor, scopes: b.scopes, tokenHash: t.hash }),

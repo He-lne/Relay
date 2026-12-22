@@ -640,7 +640,7 @@ export class ChatRoom extends DurableObject<Env> {
       if (err instanceof UserError) {
         this.sendTo(ws, { type: "error", message: err.message, clientId });
       } else {
-        console.error("Room event failed", err);
+        console.error("Room event failed", err instanceof Error ? err.name : "error");
         this.sendTo(ws, { type: "error", message: "Something went wrong. Try again.", clientId });
       }
     }
@@ -883,7 +883,9 @@ export class ChatRoom extends DurableObject<Env> {
           await notePush(this.env, stats);
         };
         this.ctx.waitUntil(
-          Promise.all([send(plain, "dm"), send(mentionedOffline, "mention")]).catch((e) => console.error("push", e)),
+          Promise.all([send(plain, "dm"), send(mentionedOffline, "mention")]).catch((e) =>
+            console.error("push", e instanceof Error ? e.name : "error"),
+          ),
         );
       }
     }

@@ -20,11 +20,11 @@ export function SearchResults({
         {t("sidebar.section.people")}
       </p>
       {searching && results.length === 0 ? (
-        <div className="flex justify-center py-8 text-zinc-500 dark:text-zinc-400">
+        <div className="flex justify-center py-8 text-muted">
           <Spinner className="size-5" />
         </div>
       ) : results.length === 0 ? (
-        <p className="px-4 py-6 text-center text-sm text-zinc-500 dark:text-zinc-400">{t("sidebar.search.noUsers")}</p>
+        <p className="px-4 py-6 text-center text-sm text-muted">{t("sidebar.search.noUsers")}</p>
       ) : (
         <ul className="space-y-0.5">
           {results.map((u) => (
@@ -37,11 +37,11 @@ export function SearchResults({
                 <Avatar name={u.displayName} seed={u.id} user={u} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{u.displayName}</p>
-                  <p className="truncate text-sm text-zinc-500 dark:text-zinc-400">
+                  <p className="truncate text-sm text-muted">
                     <bdi>@{u.username}</bdi>
                   </p>
                 </div>
-                {opening === u.id && <Spinner className="size-4 text-zinc-500 dark:text-zinc-400" />}
+                {opening === u.id && <Spinner className="size-4 text-muted" />}
               </button>
             </li>
           ))}

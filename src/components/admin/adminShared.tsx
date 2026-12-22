@@ -27,7 +27,7 @@ export const inputClass =
 
 export function CenteredSpinner() {
   return (
-    <div className="flex justify-center py-16 text-zinc-400">
+    <div className="flex justify-center py-16 text-muted">
       <Spinner className="size-6" />
     </div>
   );

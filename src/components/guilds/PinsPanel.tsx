@@ -52,9 +52,7 @@ export function PinsPanel({
         </button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
-        {loaded && pins.length === 0 && (
-          <p className="text-sm text-zinc-500 dark:text-zinc-400">{t("guild.chan.pinsEmpty")}</p>
-        )}
+        {loaded && pins.length === 0 && <p className="text-sm text-muted">{t("guild.chan.pinsEmpty")}</p>}
         <ul className="space-y-3">
           {pins.map((m) => (
             <li key={m.id} className="rounded-lg border border-zinc-200 p-3 dark:border-zinc-700">

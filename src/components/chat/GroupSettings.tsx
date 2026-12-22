@@ -19,7 +19,7 @@ export function GroupName({ room, onSaved }: { room: Room; onSaved: (r: Room) =>
         title="Rename group"
       >
         {room.name ?? "Group"}
-        <PencilIcon className="ms-1.5 inline size-4 align-[-0.1em] text-zinc-400 opacity-60 group-hover:opacity-100" />
+        <PencilIcon className="ms-1.5 inline size-4 align-[-0.1em] text-muted opacity-60 group-hover:opacity-100" />
       </button>
     );
   }
@@ -79,9 +79,9 @@ export function GroupAdminSettings({ room, onSaved }: { room: Room; onSaved: (r:
       <div className="divide-y divide-zinc-100 overflow-hidden rounded-2xl ring-1 ring-zinc-200 dark:divide-zinc-800 dark:ring-zinc-800">
         <div className="px-4 py-3">
           <div className="flex items-center gap-3 text-sm">
-            <LinkIcon className="size-5 text-zinc-500 dark:text-zinc-400" />
+            <LinkIcon className="size-5 text-muted" />
             <span className="flex-1">Invite link</span>
-            {busy === "invite" && <Spinner className="size-4 text-zinc-400" />}
+            {busy === "invite" && <Spinner className="size-4 text-muted" />}
           </div>
           {link ? (
             <>
@@ -118,7 +118,7 @@ export function GroupAdminSettings({ room, onSaved }: { room: Room; onSaved: (r:
                   Turn off
                 </button>
               </div>
-              <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+              <p className="mt-2 text-xs text-muted">
                 Anyone with the link can join. Resetting it stops the old link working.
               </p>
             </>
@@ -139,12 +139,12 @@ export function GroupAdminSettings({ room, onSaved }: { room: Room; onSaved: (r:
           onChange={() => run("admins", () => api.updateRoom(room.id, { adminsOnly: !room.adminsOnly }))}
         />
         <label className="flex items-center gap-3 px-4 py-3 text-sm">
-          <TimerIcon className="size-5 text-zinc-500 dark:text-zinc-400" />
+          <TimerIcon className="size-5 text-muted" />
           <span className="flex-1">
             Slow mode
             <span className="block text-xs text-zinc-500">Members wait between messages</span>
           </span>
-          {busy === "slow" && <Spinner className="size-4 text-zinc-400" />}
+          {busy === "slow" && <Spinner className="size-4 text-muted" />}
           <select
             value={room.slowModeMs}
             disabled={!!busy}
@@ -183,7 +183,7 @@ function BannedList({ room }: { room: Room }) {
         className="flex w-full items-center gap-3 px-4 py-3 text-start text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800/60"
         aria-expanded={open}
       >
-        <XIcon className="size-5 text-zinc-500 dark:text-zinc-400" />
+        <XIcon className="size-5 text-muted" />
         <span className="flex-1">Banned</span>
         <span className="text-xs text-zinc-500">{bans.length}</span>
       </button>
@@ -274,12 +274,12 @@ export function DisappearRow({
   const [busy, setBusy] = useState(false);
   return (
     <label className="flex items-center gap-3 px-4 py-3 text-sm">
-      <TimerIcon className="size-5 text-zinc-500 dark:text-zinc-400" />
+      <TimerIcon className="size-5 text-muted" />
       <span className="flex-1">
         Disappearing messages
         {!canChange && <span className="block text-xs text-zinc-500">Only group admins can change this</span>}
       </span>
-      {busy && <Spinner className="size-4 text-zinc-400" />}
+      {busy && <Spinner className="size-4 text-muted" />}
       <select
         value={room.disappearMs ?? ""}
         disabled={!canChange || busy}

@@ -69,7 +69,7 @@ export function OwnerConversations() {
       >
         <div className="p-3">
           <div className="relative">
-            <SearchIcon className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-zinc-400" />
+            <SearchIcon className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-muted" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -78,7 +78,7 @@ export function OwnerConversations() {
               className="w-full rounded-xl bg-zinc-100 py-2.5 pe-3 ps-9 text-sm outline-none transition placeholder:text-zinc-400 focus:bg-white focus:ring-2 focus:ring-accent/40 dark:bg-zinc-800 dark:focus:bg-zinc-900"
             />
           </div>
-          <p className="mt-2 flex items-center gap-1.5 px-1 text-xs text-zinc-500 dark:text-zinc-400">
+          <p className="mt-2 flex items-center gap-1.5 px-1 text-xs text-muted">
             <EyeIcon className="size-3.5" />
             Opening a conversation is recorded in the audit log.
           </p>
@@ -90,7 +90,7 @@ export function OwnerConversations() {
               {error}
             </p>
           ) : !rooms ? (
-            <div className="flex justify-center py-12 text-zinc-400">
+            <div className="flex justify-center py-12 text-muted">
               <Spinner className="size-5" />
             </div>
           ) : rooms.length === 0 ? (
@@ -135,15 +135,15 @@ export function OwnerConversations() {
                                   : roomName(r)}
                             </span>
                           </span>
-                          <span className="shrink-0 text-xs text-zinc-400">{formatListTime(r.lastActivity)}</span>
+                          <span className="shrink-0 text-xs text-muted">{formatListTime(r.lastActivity)}</span>
                         </span>
                         <span className="flex items-center justify-between gap-2">
-                          <span className="truncate text-sm text-zinc-500 dark:text-zinc-400">
+                          <span className="truncate text-sm text-muted">
                             {r.status === "pending"
                               ? "Message request (not accepted)"
                               : (r.lastPreview ?? "No messages")}
                           </span>
-                          <span className="shrink-0 text-[11px] text-zinc-400 tabular-nums">
+                          <span className="shrink-0 text-[11px] text-muted tabular-nums">
                             {r.messageCount.toLocaleString()}
                           </span>
                         </span>
@@ -167,7 +167,7 @@ export function OwnerConversations() {
               <EyeIcon className="size-7" />
             </div>
             <h2 className="mt-4 font-semibold">Conversations</h2>
-            <p className="mt-1 max-w-sm text-sm text-zinc-500 dark:text-zinc-400">
+            <p className="mt-1 max-w-sm text-sm text-muted">
               Pick a conversation to review it. It's read-only: nothing you do here is visible to its members, and
               view-once media stays sealed.
             </p>
@@ -245,13 +245,13 @@ function ConversationViewer({ room, onBack }: { room: AdminRoom; onBack: () => v
         </button>
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">{roomName(room)}</p>
-          <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">
+          <p className="truncate text-xs text-muted">
             {members.map((m) => `@${m.username}`).join(" · ")} · {room.messageCount.toLocaleString()} messages · started{" "}
             {formatRelative(room.createdAt)}
           </p>
         </div>
         <div className="relative hidden w-48 sm:block">
-          <SearchIcon className="pointer-events-none absolute top-1/2 start-2.5 size-3.5 -translate-y-1/2 text-zinc-400" />
+          <SearchIcon className="pointer-events-none absolute top-1/2 start-2.5 size-3.5 -translate-y-1/2 text-muted" />
           <input
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
@@ -269,7 +269,7 @@ function ConversationViewer({ room, onBack }: { room: AdminRoom; onBack: () => v
 
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-3 py-4 md:px-6">
         {loading ? (
-          <div className="flex justify-center py-16 text-zinc-400">
+          <div className="flex justify-center py-16 text-muted">
             <Spinner className="size-6" />
           </div>
         ) : error ? (
@@ -406,9 +406,7 @@ function ReadOnlyBubble({
 
   return (
     <div className={`flex flex-col ${right ? "items-end" : "items-start"} ${showName ? "pt-2" : ""}`}>
-      {showName && (
-        <span className="mb-0.5 px-2 text-xs font-medium text-zinc-500 dark:text-zinc-400">{m.displayName}</span>
-      )}
+      {showName && <span className="mb-0.5 px-2 text-xs font-medium text-muted">{m.displayName}</span>}
       <div
         className={`max-w-[85%] rounded-2xl text-sm shadow-sm sm:max-w-[70%] ${bubble} ${media ? "w-72 p-1" : "px-3.5 py-2"}`}
       >
@@ -424,7 +422,7 @@ function ReadOnlyBubble({
         )}
         {content}
       </div>
-      <span className="mt-0.5 flex items-center gap-1.5 px-2 text-[11px] text-zinc-400">
+      <span className="mt-0.5 flex items-center gap-1.5 px-2 text-[11px] text-muted">
         {reactions.length > 0 && <span className="text-sm">{reactions.join("")}</span>}
         {formatTime(m.createdAt)}
         {m.editedAt && !m.deletedAt && " · edited"}

@@ -1,0 +1,4 @@
+# Copy to .dev.vars for local development (npm run dev / e2e). .dev.vars is git-ignored.
+# MODE=dev lets a local random pepper live in the local D1; a deployed Worker must use the PEPPER secret instead.
+MODE=dev
+PEPPER=local-dev-pepper-change-me-0123456789abcdef

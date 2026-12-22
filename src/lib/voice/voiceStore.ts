@@ -10,6 +10,7 @@ import { SfuClient, type Quality, type SfuOptions, type SfuState } from "./sfuCl
 import type { Egress, Participant, VoiceChannels } from "./types";
 import { readVoiceSettings } from "./voiceSettings";
 import { playVoiceSound } from "./voiceSounds";
+import { setGuildVoiceActive } from "../liveActivity";
 
 type VoicePhase = "idle" | "joining" | "connected" | "reconnecting" | "failed";
 
@@ -187,6 +188,7 @@ let state: VoiceState = { ...initial, userPrefs: loadPrefs() };
 const listeners = new Set<() => void>();
 const set = (patch: Partial<VoiceState>) => {
   state = { ...state, ...patch };
+  setGuildVoiceActive(state.phase !== "idle"); // an update waits while you are in a voice channel
   listeners.forEach((l) => l());
 };
 

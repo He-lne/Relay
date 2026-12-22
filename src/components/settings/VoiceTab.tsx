@@ -45,9 +45,7 @@ export function VoiceTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) =>
                     </span>
                   )}
                 </span>
-                <span className="mt-0.5 block text-xs text-zinc-500 dark:text-zinc-400">
-                  {t(`tab.voice.ns.${value}.help`)}
-                </span>
+                <span className="mt-0.5 block text-xs text-muted">{t(`tab.voice.ns.${value}.help`)}</span>
               </span>
             </button>
           ))}
@@ -207,7 +205,7 @@ function MicTest({ voice }: { voice: VoiceSettings }) {
         ))}
       </div>
       {running && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
           <span>
             {t("tab.voice.active")}{" "}
             <span className="font-medium text-zinc-700 dark:text-zinc-200">

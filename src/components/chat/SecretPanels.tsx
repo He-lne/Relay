@@ -54,7 +54,7 @@ export function SecretPanel({
   switch (state.kind) {
     case "loading":
       return shell(
-        <div className="flex justify-center text-zinc-400">
+        <div className="flex justify-center text-muted">
           <Spinner />
         </div>,
       );
@@ -64,7 +64,7 @@ export function SecretPanel({
           <p className="flex items-center justify-center gap-2 font-semibold text-emerald-700 dark:text-emerald-400">
             <LockIcon className="size-4" /> {name} invited you to a secret chat
           </p>
-          <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+          <p className="mt-1 text-sm text-muted">
             Accepting creates encryption keys on <strong>this device</strong>. The chat will only be readable here.
           </p>
           <div className="mt-4 flex gap-2">
@@ -91,7 +91,7 @@ export function SecretPanel({
       return shell(
         <>
           <p className="font-semibold">Waiting for {name}</p>
-          <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+          <p className="mt-1 text-sm text-muted">
             They need to open Relay and accept. You'll be able to write as soon as they do.
           </p>
           <button
@@ -106,7 +106,7 @@ export function SecretPanel({
       );
     case "unsupported":
       return shell(
-        <p className="text-sm text-zinc-500 dark:text-zinc-400">
+        <p className="text-sm text-muted">
           This browser can't do secret chats. Try an up-to-date Chrome, Edge, Firefox or Safari.
         </p>,
       );
@@ -114,7 +114,7 @@ export function SecretPanel({
       return shell(
         <>
           <p className="font-semibold">This secret chat lives on another device</p>
-          <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+          <p className="mt-1 text-sm text-muted">
             Secret chats can only be read on the device where they were set up (signing out also removes them). Open it
             there, or end it and start a new one here.
           </p>

@@ -85,7 +85,7 @@ export function CameraPanel() {
           className="size-full object-cover"
         />
         {!shown && (
-          <p className="absolute inset-0 flex items-center justify-center p-3 text-center text-sm text-zinc-400">
+          <p className="absolute inset-0 flex items-center justify-center p-3 text-center text-sm text-muted">
             {t("guild.video.previewOff")}
           </p>
         )}
@@ -169,7 +169,7 @@ export function CameraPanel() {
           className="mt-1 h-11 w-full"
         />
       </label>
-      <p className="text-xs text-zinc-500 dark:text-zinc-400">{t("guild.video.filterNote")}</p>
+      <p className="text-xs text-muted">{t("guild.video.filterNote")}</p>
     </div>
   );
 }

@@ -80,6 +80,9 @@ export interface PushPrefs {
   /** Epoch ms until which Do Not Disturb holds (0 = off). Nothing is pushed. */
   dndUntil: number;
   channels: { channelId: string; level: PushLevel; mutedUntil: number }[];
+  /** "Suppress @everyone and @here" / "Suppress role mentions": such a ping is then a plain message for this person. */
+  suppressEveryone?: boolean;
+  suppressRoles?: boolean;
 }
 export const DEFAULT_PUSH_PREFS: PushPrefs = { level: "all", mutedUntil: 0, dndUntil: 0, channels: [] };
 
@@ -93,7 +96,9 @@ function onlyKeys(o: Record<string, unknown>, allowed: string[]): boolean {
 export function parsePushPrefs(v: unknown): PushPrefs | null {
   if (!v || typeof v !== "object" || Array.isArray(v)) return null;
   const o = v as Record<string, unknown>;
-  if (!onlyKeys(o, ["level", "mutedUntil", "dndUntil", "channels"])) return null;
+  if (!onlyKeys(o, ["level", "mutedUntil", "dndUntil", "channels", "suppressEveryone", "suppressRoles"])) return null;
+  if (o.suppressEveryone !== undefined && typeof o.suppressEveryone !== "boolean") return null;
+  if (o.suppressRoles !== undefined && typeof o.suppressRoles !== "boolean") return null;
   if (typeof o.level !== "string" || !LEVELS.includes(o.level)) return null;
   const mutedUntil = o.mutedUntil ?? 0;
   const dndUntil = o.dndUntil ?? 0;
@@ -114,6 +119,8 @@ export function parsePushPrefs(v: unknown): PushPrefs | null {
     channels.push({ channelId: e.channelId, level: e.level as PushLevel, mutedUntil: m });
   }
   const out: PushPrefs = { level: o.level as PushLevel, mutedUntil, dndUntil, channels };
+  if (o.suppressEveryone === true) out.suppressEveryone = true;
+  if (o.suppressRoles === true) out.suppressRoles = true;
   if (JSON.stringify(out).length > PUSH_PREFS_MAX_BYTES) return null;
   return out;
 }

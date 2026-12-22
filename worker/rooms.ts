@@ -322,7 +322,7 @@ export async function getGallery(request: Request, env: Env, url: URL, roomId: s
   const me = await requireUser(request, env);
   await assertMember(env, roomId, me.id);
   const tab = url.searchParams.get("tab") as GalleryTab;
-  const filter = GALLERY_FILTERS[tab];
+  const filter = Object.hasOwn(GALLERY_FILTERS, tab) ? GALLERY_FILTERS[tab] : undefined;
   if (!filter) throw new HttpError(400, "Unknown gallery tab.");
 
   const limit = 60;

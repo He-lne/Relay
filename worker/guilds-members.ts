@@ -138,8 +138,28 @@ export async function routeMembers(request: Request, env: Env, url: URL, me: Ses
          FROM users u LEFT JOIN user_keys k ON k.user_id = u.id WHERE u.id IN (${placeholders})`,
     )
       .bind(...ids, Date.now())
-      .all();
-    return json({ members: list, users: results });
+      .all<Record<string, unknown> & { id: string }>();
+    // While either side blocks the other, pronouns, status and banner stay hidden here, as in the profile card.
+    const blocks = await env.DB.prepare(
+      "SELECT blocker_id AS a, blocked_id AS b FROM blocks WHERE blocker_id = ?1 OR blocked_id = ?1 LIMIT 1000",
+    )
+      .bind(me.id)
+      .all<{ a: string; b: string }>();
+    const hidden = new Set(blocks.results.map((r) => (r.a === me.id ? r.b : r.a)));
+    const users = results.map((u) =>
+      hidden.has(u.id)
+        ? {
+            ...u,
+            pronouns: null,
+            bannerColor: null,
+            profileAccent: null,
+            statusText: "",
+            statusEmoji: null,
+            statusExpiresAt: null,
+          }
+        : u,
+    );
+    return json({ members: list, users });
   }
 
   const nk = rest.match(NICK_RE);

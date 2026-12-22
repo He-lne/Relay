@@ -88,18 +88,13 @@ export const RoomItem = memo(function RoomItem({
             }`}
           >
             {room.secret && <LockIcon className="size-3.5 shrink-0" />}
-            {room.type === "group" && <UsersIcon className="size-3.5 shrink-0 text-zinc-500 dark:text-zinc-400" />}
+            {room.type === "group" && <UsersIcon className="size-3.5 shrink-0 text-muted" />}
             <span className="truncate">{title}</span>
-            {muted && (
-              <BellOffIcon
-                className="size-3.5 shrink-0 text-zinc-500 dark:text-zinc-400"
-                aria-label={t("room.muted")}
-              />
-            )}
+            {muted && <BellOffIcon className="size-3.5 shrink-0 text-muted" aria-label={t("room.muted")} />}
           </p>
           {last && (
             <span
-              className={`shrink-0 text-xs tabular-nums ${unread && !muted ? "font-semibold text-accent-fg" : "text-zinc-500 dark:text-zinc-400"}`}
+              className={`shrink-0 text-xs tabular-nums ${unread && !muted ? "font-semibold text-accent-fg" : "text-muted"}`}
             >
               {formatListTime(last.createdAt)}
             </span>
@@ -112,7 +107,7 @@ export const RoomItem = memo(function RoomItem({
                 unread
                   ? "font-medium text-zinc-800 dark:text-zinc-200"
                   : last
-                    ? "text-zinc-500 dark:text-zinc-400"
+                    ? "text-muted"
                     : "text-zinc-500 italic dark:text-zinc-400"
               }`}
             >
@@ -145,10 +140,7 @@ export const RoomItem = memo(function RoomItem({
               </span>
             ) : (
               room.pinned && (
-                <PinIcon
-                  className="size-3.5 shrink-0 rotate-45 text-zinc-500 dark:text-zinc-400"
-                  aria-label={t("room.pinned")}
-                />
+                <PinIcon className="size-3.5 shrink-0 rotate-45 text-muted" aria-label={t("room.pinned")} />
               )
             )}
           </div>

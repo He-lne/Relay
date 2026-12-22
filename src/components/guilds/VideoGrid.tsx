@@ -271,7 +271,7 @@ export function VideoStage() {
               {modeBtn("grid", "guild.video.layout.grid")}
               {modeBtn("focus", "guild.video.layout.focus")}
             </div>
-            <p className="min-w-0 flex-1 text-xs text-zinc-500 dark:text-zinc-400">{t("guild.video.notice")}</p>
+            <p className="min-w-0 flex-1 text-xs text-muted">{t("guild.video.notice")}</p>
           </div>
           <VideoLayout
             tiles={tiles}

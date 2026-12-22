@@ -42,7 +42,7 @@ export function SiteControls({ onToast }: { onToast: (msg: string) => void }) {
     <div className="mx-auto max-w-2xl space-y-4">
       <section className={`${card} p-5`}>
         <h2 className="font-semibold">Announcement</h2>
-        <p className="mt-0.5 text-sm text-zinc-500 dark:text-zinc-400">
+        <p className="mt-0.5 text-sm text-muted">
           A banner at the top of everyone's chat list. People can dismiss it; a new one shows again.
         </p>
         <textarea
@@ -54,7 +54,7 @@ export function SiteControls({ onToast }: { onToast: (msg: string) => void }) {
           className={`${inputClass} mt-3 resize-none`}
         />
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs text-zinc-400 tabular-nums">
+          <span className="text-xs text-muted tabular-nums">
             {text.length}/{LIMITS.announcementMax}
           </span>
           <div className="flex gap-2">
@@ -153,7 +153,7 @@ export function SiteControls({ onToast }: { onToast: (msg: string) => void }) {
             here. You can still see who and when, and delete them.
           </li>
         </ul>
-        <p className="mt-3 text-xs text-zinc-500 dark:text-zinc-400">Every action here is recorded in the audit log.</p>
+        <p className="mt-3 text-xs text-muted">Every action here is recorded in the audit log.</p>
       </section>
       {error && <ErrorBox message={error} />}
     </div>
@@ -179,7 +179,7 @@ function SiteToggle({
     <div className="flex items-start justify-between gap-4 p-5">
       <div>
         <p className="font-medium">{title}</p>
-        <p className="mt-0.5 text-sm text-zinc-500 dark:text-zinc-400">{description}</p>
+        <p className="mt-0.5 text-sm text-muted">{description}</p>
       </div>
       <Switch
         checked={checked}

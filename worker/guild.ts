@@ -98,6 +98,10 @@ import { DEFAULT_PUSH_PREFS, type PushPrefs } from "../shared/push";
 export { CHANNEL_TYPES };
 export type { ChannelInfo, ChannelType, GuildMessage, NewChannel, SealInput, SealRow, Structure };
 
+/** Sockets one person may hold open to one server; frames one socket may send per window before it is closed. */
+const MAX_SOCKETS_PER_USER = 10;
+const FRAME_WINDOW_MS = 10_000;
+const FRAME_BURST = 300;
 const GUILD_LIMITS = {
   channels: 50,
   channelName: 40,
@@ -200,6 +204,15 @@ export class Guild extends DurableObject<Env> {
           PRIMARY KEY (user_id, channel_id)
         ) WITHOUT ROWID;
       `);
+      // The quota ledger keeps what was reserved; `bytes` shrinks to the stored size on completion (storage accounting).
+      if (
+        !this.sql
+          .exec("PRAGMA table_info(uploads)")
+          .toArray()
+          .some((c) => c.name === "reserved")
+      ) {
+        this.sql.exec("ALTER TABLE uploads ADD COLUMN reserved INTEGER NOT NULL DEFAULT 0");
+      }
       ensureStructureSchema(this.sql);
       ensureReports(this.sql);
       ensureBotSchema(this.sql);
@@ -1503,6 +1516,10 @@ export class Guild extends DurableObject<Env> {
   /** Never moves backwards, and writes nothing when nothing changed. */
   markRead(userId: string, channelId: string, messageId: number): number {
     this.viewChannel(userId, channelId);
+    // A message id that is not in this channel (another channel's, or made up) must not move the read marker.
+    const top = this.sql.exec("SELECT COALESCE(MAX(id), 0) AS n FROM messages WHERE channel_id = ?1", channelId).one()
+      .n as number;
+    messageId = Math.min(messageId, top);
     this.sql.exec(
       `INSERT INTO read_state (user_id, channel_id, last_read_id) VALUES (?1, ?2, ?3)
        ON CONFLICT(user_id, channel_id) DO UPDATE SET last_read_id = ?3 WHERE last_read_id < ?3`,
@@ -1525,7 +1542,7 @@ export class Guild extends DurableObject<Env> {
     const now = Date.now();
     const day = this.sql
       .exec(
-        "SELECT COALESCE(SUM(bytes), 0) AS n FROM uploads WHERE user_id = ?1 AND created_at > ?2",
+        "SELECT COALESCE(SUM(MAX(bytes, reserved)), 0) AS n FROM uploads WHERE user_id = ?1 AND created_at > ?2",
         userId,
         now - DAY_MS,
       )
@@ -1535,7 +1552,7 @@ export class Guild extends DurableObject<Env> {
     if (total + size > MEDIA_LIMITS.guildBytes) fail(400, "This server is out of media space.");
     const id = crypto.randomUUID();
     this.sql.exec(
-      "INSERT INTO uploads (id, user_id, bytes, chunks, created_at, done) VALUES (?1, ?2, ?3, ?4, ?5, 0)",
+      "INSERT INTO uploads (id, user_id, bytes, chunks, created_at, done, reserved) VALUES (?1, ?2, ?3, ?4, ?5, 0, ?3)",
       id,
       userId,
       size,
@@ -1804,6 +1821,12 @@ export class Guild extends DurableObject<Env> {
     if (new URL(request.url).pathname === "/api/bots/gateway") return this.botGateway(request);
     const userId = request.headers.get("X-User-Id");
     if (!userId || !isMember(this.sql, userId)) return new Response("Not found", { status: 404 });
+    // Every broadcast fans out to every socket: cap what one person can hold open here.
+    let open = 0;
+    for (const s of this.ctx.getWebSockets()) {
+      if ((s.deserializeAttachment() as Attachment | null)?.userId === userId) open++;
+    }
+    if (open >= MAX_SOCKETS_PER_USER) return new Response("Too many connections", { status: 429 });
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
     const sid = crypto.randomUUID();
@@ -1851,6 +1874,11 @@ export class Guild extends DurableObject<Env> {
       return;
     }
     const me = att?.userId;
+    // A burst cap per socket (the DO is billed per message): a flood closes the socket, the client reconnects with backoff.
+    if (me && this.frameFlood(ws)) {
+      ws.close(1008, "Too many messages");
+      return;
+    }
     // 200 characters for everything, except voice-media and interact, which have their own caps.
     if (!me || typeof raw !== "string" || raw.length > BOT_LIMITS.interactFrame) return;
     let data: { type?: unknown; channelId?: unknown; muted?: unknown; deafened?: unknown };
@@ -1869,8 +1897,26 @@ export class Guild extends DurableObject<Env> {
     const now = Date.now();
     if (now - (this.typingAt.get(me) ?? 0) < 2000) return;
     this.typingAt.set(me, now);
-    if (!can(channelPerms(this.sql, me, data.channelId), P.view)) return;
+    // Typing is a form of sending: the channel must exist and the person must be able to send there (not timed out).
+    try {
+      if (!can(this.viewChannel(me, data.channelId), P.send)) return;
+    } catch {
+      return;
+    }
     this.broadcastTo(data.channelId, { type: "typing", channelId: data.channelId, userId: me });
+  }
+
+  private frames = new WeakMap<WebSocket, { start: number; n: number }>();
+
+  /** True once a socket has sent more than FRAME_BURST frames inside one FRAME_WINDOW_MS window. */
+  private frameFlood(ws: WebSocket): boolean {
+    const now = Date.now();
+    let f = this.frames.get(ws);
+    if (!f || now - f.start > FRAME_WINDOW_MS) {
+      f = { start: now, n: 0 };
+      this.frames.set(ws, f);
+    }
+    return ++f.n > FRAME_BURST;
   }
 
   webSocketClose(ws: WebSocket, code: number): void {

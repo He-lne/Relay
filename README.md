@@ -4,6 +4,23 @@ Real-time chat in the spirit of Telegram: groups, **end-to-end encrypted secret 
 
 **Live demo:** https://relay-chat.bunbunchat.workers.dev
 
+Docs: [ARCHITECTURE](docs/ARCHITECTURE.md) · [SECURITY](docs/SECURITY.md) · [DATA_MAP](docs/DATA_MAP.md) · [DEPLOY](docs/DEPLOY.md) · [MANUAL_TESTS](docs/MANUAL_TESTS.md) · [BOT_API](docs/BOT_API.md)
+
+## Servers (Discord-style, end-to-end encrypted)
+
+- **Servers** with text and voice channels, categories, roles with permission bits, per-channel overrides, invites with expiry and limits, join rules, bans, timeouts, nicknames, profiles (pronouns, status, banner)
+- **Every server message is end-to-end encrypted** (AES-256-GCM, a key per channel that rotates when someone leaves); the server stores ciphertext only. Search, drafts and the offline cache are local, and sealed when an app passcode is set
+- Markdown, mentions (@user, @role, @everyone), replies, pins, reactions, slash commands, slow mode, unread and mention badges
+- **Voice, video and screenshare** through the Cloudflare Realtime SFU (up to 10 in a voice channel), with a per-day egress meter that cuts video before the free quota runs out. Voice is encrypted in transit, not end to end
+- **Moderation:** audit log, reports, automod (word, link, mention-spam, raid rules), bulk delete, timeouts, bans
+- **Webhooks and bots** (plaintext posts, clearly marked): [docs/BOT_API.md](docs/BOT_API.md)
+- **Installable app with web push** that never contains message text, offline read cache and send queue, share target
+- English, Arabic (right to left) and French
+
+## Not included (decided, not forgotten)
+
+Stickers, GIF picker, server polls, link embeds, scheduled messages and reminders in servers, view-once and disappearing messages in servers, custom emoji, syntax highlighting, custom fonts, scheduled themes, wallpapers per server, saved replies, translate, shortcut editor, animated avatars, end-to-end encrypted voice (SFrame), background blur, simulcast, outbound webhooks, bots that read messages, an Android APK and a Windows installer. See docs/BLOCKED.md.
+
 ## Features
 
 **Account security**
@@ -123,7 +140,7 @@ avatars           (in its own SQLite storage)
 
 | Threat                                    | Mitigation                                                                                                                                                                 |
 | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Password leaks                            | PBKDF2-SHA256 (100k iterations, per-user salt), constant-time compare; common passwords refused                                                                            |
+| Password leaks                            | Argon2id in the browser; the server only stores HMAC(pepper, authKey) with a Worker-secret pepper; common passwords refused                                                |
 | Stolen password                           | Optional two-step verification (TOTP + one-time recovery codes, replay-protected)                                                                                          |
 | Stolen / forgotten device                 | Devices list with remote sign-out (live disconnect), auto sign-out of idle devices, new sign-in alerts, local passcode lock                                                |
 | Clickjacking, XSS, data leaks via headers | CSP, frame-ancestors 'none', X-Frame-Options, HSTS preload, COOP/CORP, Referrer-Policy: no-referrer                                                                        |
@@ -154,40 +171,24 @@ React 19 · TypeScript · Tailwind CSS v4 · Vite · Cloudflare Workers · Durab
 ```bash
 npm install
 npm run db:migrate:local
-npm run dev            # http://localhost:5173
+npm run dev            # http://localhost:5173 (creates a git-ignored .dev.vars on first run)
 ```
 
 Open two browser windows (one normal, one private) and sign up as two users to chat with yourself.
 
 ## Deploy (free)
 
+Full, ordered, copy-paste instructions (backup, wipe, migrations, secrets, deploy, owner, smoke test, rollback) are in
+[docs/DEPLOY.md](docs/DEPLOY.md). Short version, after `npx wrangler login`:
+
 ```bash
-npx wrangler login
-npx wrangler d1 create relay-chat-db     # copy the database_id into wrangler.jsonc
 npm run db:migrate:remote
+npx wrangler secret put PEPPER            # required: openssl rand -base64 32, back it up
 npm run deploy                            # → https://relay-chat.<your-subdomain>.workers.dev
 ```
 
-Optional: a TURN relay so calls also connect on networks that block direct connections (Cloudflare dashboard → Realtime → TURN → create a key):
-
-```bash
-npx wrangler secret put TURN_KEY_ID
-npx wrangler secret put TURN_KEY_API_TOKEN
-```
-
-Make your account the owner (super admin) — only ever done from the command line, never from the app:
-
-```bash
-npx wrangler d1 execute relay-chat-db --remote --command "UPDATE users SET role='admin', super_admin=1 WHERE username='YOUR_USERNAME'"
-```
-
-Optional: push notifications while the app is closed:
-
-```bash
-node scripts/vapid-keys.mjs              # prints a key pair
-npx wrangler secret put VAPID_PUBLIC_KEY
-npx wrangler secret put VAPID_PRIVATE_KEY
-```
+Optional secrets: `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY` (push, `node scripts/vapid-keys.mjs`),
+`REALTIME_APP_ID`/`REALTIME_APP_SECRET` (voice), `TURN_KEY_ID`/`TURN_KEY_API_TOKEN` (calls on strict networks).
 
 ## Roadmap
 
@@ -218,3 +219,10 @@ npx wrangler secret put VAPID_PRIVATE_KEY
 - [**Student & Course Manager**](https://github.com/Anas2103/StudentsCourseManager) — school management with 4 roles (Laravel · React)
 
 More about me on my [GitHub profile](https://github.com/Anas2103).
+
+## Third party
+
+Production dependencies (all MIT): react, react-dom, @noble/hashes, qrcode-generator, @sapphi-red/web-noise-suppressor.
+Development tooling (not shipped) includes Vite, Vitest, Playwright, Tailwind, oxlint, Prettier and Wrangler;
+a few build-time packages are LGPL (sharp-libvips) or MPL-2.0 (lightningcss) and are not distributed. Noise
+suppression models: GTCRN and RNNoise. Check `npm ls --omit=dev` and `npm audit --omit=dev` before a release.

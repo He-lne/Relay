@@ -23,7 +23,7 @@ export function RequestPanel({
         {incoming ? (
           <>
             <p className="font-semibold">{name} wants to connect</p>
-            <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+            <p className="mt-1 text-sm text-muted">
               They can't message, call or see when you're online until you accept.
             </p>
             <div className="mt-4 flex gap-2">
@@ -48,9 +48,7 @@ export function RequestPanel({
         ) : (
           <>
             <p className="font-semibold">Request sent</p>
-            <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-              You can chat with {name} once they accept your request.
-            </p>
+            <p className="mt-1 text-sm text-muted">You can chat with {name} once they accept your request.</p>
             <button
               onClick={onDecline}
               disabled={busy !== null}
@@ -84,7 +82,7 @@ export function BlockPanel({
       <div className="mx-auto max-w-md text-center">
         {blockedByMe ? (
           <>
-            <p className="text-sm text-zinc-500 dark:text-zinc-400">
+            <p className="text-sm text-muted">
               You blocked <span className="font-medium text-zinc-700 dark:text-zinc-200">{name}</span>. They can't
               message or call you.
             </p>
@@ -98,7 +96,7 @@ export function BlockPanel({
             )}
           </>
         ) : (
-          <p className="text-sm text-zinc-500 dark:text-zinc-400">You can no longer message {name}.</p>
+          <p className="text-sm text-muted">You can no longer message {name}.</p>
         )}
       </div>
     </div>

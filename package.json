@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "node scripts/dev-vars.mjs && vite",
     "build": "tsc -b && vite build && node scripts/gen-sw.mjs",
     "preview": "vite preview",
     "typecheck": "tsc -b",
@@ -25,10 +25,10 @@
   },
   "dependencies": {
     "@noble/hashes": "2.5.1",
-    "@sapphi-red/web-noise-suppressor": "^0.4.1",
-    "qrcode-generator": "^1.4.4",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "@sapphi-red/web-noise-suppressor": "0.4.1",
+    "qrcode-generator": "1.4.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.69.0",

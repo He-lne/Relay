@@ -1071,7 +1071,7 @@ export function ChatPane({
                 className={`flex items-center gap-1 truncate text-xs ${
                   typingNames.length || (peerPresence?.online && room.type === "dm" && !room.saved)
                     ? "text-accent-fg"
-                    : "text-zinc-500 dark:text-zinc-400"
+                    : "text-muted"
                 }`}
               >
                 {room.disappearMs && (
@@ -1164,7 +1164,7 @@ export function ChatPane({
             </button>
             <button
               onClick={() => send({ type: "pin", messageId: currentPin.id, pinned: false })}
-              className="rounded-full p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+              className="rounded-full p-1.5 text-muted hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
               aria-label="Unpin"
               title="Unpin"
             >
@@ -1183,7 +1183,7 @@ export function ChatPane({
         {/* Messages */}
         <div ref={listRef} onScroll={onScroll} className="flex-1 overflow-y-auto overscroll-contain px-3 py-4 md:px-6">
           {loading ? (
-            <div className="flex h-full items-center justify-center text-zinc-400">
+            <div className="flex h-full items-center justify-center text-muted">
               <Spinner className="size-6" />
             </div>
           ) : loadError && messages.length === 0 ? (
@@ -1198,14 +1198,14 @@ export function ChatPane({
               <RoomAvatar room={room} size="xl" />
               <p className="mt-3 font-medium">{title}</p>
               {peer && !room.saved && (
-                <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                <p className="text-sm text-muted">
                   <bdi>@{peer.username}</bdi>
                 </p>
               )}
               {room.secret ? (
                 <SecretIntro state={secret.state} name={peer?.displayName ?? title} />
               ) : (
-                <p className="mt-2 max-w-xs text-sm text-zinc-500 dark:text-zinc-400">
+                <p className="mt-2 max-w-xs text-sm text-muted">
                   {room.saved
                     ? "Keep notes, links, photos and files here. Only you can see them, on all your devices."
                     : room.type === "group"
@@ -1227,7 +1227,7 @@ export function ChatPane({
                 </div>
               )}
               {hasMore && (
-                <div className="flex justify-center py-2 text-zinc-400">
+                <div className="flex justify-center py-2 text-muted">
                   {loadingOlder ? <Spinner /> : <span className="text-xs">Scroll up for older messages</span>}
                 </div>
               )}
@@ -1281,7 +1281,7 @@ export function ChatPane({
                 );
               })}
               {hasNewer && (
-                <div className="flex justify-center py-3 text-zinc-400">
+                <div className="flex justify-center py-3 text-muted">
                   {loadingNewer ? <Spinner /> : <span className="text-xs">Scroll down for newer messages</span>}
                 </div>
               )}

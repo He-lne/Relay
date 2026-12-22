@@ -21,8 +21,7 @@ export function RoomList({
   empty: string;
 }) {
   const drafts = useDrafts();
-  if (rooms.length === 0)
-    return <p className="px-4 py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">{empty}</p>;
+  if (rooms.length === 0) return <p className="px-4 py-8 text-center text-sm text-muted">{empty}</p>;
   return (
     <ul className="space-y-0.5">
       {rooms.map((room) => (

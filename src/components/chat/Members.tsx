@@ -74,7 +74,7 @@ export function Members({ room, me, rooms, onRoomsChanged }: Props) {
       }
     >
       {!members ? (
-        <div className="flex justify-center py-6 text-zinc-400">
+        <div className="flex justify-center py-6 text-muted">
           <Spinner />
         </div>
       ) : (
@@ -84,7 +84,7 @@ export function Members({ room, me, rooms, onRoomsChanged }: Props) {
               <Avatar name={m.displayName} seed={m.id} user={m} size="sm" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium">{m.id === me.id ? "You" : m.displayName}</span>
-                <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">
+                <span className="block truncate text-xs text-muted">
                   <bdi>@{m.username}</bdi>
                 </span>
               </span>
@@ -96,7 +96,7 @@ export function Members({ room, me, rooms, onRoomsChanged }: Props) {
               {isAdmin && m.id !== me.id && (
                 <button
                   onClick={(e) => memberMenu(m, { x: e.clientX - 200, y: e.clientY })}
-                  className="rounded-full p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800"
+                  className="rounded-full p-1.5 text-muted hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800"
                   aria-label={`Options for ${m.displayName}`}
                 >
                   <MoreIcon className="size-4" />

@@ -16,6 +16,11 @@
   /* Your own message bubbles */
   --color-bubble: var(--bubble, #4f46e5);
   --color-bubble-ink: var(--bubble-ink, #ffffff);
+  /* Secondary text: zinc-500 on light (4.8:1 on white), zinc-400 on dark. Use text-muted, never a bare text-zinc-400. */
+  --color-muted: var(--color-zinc-500);
+}
+:root.dark {
+  --color-muted: var(--color-zinc-400);
 }
 
 /* ---------- Your bubble: solid color or gradient ---------- */

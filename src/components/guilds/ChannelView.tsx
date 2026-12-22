@@ -194,7 +194,7 @@ function EditBox({
         >
           {t("guild.chan.cancel")}
         </button>
-        <span className="text-xs text-zinc-500 dark:text-zinc-400">{t("guild.chan.editHint")}</span>
+        <span className="text-xs text-muted">{t("guild.chan.editHint")}</span>
       </div>
       {err && (
         <p role="alert" className="text-sm text-red-700 dark:text-red-400">
@@ -277,16 +277,14 @@ const MessageRow = memo(function MessageRow(p: RowProps) {
                 {p.name}
               </button>
             )}
-            <time dateTime={new Date(m.createdAt).toISOString()} className="text-xs text-zinc-500 dark:text-zinc-400">
+            <time dateTime={new Date(m.createdAt).toISOString()} className="text-xs text-muted">
               {p.timeFmt.format(m.createdAt)}
             </time>
-            {p.pinned && (
-              <span className="text-xs text-zinc-500 dark:text-zinc-400">{t("guild.chan.pinnedBadge")}</span>
-            )}
+            {p.pinned && <span className="text-xs text-muted">{t("guild.chan.pinnedBadge")}</span>}
           </header>
         )}
         {m.text === null ? (
-          <p className="text-sm italic text-zinc-500 dark:text-zinc-400" data-undecryptable>
+          <p className="text-sm italic text-muted" data-undecryptable>
             {p.cantDecrypt}
           </p>
         ) : p.editing ? (
@@ -312,9 +310,7 @@ const MessageRow = memo(function MessageRow(p: RowProps) {
             ) : (
               <MessageContent text={m.text} />
             )}
-            {m.editedAt !== null && p.edited && (
-              <span className="ms-1 text-xs text-zinc-500 dark:text-zinc-400">{p.edited}</span>
-            )}
+            {m.editedAt !== null && p.edited && <span className="ms-1 text-xs text-muted">{p.edited}</span>}
           </div>
         )}
         {reactions.length > 0 && (
@@ -765,7 +761,7 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
         >
           {t("guild.chan.back")}
         </button>
-        <p className="m-auto p-6 text-center text-sm text-zinc-500 dark:text-zinc-400">{t("guild.chan.noChannel")}</p>
+        <p className="m-auto p-6 text-center text-sm text-muted">{t("guild.chan.noChannel")}</p>
       </section>
     );
   }
@@ -794,11 +790,7 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
     const newDay = !prev || dayKey(prev.createdAt) !== dayKey(m.createdAt);
     if (newDay && sepMode !== "hidden") {
       rows.push(
-        <div
-          key={`d${m.id}`}
-          role="separator"
-          className="my-3 flex items-center gap-3 px-4 text-xs text-zinc-500 dark:text-zinc-400"
-        >
+        <div key={`d${m.id}`} role="separator" className="my-3 flex items-center gap-3 px-4 text-xs text-muted">
           <span className="h-px flex-1 bg-zinc-200 dark:bg-zinc-700" />
           <span>{dayLabel(m.createdAt)}</span>
           <span className="h-px flex-1 bg-zinc-200 dark:bg-zinc-700" />
@@ -884,7 +876,7 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
             </span>
             {channel.name}
           </h2>
-          {channel.topic && <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">{channel.topic}</p>}
+          {channel.topic && <p className="truncate text-xs text-muted">{channel.topic}</p>}
         </div>
         {onSearch && (
           <button
@@ -943,14 +935,12 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
         className={`min-h-0 flex-1 overflow-y-auto py-2 ${FOCUS}`}
       >
         {loadingOlder && (
-          <p role="status" className="py-2 text-center text-xs text-zinc-500 dark:text-zinc-400">
+          <p role="status" className="py-2 text-center text-xs text-muted">
             {t("guild.chan.loadingOlder")}
           </p>
         )}
         {!waiting && exhausted && (
-          <p className="px-4 py-4 text-sm text-zinc-500 dark:text-zinc-400">
-            {t("guild.chan.start", { name: channel.name })}
-          </p>
+          <p className="px-4 py-4 text-sm text-muted">{t("guild.chan.start", { name: channel.name })}</p>
         )}
         {rows}
       </div>
@@ -962,7 +952,7 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
         </Suspense>
       )}
       <div className="px-4 pb-1">
-        <p aria-live="polite" className="min-h-5 text-xs text-zinc-500 dark:text-zinc-400">
+        <p aria-live="polite" className="min-h-5 text-xs text-muted">
           {typingLine}
         </p>
       </div>
@@ -1020,7 +1010,7 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
           </div>
         )}
         {notice && (
-          <p role="status" className="mb-1 text-xs text-zinc-500 dark:text-zinc-400">
+          <p role="status" className="mb-1 text-xs text-muted">
             {notice}
           </p>
         )}
@@ -1140,9 +1130,7 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
             </svg>
           </button>
         </div>
-        {slowHint && (
-          <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{t("guild.chan.slowMode", { seconds: slow })}</p>
-        )}
+        {slowHint && <p className="mt-1 text-xs text-muted">{t("guild.chan.slowMode", { seconds: slow })}</p>}
       </form>
       <Suspense fallback={null}>
         {modDelete && channelId && (

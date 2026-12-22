@@ -186,7 +186,7 @@ export function MemberPanel({ onClose }: { onClose?: () => void }) {
         )}
       </div>
       <div className="relative shrink-0 px-4 pb-2">
-        <SearchIcon className="pointer-events-none absolute start-7 top-1/2 size-4 -translate-y-1/2 text-zinc-400" />
+        <SearchIcon className="pointer-events-none absolute start-7 top-1/2 size-4 -translate-y-1/2 text-muted" />
         <input
           type="search"
           aria-label={t("guild.manage.members.search")}

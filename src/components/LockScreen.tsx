@@ -58,7 +58,7 @@ export function LockScreen({ onUnlock, onForgot }: { onUnlock: () => void; onFor
         <LockIcon className="size-7" />
       </span>
       <h1 className="mt-4 text-xl font-semibold">Enter your passcode</h1>
-      <p className="mt-1 h-5 text-sm text-zinc-500 dark:text-zinc-400">
+      <p className="mt-1 h-5 text-sm text-muted">
         {wait > 0
           ? `Too many tries. Wait ${seconds >= 60 ? `${Math.ceil(seconds / 60)} min` : `${seconds} s`}.`
           : "Relay is locked on this device."}

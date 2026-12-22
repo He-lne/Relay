@@ -31,7 +31,7 @@ export function Section({ title, action, children }: { title: string; action?: R
   return (
     <section className="mx-4 mb-4">
       <div className="mb-1.5 flex items-center justify-between px-1">
-        <h4 className="text-xs font-semibold tracking-wide text-zinc-400 uppercase">{title}</h4>
+        <h4 className="text-xs font-semibold tracking-wide text-muted uppercase">{title}</h4>
         {action}
       </div>
       {children}
@@ -83,7 +83,7 @@ export function ToggleItem({
       aria-checked={checked}
       className="flex w-full items-center gap-3 px-4 py-3 text-start text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800/60"
     >
-      <span className="text-zinc-500 dark:text-zinc-400">{icon}</span>
+      <span className="text-muted">{icon}</span>
       <span className="flex-1">{label}</span>
       <SwitchTrack checked={checked} size="sm" />
     </button>

@@ -3,6 +3,7 @@ import { type AdminStats } from "../../../shared/types";
 import { api } from "../../lib/api";
 import { Avatar, EyeIcon, LockIcon } from "../ui";
 import { errorMessage, card, CenteredSpinner, ErrorBox } from "./adminShared";
+import { UsageCard } from "./UsageCard";
 
 export function Overview({ onOpenUsers }: { onOpenUsers: () => void }) {
   const [stats, setStats] = useState<AdminStats | null>(null);
@@ -55,14 +56,14 @@ export function Overview({ onOpenUsers }: { onOpenUsers: () => void }) {
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
         {cards.map((c) => (
           <div key={c.label} className={`${card} p-4 md:p-5`}>
-            <p className="flex items-center gap-1.5 text-sm text-zinc-500 dark:text-zinc-400">
+            <p className="flex items-center gap-1.5 text-sm text-muted">
               {c.live && <span className="record-pulse size-2 rounded-full bg-emerald-500" aria-hidden />}
               {c.label}
             </p>
             <p className="mt-1 text-2xl font-semibold tracking-tight tabular-nums md:text-3xl">
               {c.value.toLocaleString()}
             </p>
-            {c.hint && <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{c.hint}</p>}
+            {c.hint && <p className="mt-1 text-xs text-muted">{c.hint}</p>}
           </div>
         ))}
       </div>
@@ -79,7 +80,7 @@ export function Overview({ onOpenUsers }: { onOpenUsers: () => void }) {
                 const max = stats.topSenders[0].messages;
                 return (
                   <li key={u.id} className="flex items-center gap-3">
-                    <span className="w-4 text-end text-xs text-zinc-400 tabular-nums">{i + 1}</span>
+                    <span className="w-4 text-end text-xs text-muted tabular-nums">{i + 1}</span>
                     <Avatar name={u.displayName} seed={u.id} user={u} size="sm" />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-baseline justify-between gap-2">
@@ -108,6 +109,8 @@ export function Overview({ onOpenUsers }: { onOpenUsers: () => void }) {
           </button>
         </div>
       </div>
+
+      <UsageCard />
 
       <div className="flex gap-3 rounded-2xl bg-accent/10 p-4 text-sm text-accent-fg ring-1 ring-accent/20 dark:bg-accent/15">
         {stats.owners > 0 ? (
@@ -170,7 +173,7 @@ function ActivityChart({ daily }: { daily: AdminStats["daily"] }) {
         {/* recessive gridlines */}
         {[1, 0.5, 0].map((f) => (
           <div key={f} className="absolute inset-x-0 flex items-center gap-2" style={{ bottom: `${f * 100}%` }}>
-            <span className="w-7 -translate-y-1/2 text-end text-[10px] text-zinc-400 tabular-nums">
+            <span className="w-7 -translate-y-1/2 text-end text-[10px] text-muted tabular-nums">
               {Math.round(top * f).toLocaleString()}
             </span>
             <span
@@ -203,7 +206,7 @@ function ActivityChart({ daily }: { daily: AdminStats["daily"] }) {
           ))}
         </div>
       </div>
-      <div className="mt-1.5 ms-9 flex justify-between text-[10px] text-zinc-400">
+      <div className="mt-1.5 ms-9 flex justify-between text-[10px] text-muted">
         <span>{label(daily[0].day)}</span>
         <span>{label(daily[daily.length - 1].day)}</span>
       </div>

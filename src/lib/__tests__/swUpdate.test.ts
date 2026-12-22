@@ -212,3 +212,20 @@ describe("swUpdate", () => {
     expect(s.fetchVersion).toHaveBeenCalledTimes(3);
   });
 });
+
+import { setGuildVoiceActive, guildVoiceActive, onGuildVoiceChange } from "../liveActivity";
+
+describe("guild voice flag (update guard)", () => {
+  it("reports changes once and only on change", () => {
+    let n = 0;
+    const off = onGuildVoiceChange(() => n++);
+    setGuildVoiceActive(true);
+    setGuildVoiceActive(true);
+    expect(guildVoiceActive()).toBe(true);
+    setGuildVoiceActive(false);
+    off();
+    setGuildVoiceActive(true);
+    setGuildVoiceActive(false);
+    expect(n).toBe(2);
+  });
+});

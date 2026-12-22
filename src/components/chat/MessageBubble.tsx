@@ -209,7 +209,7 @@ export const MessageBubble = memo(function MessageBubble({
         >
           {m.meta?.forwarded && !deleted && (
             <span
-              className={`mb-0.5 flex items-center gap-1 text-xs italic ${tinted ? "opacity-80" : "text-zinc-500 dark:text-zinc-400"} ${visual ? "px-2 pt-1" : ""}`}
+              className={`mb-0.5 flex items-center gap-1 text-xs italic ${tinted ? "opacity-80" : "text-muted"} ${visual ? "px-2 pt-1" : ""}`}
             >
               <ForwardIcon className="size-3" /> Forwarded
             </span>
@@ -306,7 +306,7 @@ export const MessageBubble = memo(function MessageBubble({
       ) : (
         endsGroup && (
           <span
-            className={`mt-1 flex items-center gap-1 text-[11px] text-zinc-400 tabular-nums ${mine ? "me-1" : "ms-1"}`}
+            className={`mt-1 flex items-center gap-1 text-[11px] text-muted tabular-nums ${mine ? "me-1" : "ms-1"}`}
           >
             {m.pinnedAt && !deleted && <PinIcon className="size-3 rotate-45" aria-label="Pinned" />}
             {m.expiresAt && !deleted && <TimerIcon className="size-3" aria-label="Disappearing message" />}
@@ -328,7 +328,7 @@ function HoverButton({ label, onClick, children }: { label: string; onClick: () 
       onClick={onClick}
       aria-label={label}
       title={label}
-      className="rounded-full p-1.5 text-zinc-400 transition hover:bg-zinc-200 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+      className="rounded-full p-1.5 text-muted transition hover:bg-zinc-200 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
     >
       {children}
     </button>
@@ -465,11 +465,11 @@ function FileContent({ message: m, mine }: { message: UiMessage; mine: boolean }
       </span>
       <span className="min-w-0 flex-1">
         <span className="line-clamp-2 text-sm font-medium break-all">{name}</span>
-        <span className={`text-xs ${mine ? "opacity-75" : "text-zinc-500 dark:text-zinc-400"}`}>
+        <span className={`text-xs ${mine ? "opacity-75" : "text-muted"}`}>
           {formatBytes(m.meta?.size ?? 0)} · {ext}
         </span>
       </span>
-      {!m.status && <DownloadIcon className={`size-5 shrink-0 ${mine ? "opacity-80" : "text-zinc-400"}`} />}
+      {!m.status && <DownloadIcon className={`size-5 shrink-0 ${mine ? "opacity-80" : "text-muted"}`} />}
     </a>
   );
 }
@@ -509,9 +509,7 @@ function CallContent({
       </span>
       <span>
         <span className="block text-sm font-medium">{mine ? label.replace("Missed", "Unanswered") : label}</span>
-        <span className={`text-xs ${tinted ? "opacity-75" : "text-zinc-500 dark:text-zinc-400"}`}>
-          Tap to call back
-        </span>
+        <span className={`text-xs ${tinted ? "opacity-75" : "text-muted"}`}>Tap to call back</span>
       </span>
     </button>
   );
@@ -573,9 +571,7 @@ function ViewOnceContent({
   }
   if (openedByMe) {
     return (
-      <span
-        className={`flex items-center gap-2 py-0.5 text-sm ${tinted ? "opacity-75" : "text-zinc-500 dark:text-zinc-400"}`}
-      >
+      <span className={`flex items-center gap-2 py-0.5 text-sm ${tinted ? "opacity-75" : "text-muted"}`}>
         <EyeIcon className="size-5" />
         Opened
       </span>
@@ -659,7 +655,7 @@ function PollContent({
   return (
     <div className="w-[min(72vw,17rem)] py-0.5">
       <p className="font-semibold">{m.body}</p>
-      <p className={`mt-0.5 text-xs ${tinted ? "opacity-75" : "text-zinc-500 dark:text-zinc-400"}`}>
+      <p className={`mt-0.5 text-xs ${tinted ? "opacity-75" : "text-muted"}`}>
         {poll.multiple ? "Poll · pick one or more" : "Poll"}
       </p>
       <ul className="mt-2.5 space-y-1.5">
@@ -707,9 +703,7 @@ function PollContent({
           );
         })}
       </ul>
-      <div
-        className={`mt-2 flex items-center justify-between gap-2 text-xs ${tinted ? "opacity-80" : "text-zinc-500 dark:text-zinc-400"}`}
-      >
+      <div className={`mt-2 flex items-center justify-between gap-2 text-xs ${tinted ? "opacity-80" : "text-muted"}`}>
         <span>{voters === 0 ? "No votes yet" : `${voters} ${voters === 1 ? "vote" : "votes"}`}</span>
         {voted ? (
           <button
@@ -790,9 +784,7 @@ function LinkCard({ url, tinted }: { url: string; tinted: boolean }) {
       <span className={`block text-xs font-semibold ${tinted ? "" : "text-accent-fg"}`}>{preview.siteName}</span>
       <span className="line-clamp-2 block font-medium">{preview.title}</span>
       {preview.description && (
-        <span
-          className={`mt-0.5 line-clamp-2 block text-xs ${tinted ? "opacity-80" : "text-zinc-500 dark:text-zinc-400"}`}
-        >
+        <span className={`mt-0.5 line-clamp-2 block text-xs ${tinted ? "opacity-80" : "text-muted"}`}>
           {preview.description}
         </span>
       )}

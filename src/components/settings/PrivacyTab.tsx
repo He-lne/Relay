@@ -34,7 +34,7 @@ export function PrivacyTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) 
           ]}
           onPick={(v) => save({ lastSeen: v })}
         />
-        <p className="-mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+        <p className="-mt-2 text-xs text-muted">
           {s.lastSeen === "nobody" ? t("tab.privacy.nobodyHelp") : t("tab.privacy.friendsHelp")}
         </p>
         <ToggleRow
@@ -156,9 +156,7 @@ export function StatusSection({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: M
           </button>
         ))}
       </div>
-      <p className="-mt-2 text-xs text-zinc-500 dark:text-zinc-400">
-        {modes.find((m) => m[0] === me.settings.presence)?.[3]}
-      </p>
+      <p className="-mt-2 text-xs text-muted">{modes.find((m) => m[0] === me.settings.presence)?.[3]}</p>
       {error && <StatusLine status={{ kind: "error", text: error }} />}
 
       <form
@@ -246,7 +244,7 @@ function BlockedSection() {
       <SectionTitle title={t("tab.privacy.blocked")} hint={t("tab.privacy.blockedHint")} />
       {error && <StatusLine status={{ kind: "error", text: error }} />}
       {!blocked ? (
-        <div className="flex justify-center py-6 text-zinc-500 dark:text-zinc-400">
+        <div className="flex justify-center py-6 text-muted">
           <Spinner className="size-5" />
         </div>
       ) : blocked.length === 0 ? (
@@ -260,7 +258,7 @@ function BlockedSection() {
               <Avatar name={u.displayName} seed={u.id} user={u} size="sm" />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">{u.displayName}</p>
-                <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">
+                <p className="truncate text-xs text-muted">
                   <bdi>@{u.username}</bdi>
                 </p>
               </div>

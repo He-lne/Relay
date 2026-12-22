@@ -70,7 +70,7 @@ export function PushDevices({ refreshKey = 0, onRemoved }: { refreshKey?: number
         <h3 id={uid + "-t"} className="text-sm font-semibold">
           {t("pwa.devices.title")}
         </h3>
-        <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{t("pwa.devices.hint")}</p>
+        <p className="mt-0.5 text-xs text-muted">{t("pwa.devices.hint")}</p>
       </div>
       <div role="status">{said && <span className="sr-only">{said}</span>}</div>
       {error && (

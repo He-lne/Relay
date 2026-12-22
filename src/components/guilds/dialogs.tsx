@@ -179,7 +179,7 @@ export function CreateGuildDialog({ onClose, onCreated }: { onClose: () => void;
           placeholder={t("guild.manage.create.placeholder")}
           onChange={(e) => setName(e.target.value)}
         />
-        <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">{t("guild.manage.create.hint")}</p>
+        <p className="mt-2 text-xs text-muted">{t("guild.manage.create.hint")}</p>
         <ErrorLine message={error} />
       </form>
     </Sheet>
@@ -271,7 +271,7 @@ export function JoinGuildDialog({
             dir="ltr"
             onChange={(e) => setInput(e.target.value)}
           />
-          <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">{t("guild.manage.join.codeHelp")}</p>
+          <p className="mt-2 text-xs text-muted">{t("guild.manage.join.codeHelp")}</p>
           <button className={`${btnPlain} mt-3`} type="submit" disabled={!input.trim()}>
             {t("guild.manage.join.lookup")}
           </button>
@@ -301,9 +301,7 @@ export function JoinGuildDialog({
       {preview && (
         <div>
           <h3 className="text-xl font-semibold break-words">{preview.name}</h3>
-          <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-            {t("guild.manage.join.members", { count: preview.memberCount })}
-          </p>
+          <p className="mt-1 text-sm text-muted">{t("guild.manage.join.members", { count: preview.memberCount })}</p>
           <h4 className="mt-4 mb-1 text-sm font-medium">{t("guild.manage.join.rules")}</h4>
           {needsRules ? (
             <p
@@ -313,7 +311,7 @@ export function JoinGuildDialog({
               {preview.rules}
             </p>
           ) : (
-            <p className="text-sm text-zinc-500 dark:text-zinc-400">{t("guild.manage.join.noRules")}</p>
+            <p className="text-sm text-muted">{t("guild.manage.join.noRules")}</p>
           )}
           {needsRules && (
             <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-3 text-sm">
@@ -372,9 +370,7 @@ function PermissionChecklist({
                 />
                 <span>
                   <span className="block font-medium">{t(`guild.manage.perm.${n}`)}</span>
-                  <span className="block text-xs text-zinc-500 dark:text-zinc-400">
-                    {t(`guild.manage.perm.${n}.desc`)}
-                  </span>
+                  <span className="block text-xs text-muted">{t(`guild.manage.perm.${n}.desc`)}</span>
                 </span>
               </label>
             );
@@ -533,7 +529,7 @@ function OverviewTab() {
             placeholder={t("guild.manage.overview.rulesPlaceholder")}
             onChange={(e) => setRules(e.target.value)}
           />
-          <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{t("guild.manage.overview.rulesHelp")}</p>
+          <p className="mt-1 text-xs text-muted">{t("guild.manage.overview.rulesHelp")}</p>
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <button className={btnPrimary} type="submit" disabled={busy || !name.trim()}>
@@ -1019,9 +1015,7 @@ export function ChannelPermissionsDialog({ channelId, onClose }: { channelId: st
             />
             <span>
               <span className="block font-medium">{t("guild.manage.chperm.private")}</span>
-              <span className="block text-xs text-zinc-500 dark:text-zinc-400">
-                {t("guild.manage.chperm.privateHelp")}
-              </span>
+              <span className="block text-xs text-muted">{t("guild.manage.chperm.privateHelp")}</span>
             </span>
           </label>
           <p className="mb-3 rounded-xl bg-amber-50 p-3 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
@@ -1080,7 +1074,7 @@ export function ChannelPermissionsDialog({ channelId, onClose }: { channelId: st
             </div>
             <div>
               {!target ? (
-                <p className="text-sm text-zinc-500 dark:text-zinc-400">{t("guild.manage.chperm.selectTarget")}</p>
+                <p className="text-sm text-muted">{t("guild.manage.chperm.selectTarget")}</p>
               ) : (
                 <div className="flex flex-col gap-4">
                   {CHANNEL_PERMISSION_GROUPS.map((g) => (
@@ -1092,9 +1086,7 @@ export function ChannelPermissionsDialog({ channelId, onClose }: { channelId: st
                         <div key={n} className="flex items-center justify-between gap-3 py-1">
                           <span className="min-w-0 text-sm">
                             <span className="block font-medium">{t(`guild.manage.perm.${n}`)}</span>
-                            <span className="block text-xs text-zinc-500 dark:text-zinc-400">
-                              {t(`guild.manage.perm.${n}.desc`)}
-                            </span>
+                            <span className="block text-xs text-muted">{t(`guild.manage.perm.${n}.desc`)}</span>
                           </span>
                           <TriControl name={n} value={triOf(current, n)} onChange={(v) => setTri(n, v)} />
                         </div>

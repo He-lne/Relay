@@ -10,7 +10,7 @@ import {
   sha256Hex,
   type SessionUser,
 } from "./auth";
-import { loadKeyBundle, requireAuthKey } from "./authv2";
+import { loadKeyBundle, openSecret, requireAuthKey, sealSecret } from "./authv2";
 import { lobby, type Env } from "./env";
 import { clientIp, HttpError, json, readJson } from "./http";
 import { str } from "./validate";
@@ -153,7 +153,7 @@ async function checkSecondFactor(env: Env, userId: string, rawCode: string): Pro
   if (!row?.totp_secret) return false;
   const code = rawCode.replace(/\s/g, "");
 
-  const step = await matchTotp(row.totp_secret, code, row.totp_last_step);
+  const step = await matchTotp(await openSecret(env, row.totp_secret), code, row.totp_last_step);
   if (step !== null) {
     // Conditional update: two requests racing with the same code can't both win.
     const res = await env.DB.prepare("UPDATE users SET totp_last_step = ?1 WHERE id = ?2 AND totp_last_step < ?1")
@@ -258,15 +258,22 @@ export async function verifyLogin(request: Request, env: Env): Promise<Response>
     throw new HttpError(401, "This sign-in expired. Enter your password again.");
   await rateLimit(env, `2fa-user:${challenge.user_id}`, 10, FIFTEEN_MIN);
 
+  // Claim an attempt atomically BEFORE checking the code: parallel guesses cannot exceed five.
+  const claimed = await env.DB.prepare(
+    "UPDATE login_challenges SET attempts = attempts + 1 WHERE token_hash = ?1 AND attempts < 5 RETURNING attempts",
+  )
+    .bind(tokenHash)
+    .first<{ attempts: number }>();
+  if (!claimed) {
+    await env.DB.prepare("DELETE FROM login_challenges WHERE token_hash = ?1").bind(tokenHash).run();
+    throw new HttpError(401, "Too many wrong codes. Enter your password again.");
+  }
   if (!(await checkSecondFactor(env, challenge.user_id, str(body.code)))) {
-    // Five wrong codes and the password has to be entered again.
-    if (challenge.attempts >= 4) {
+    // The fifth wrong code ends the challenge: the password has to be entered again.
+    if (claimed.attempts >= 5) {
       await env.DB.prepare("DELETE FROM login_challenges WHERE token_hash = ?1").bind(tokenHash).run();
       throw new HttpError(401, "Too many wrong codes. Enter your password again.");
     }
-    await env.DB.prepare("UPDATE login_challenges SET attempts = attempts + 1 WHERE token_hash = ?1")
-      .bind(tokenHash)
-      .run();
     throw new HttpError(400, "That code isn't right. Check your authenticator app and try again.");
   }
   await env.DB.prepare("DELETE FROM login_challenges WHERE token_hash = ?1").bind(tokenHash).run();
@@ -376,7 +383,9 @@ async function setupTwoFactor(request: Request, env: Env): Promise<Response> {
   const body = await readJson<{ authKey?: unknown }>(request);
   await requirePassword(env, me, body.authKey);
   const secret = base32Encode(crypto.getRandomValues(new Uint8Array(20)));
-  await env.DB.prepare("UPDATE users SET totp_pending = ?1 WHERE id = ?2").bind(secret, me.id).run();
+  await env.DB.prepare("UPDATE users SET totp_pending = ?1 WHERE id = ?2")
+    .bind(await sealSecret(env, secret), me.id)
+    .run();
   const label = encodeURIComponent(`Relay:${me.username}`);
   return json({
     secret,
@@ -392,7 +401,7 @@ async function enableTwoFactor(request: Request, env: Env): Promise<Response> {
     .bind(me.id)
     .first<{ totp_pending: string | null }>();
   if (!row?.totp_pending) throw new HttpError(400, "Start the setup again.");
-  const step = await matchTotp(row.totp_pending, str(body.code).replace(/\s/g, ""), 0);
+  const step = await matchTotp(await openSecret(env, row.totp_pending), str(body.code).replace(/\s/g, ""), 0);
   if (step === null)
     throw new HttpError(400, "That code isn't right. Make sure your phone's clock is set automatically.");
   const codes = newRecoveryCodes();

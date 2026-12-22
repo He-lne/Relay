@@ -458,7 +458,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
                 if (editing) setDraft("");
                 onCancelContext();
               }}
-              className="rounded-full p-1 text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700 dark:hover:bg-zinc-700 dark:hover:text-zinc-200"
+              className="rounded-full p-1 text-muted hover:bg-zinc-200 hover:text-zinc-700 dark:hover:bg-zinc-700 dark:hover:text-zinc-200"
               aria-label={t("common.cancel")}
             >
               <XIcon className="size-4" />
@@ -478,8 +478,8 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
             <div className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl bg-zinc-100 px-4 py-2.5 dark:bg-zinc-800">
               {recording === "starting" ? (
                 <>
-                  <Spinner className="size-4 text-zinc-400" />
-                  <span className="text-sm text-zinc-500 dark:text-zinc-400">{t("composer.allowMic")}</span>
+                  <Spinner className="size-4 text-muted" />
+                  <span className="text-sm text-muted">{t("composer.allowMic")}</span>
                 </>
               ) : (
                 <>
@@ -525,7 +525,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
                   disabled={preparing}
                   aria-expanded={menuOpen}
                   className={`flex size-11 shrink-0 items-center justify-center rounded-full transition hover:bg-zinc-100 hover:text-accent-fg disabled:opacity-50 dark:hover:bg-zinc-800 ${
-                    menuOpen ? "bg-zinc-100 text-accent-fg dark:bg-zinc-800" : "text-zinc-500 dark:text-zinc-400"
+                    menuOpen ? "bg-zinc-100 text-accent-fg dark:bg-zinc-800" : "text-muted"
                   }`}
                   aria-label={t("composer.attach")}
                   title={t("composer.attach")}
@@ -624,7 +624,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
                       >
                         <Avatar name={u.displayName} seed={u.id} user={u} size="xs" />
                         <span className="min-w-0 flex-1 truncate text-sm font-medium">{u.displayName}</span>
-                        <span className="shrink-0 truncate text-xs text-zinc-500 dark:text-zinc-400">
+                        <span className="shrink-0 truncate text-xs text-muted">
                           <bdi>@{u.username}</bdi>
                         </span>
                       </button>
@@ -652,7 +652,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
               />
               {draft.length > LIMITS.messageMax - 200 && (
                 <span
-                  className={`absolute -top-5 end-3 text-xs tabular-nums ${tooLong ? "text-red-500" : "text-zinc-400"}`}
+                  className={`absolute -top-5 end-3 text-xs tabular-nums ${tooLong ? "text-red-500" : "text-muted"}`}
                 >
                   {draft.length}/{LIMITS.messageMax}
                 </span>

@@ -4,6 +4,7 @@
  * It never reloads on its own, defers while a call is running, and refuses to reload twice within 10 seconds.
  * Loaded lazily (not part of the initial JS).
  */
+import { guildVoiceActive, onGuildVoiceChange } from "./liveActivity";
 
 declare const __BUILD_ID__: string | undefined;
 export const runningBuild = (): string => (typeof __BUILD_ID__ === "string" ? __BUILD_ID__ : "dev");
@@ -180,11 +181,15 @@ export function initSwUpdate(reg: ServiceWorkerRegistration): SwUpdate {
       return (await res.json()) as Record<string, unknown>;
     },
     reload: () => location.reload(),
-    inCall: () => inCallNow(),
+    inCall: () => inCallNow() || guildVoiceActive(),
     onCallEnd: (cb) => {
       let off: (() => void) | null = null;
       void import("./calls").then((m) => (off = m.calls.subscribe(cb)));
-      return () => off?.();
+      const offVoice = onGuildVoiceChange(cb);
+      return () => {
+        off?.();
+        offVoice();
+      };
     },
   });
   watchCalls();

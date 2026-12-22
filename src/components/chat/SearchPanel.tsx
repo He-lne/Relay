@@ -67,7 +67,7 @@ export function SearchPanel({
           <BackIcon className="size-5" />
         </button>
         <div className="relative flex-1">
-          <SearchIcon className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-zinc-400" />
+          <SearchIcon className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-muted" />
           <input
             ref={inputRef}
             value={query}
@@ -79,7 +79,7 @@ export function SearchPanel({
           {query && (
             <button
               onClick={() => setQuery("")}
-              className="absolute top-1/2 end-2 -translate-y-1/2 rounded-md p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+              className="absolute top-1/2 end-2 -translate-y-1/2 rounded-md p-1 text-muted hover:text-zinc-700 dark:hover:text-zinc-200"
               aria-label="Clear"
             >
               <XIcon className="size-4" />
@@ -90,15 +90,15 @@ export function SearchPanel({
 
       <div className="flex-1 overflow-y-auto">
         {!q ? (
-          <p className="px-6 py-12 text-center text-sm text-zinc-500 dark:text-zinc-400">
+          <p className="px-6 py-12 text-center text-sm text-muted">
             Find any message in this chat, even ones from months ago.
           </p>
         ) : loading && !results ? (
-          <div className="flex justify-center py-12 text-zinc-400">
+          <div className="flex justify-center py-12 text-muted">
             <Spinner className="size-6" />
           </div>
         ) : results && results.length === 0 ? (
-          <p className="px-6 py-12 text-center text-sm text-zinc-500 dark:text-zinc-400">No messages match “{q}”.</p>
+          <p className="px-6 py-12 text-center text-sm text-muted">No messages match “{q}”.</p>
         ) : (
           <ul className="mx-auto max-w-3xl divide-y divide-zinc-100 dark:divide-zinc-800">
             {results?.map((m) => (
@@ -107,7 +107,7 @@ export function SearchPanel({
                   onClick={() => onPick(m.id)}
                   className="flex w-full items-start gap-3 px-4 py-3 text-start transition hover:bg-zinc-50 dark:hover:bg-zinc-800/60"
                 >
-                  <span className="mt-0.5 shrink-0 text-zinc-400">
+                  <span className="mt-0.5 shrink-0 text-muted">
                     {m.kind === "file" ? (
                       <FileIcon className="size-4" />
                     ) : m.kind === "image" ? (
@@ -121,7 +121,7 @@ export function SearchPanel({
                   <span className="min-w-0 flex-1">
                     <span className="flex items-baseline justify-between gap-3">
                       <span className="truncate text-sm font-medium">{m.userId === meId ? "You" : m.displayName}</span>
-                      <span className="shrink-0 text-xs text-zinc-400 tabular-nums">{formatDateTime(m.createdAt)}</span>
+                      <span className="shrink-0 text-xs text-muted tabular-nums">{formatDateTime(m.createdAt)}</span>
                     </span>
                     <span className="mt-0.5 line-clamp-2 text-sm text-zinc-600 dark:text-zinc-300">
                       {highlight(m.kind === "file" ? (m.meta?.name ?? "") : m.body, q)}

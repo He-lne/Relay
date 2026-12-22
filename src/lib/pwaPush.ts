@@ -195,12 +195,20 @@ export function computePushPrefs(i: MirrorInput): PushPrefs {
     if (!lvl && !muted && !unmuted) continue;
     channels.push({ channelId: c.id, level: lvl ?? serverLevel, mutedUntil: muted });
   }
-  return {
+  // Same precedence as the resolver (server over account; "inherit" or absent falls through).
+  const tri = (key: string): boolean => {
+    for (const v of [i.server?.[key], i.user[key]]) if (v === "on" || v === "off") return v === "on";
+    return false;
+  };
+  const out: PushPrefs = {
     level: serverLevel,
     mutedUntil: activeMute(i.server?.notifyMuteUntil, i.now),
     dndUntil: i.presence === "dnd" ? FOREVER : 0,
     channels: channels.slice(0, PUSH_MAX_CHANNEL_OVERRIDES),
   };
+  if (tri("notifySuppressEveryone")) out.suppressEveryone = true;
+  if (tri("notifySuppressRoles")) out.suppressRoles = true;
+  return out;
 }
 
 export interface MirrorDeps {

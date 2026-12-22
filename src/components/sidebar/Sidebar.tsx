@@ -374,7 +374,7 @@ export function Sidebar({
 
       <div className="px-3 pb-2 md:px-4">
         <div className="relative">
-          <SearchIcon className="pointer-events-none absolute top-1/2 start-3.5 size-4 -translate-y-1/2 text-zinc-500 dark:text-zinc-400" />
+          <SearchIcon className="pointer-events-none absolute top-1/2 start-3.5 size-4 -translate-y-1/2 text-muted" />
           <input
             ref={searchRef}
             value={query}
@@ -483,7 +483,7 @@ export function Sidebar({
                                 {formatListTime(m.createdAt)}
                               </span>
                             </span>
-                            <span className="block truncate text-sm text-zinc-500 dark:text-zinc-400">
+                            <span className="block truncate text-sm text-muted">
                               {room.type === "group"
                                 ? t("common.sender", { name: m.userId === me.id ? t("common.you") : m.displayName })
                                 : m.userId === me.id
@@ -526,10 +526,10 @@ export function Sidebar({
               <ChatIcon className="size-7" />
             </span>
             <p className="mt-4 font-medium">{t("sidebar.empty.title")}</p>
-            <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{t("sidebar.empty.hint")}</p>
+            <p className="mt-1 text-sm text-muted">{t("sidebar.empty.hint")}</p>
             <button
               onClick={onOpenSaved}
-              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-accent/10 px-4 py-2 text-sm font-medium text-accent-fg hover:bg-accent/15"
+              className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-accent/10 px-4 py-2 text-sm font-medium text-accent-fg hover:bg-accent/15"
             >
               <BookmarkIcon className="size-4" /> {t("sidebar.empty.openSaved")}
             </button>
@@ -538,9 +538,7 @@ export function Sidebar({
           <>
             {s.showOnlineRow && onlineNow.length > 0 && folder === "all" && (
               <div className="mb-2 px-2">
-                <p className="mb-1.5 px-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">
-                  {t("sidebar.onlineNow")}
-                </p>
+                <p className="mb-1.5 px-1 text-xs font-medium text-muted">{t("sidebar.onlineNow")}</p>
                 <ul className="no-scrollbar flex gap-3 overflow-x-auto pb-1">
                   {onlineNow.map((room) => (
                     <li key={room.id}>
@@ -569,9 +567,7 @@ export function Sidebar({
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-semibold">{t("sidebar.archived")}</span>
-                  <span className="block truncate text-sm text-zinc-500 dark:text-zinc-400">
-                    {archived.map(roomTitle).join(", ")}
-                  </span>
+                  <span className="block truncate text-sm text-muted">{archived.map(roomTitle).join(", ")}</span>
                 </span>
                 {archived.some((r) => r.unreadCount > 0) && (
                   <span
@@ -594,7 +590,7 @@ export function Sidebar({
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-semibold">{t("sidebar.requests")}</span>
-                    <span className="block text-sm text-zinc-500 dark:text-zinc-400">
+                    <span className="block text-sm text-muted">
                       {t("sidebar.requests.sub", { count: requests.length })}
                     </span>
                   </span>
@@ -649,7 +645,7 @@ export function Sidebar({
           <Avatar name={me.displayName} seed={me.id} size="sm" user={me} />
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium">{me.displayName}</p>
-            <p className="flex items-center gap-1 truncate text-xs text-zinc-500 dark:text-zinc-400">
+            <p className="flex items-center gap-1 truncate text-xs text-muted">
               {s.presence !== "online" && (
                 <span
                   className={`size-2 shrink-0 rounded-full ${s.presence === "dnd" ? "bg-red-500" : "bg-zinc-400 ring-2 ring-inset ring-zinc-200 dark:ring-zinc-700"}`}

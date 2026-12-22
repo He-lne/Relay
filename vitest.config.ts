@@ -26,6 +26,8 @@ export default defineConfig(async () => {
                   REALTIME_APP_ID: "test-app",
                   REALTIME_APP_SECRET: "test-secret",
                   MODE: "test",
+                  // Throwaway login pepper: tests always take the production path (secret), whatever .dev.vars holds.
+                  PEPPER: "vitest-only-pepper-0123456789abcdefghijklmnop",
                   // Throwaway push keys for tests only (generated with scripts/vapid-keys.mjs, protect nothing).
                   VAPID_PUBLIC_KEY:
                     "BPAGCCC381bQHnhvkk-Vf9ZOSDakN9jnkAEz88Kcmd0PFHJjvojK5GiGI9BDRwv4CTlop1N0zes_BsqCpsm6s6M",

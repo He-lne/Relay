@@ -190,7 +190,8 @@ export const api = {
       request<{ passkey: Passkey }>("/api/passkeys/register/verify", { method: "POST", body }),
     rename: (id: string, name: string) =>
       request<{ ok: true }>(`/api/passkeys/${id}`, { method: "PATCH", body: { name } }),
-    remove: (id: string) => request<{ ok: true }>(`/api/passkeys/${id}`, { method: "DELETE", body: {} }),
+    remove: (id: string, authKey: string) =>
+      request<{ ok: true }>(`/api/passkeys/${id}`, { method: "DELETE", body: { authKey } }),
     loginOptions: () => request<PasskeyRequestOptions>("/api/passkeys/login/options", { method: "POST", body: {} }),
     loginVerify: (body: Record<string, string>) =>
       request<LoginResult>("/api/passkeys/login/verify", { method: "POST", body }),
@@ -337,6 +338,7 @@ export const api = {
 
   admin: {
     stats: () => request<{ stats: AdminStats }>("/api/admin/stats"),
+    usage: () => request<{ usage: unknown }>("/api/admin/usage"),
     users: (q = "") => request<{ users: AdminUser[] }>(`/api/admin/users?q=${encodeURIComponent(q)}`),
     createUser: (data: {
       username: string;

@@ -156,7 +156,7 @@ export function VoicePlayer({
           ))}
         </div>
         <div
-          className={`mt-0.5 flex items-center justify-between text-[11px] tabular-nums ${mine ? "opacity-80" : "text-zinc-500 dark:text-zinc-400"}`}
+          className={`mt-0.5 flex items-center justify-between text-[11px] tabular-nums ${mine ? "opacity-80" : "text-muted"}`}
         >
           <span>{failed ? "Couldn't play" : formatDuration(shown)}</span>
           <button

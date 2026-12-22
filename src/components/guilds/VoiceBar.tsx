@@ -175,9 +175,7 @@ export function VoiceBar() {
           <p className="truncate text-sm font-semibold">{t("guild.voice.inChannel", { name: channelName })}</p>
           <p
             className={`flex items-center gap-1 text-xs ${
-              phase === "connected" && quality !== "poor"
-                ? "text-emerald-700 dark:text-emerald-400"
-                : "text-zinc-500 dark:text-zinc-400"
+              phase === "connected" && quality !== "poor" ? "text-emerald-700 dark:text-emerald-400" : "text-muted"
             }`}
           >
             {phase === "joining" || phase === "reconnecting" ? <Spinner className="size-3" /> : null}
@@ -247,7 +245,7 @@ export function VoiceBar() {
         </button>
       </div>
       {(gateFor(perms, P.video) !== "ok" || gateFor(perms, P.stream) !== "ok") && (
-        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+        <p className="text-xs text-muted">
           {[
             gateFor(perms, P.video) !== "ok" ? t("guild.video.needsVideo") : "",
             gateFor(perms, P.stream) !== "ok" ? t("guild.video.needsStream") : "",
@@ -261,14 +259,14 @@ export function VoiceBar() {
         <p className="text-xs text-red-700 dark:text-red-400">{t("guild.voice.serverDeafenedYou")}</p>
       )}
       {prefs.pushToTalk && (
-        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+        <p className="text-xs text-muted">
           {t("guild.voice.ptt", { key: keyLabel(prefs.pushToTalkKey) })}
           {pttHeld && (
             <strong className="ms-2 text-emerald-700 dark:text-emerald-400">{t("guild.voice.pttTalking")}</strong>
           )}
         </p>
       )}
-      <p className="text-xs text-zinc-500 dark:text-zinc-400">{t("guild.voice.notice")}</p>
+      <p className="text-xs text-muted">{t("guild.voice.notice")}</p>
       {panel && (
         <div className="max-h-[60dvh] space-y-2 overflow-y-auto">
           <VoiceSettingsPanel />
@@ -384,9 +382,7 @@ function VoiceSettingsPanel() {
           ))}
         </select>
         {!canChooseOutput() && (
-          <span className="mt-1 block text-xs font-normal text-zinc-500 dark:text-zinc-400">
-            {t("guild.voice.outputUnsupported")}
-          </span>
+          <span className="mt-1 block text-xs font-normal text-muted">{t("guild.voice.outputUnsupported")}</span>
         )}
       </label>
       <div>

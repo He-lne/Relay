@@ -221,7 +221,7 @@ export default function AllSettingsPage({ me, place = NO_PLACE }: { me: Me; plac
           <label htmlFor="all-search" className="sr-only">
             {t("settings.ui.search")}
           </label>
-          <SearchIcon className="pointer-events-none absolute inset-y-0 start-3 my-auto size-4 text-zinc-400" />
+          <SearchIcon className="pointer-events-none absolute inset-y-0 start-3 my-auto size-4 text-muted" />
           <input
             id="all-search"
             type="search"
@@ -258,7 +258,7 @@ export default function AllSettingsPage({ me, place = NO_PLACE }: { me: Me; plac
               ))}
             </select>
           </label>
-          <p role="status" aria-live="polite" className="text-xs text-zinc-500 dark:text-zinc-400" data-testid="count">
+          <p role="status" aria-live="polite" className="text-xs text-muted" data-testid="count">
             {t("settings.ui.results", { count: total })}
           </p>
         </div>
@@ -356,7 +356,7 @@ export default function AllSettingsPage({ me, place = NO_PLACE }: { me: Me; plac
       )}
 
       {total === 0 && (
-        <p className="py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
+        <p className="py-10 text-center text-sm text-muted">
           {modifiedOnly && !query ? t("settings.ui.noModified") : t("settings.ui.noResults")}
         </p>
       )}
@@ -436,7 +436,7 @@ function Preview({ resolved }: { resolved: ReturnType<ReturnType<typeof settings
       >
         {t("settings.ui.previewMine")}
       </div>
-      <figcaption className="text-xs text-zinc-500 dark:text-zinc-400">{t("settings.ui.preview")}</figcaption>
+      <figcaption className="text-xs text-muted">{t("settings.ui.preview")}</figcaption>
     </figure>
   );
 }

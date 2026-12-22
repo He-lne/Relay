@@ -206,10 +206,12 @@ export async function routePasskeys(request: Request, env: Env, url: URL): Promi
   const p = url.pathname;
   const m = request.method;
   if (!p.startsWith("/api/passkeys")) return null;
-  if (p === "/api/passkeys/register/options" && m === "POST") return registerOptions(request, env, url);
-  if (p === "/api/passkeys/register/verify" && m === "POST") return registerVerify(request, env, url);
-  if (p === "/api/passkeys/login/options" && m === "POST") return loginOptions(request, env, url);
-  if (p === "/api/passkeys/login/verify" && m === "POST") return loginVerify(request, env, url);
+  // ORIGIN (a wrangler var, e.g. "https://chat.example.com") pins the relying party; without it the request host is used.
+  const rp = env.ORIGIN ? new URL(env.ORIGIN) : url;
+  if (p === "/api/passkeys/register/options" && m === "POST") return registerOptions(request, env, rp);
+  if (p === "/api/passkeys/register/verify" && m === "POST") return registerVerify(request, env, rp);
+  if (p === "/api/passkeys/login/options" && m === "POST") return loginOptions(request, env, rp);
+  if (p === "/api/passkeys/login/verify" && m === "POST") return loginVerify(request, env, rp);
   if (p === "/api/passkeys" && m === "GET") return list(request, env);
   const match = p.match(/^\/api\/passkeys\/([0-9a-f-]{36})$/);
   if (match && m === "DELETE") return remove(request, env, match[1]);
@@ -383,6 +385,10 @@ async function list(request: Request, env: Env): Promise<Response> {
 
 async function remove(request: Request, env: Env, id: string): Promise<Response> {
   const me = await requireUser(request, env);
+  // Removing a passkey needs the password again, like adding one (a stolen session must not strip your sign-ins).
+  await rateLimit(env, `passkey-reauth:${me.id}`, 8, FIFTEEN_MIN);
+  const body = onlyKeys(await readJson<unknown>(request, 1_000), ["authKey"]);
+  await requireAuthKey(env, me.id, body.authKey);
   const res = await env.DB.prepare("DELETE FROM passkey_credentials WHERE id = ?1 AND user_id = ?2")
     .bind(id, me.id)
     .run();

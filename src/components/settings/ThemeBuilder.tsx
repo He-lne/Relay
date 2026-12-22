@@ -196,7 +196,7 @@ export default function ThemeBuilder() {
             className={`${field} mt-1 w-full`}
             aria-describedby={`${uid}-name`}
           />
-          <span id={`${uid}-name`} className="mt-1 block text-xs font-normal text-zinc-500 dark:text-zinc-400">
+          <span id={`${uid}-name`} className="mt-1 block text-xs font-normal text-muted">
             {t("appearance.nameHelp", { max: MAX_NAME })}
           </span>
         </label>
@@ -312,7 +312,7 @@ export default function ThemeBuilder() {
           {t("appearance.presets", { count: presets.length, max: MAX_PRESETS })}
         </h4>
         {presets.length === 0 ? (
-          <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{t("appearance.noPresets")}</p>
+          <p className="mt-1 text-sm text-muted">{t("appearance.noPresets")}</p>
         ) : (
           <ul className="mt-2 space-y-2">
             {presets.map((p) => (
