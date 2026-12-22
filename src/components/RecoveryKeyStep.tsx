@@ -38,6 +38,8 @@ export function RecoveryKeyStep({ recoveryKey, onDone }: { recoveryKey: string; 
   }
 
   const groups = recoveryKey.split("-");
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), []);
 
   return (
     <main className="flex min-h-full items-center justify-center px-4 py-12">
@@ -46,7 +48,9 @@ export function RecoveryKeyStep({ recoveryKey, onDone }: { recoveryKey: string; 
           <span className="flex size-14 items-center justify-center rounded-2xl bg-accent/10 text-accent-fg">
             <KeyIcon className="size-7" />
           </span>
-          <h1 className="mt-4 text-2xl font-semibold tracking-tight">{t("auth.recovery.title")}</h1>
+          <h1 ref={heading} tabIndex={-1} className="mt-4 text-2xl font-semibold tracking-tight outline-none">
+            {t("auth.recovery.title")}
+          </h1>
           <p className="mt-1.5 text-sm text-zinc-500 dark:text-zinc-400">{t("auth.recovery.intro")}</p>
         </div>
 

@@ -18,6 +18,14 @@ const keys = () => import("../../shared/crypto/keys");
 /** Parameters for new accounts and password changes. Tests pass cheaper ones. */
 const CURRENT: Params = { m: KDF.memoryKiB, t: KDF.passes, p: KDF.parallelism };
 
+/** Parameters from the server are never trusted below what we ship, or a hostile server could make us derive weak keys (unit tests use cheap ones). */
+const saltParams = (s: { m: number; t: number; p: number }): Params => {
+  if (import.meta.env.MODE !== "test" && (s.m < CURRENT.m || s.t < CURRENT.t || s.p < CURRENT.p)) {
+    throw new Error(translate("auth.keysFailed"));
+  }
+  return { m: s.m, t: s.t, p: s.p };
+};
+
 /** Second step of a sign-in with two-step verification: the wrapKey waits here, in memory, until the code is accepted. */
 let pending: { challenge: string; wrapKey: CryptoKey; expires: number } | null = null;
 const PENDING_MS = 5 * 60_000;
@@ -49,7 +57,7 @@ export async function signIn(
 ): Promise<{ user: Me } | { twoFactor: true; challenge: string }> {
   const s = await api.salt(username);
   const { deriveKeys } = await kdf();
-  const { authKey, wrapKey } = await deriveKeys(password, s.salt, { m: s.m, t: s.t, p: s.p });
+  const { authKey, wrapKey } = await deriveKeys(password, s.salt, saltParams(s));
   const res = await api.login({ username, authKey });
   if ("twoFactor" in res) {
     pending = { challenge: res.challenge, wrapKey, expires: Date.now() + PENDING_MS };
@@ -87,7 +95,7 @@ export async function signInWithPasskey(): Promise<Opened | { twoFactor: true; c
 export async function unlockKeys(username: string, password: string, bundle: KeyBundle): Promise<void> {
   const s = await api.salt(username);
   const { deriveKeys } = await kdf();
-  const { wrapKey } = await deriveKeys(password, s.salt, { m: s.m, t: s.t, p: s.p });
+  const { wrapKey } = await deriveKeys(password, s.salt, saltParams(s));
   try {
     await open(bundle, wrapKey);
   } catch {
@@ -99,7 +107,7 @@ export async function unlockKeys(username: string, password: string, bundle: Key
 export async function authKeyFor(username: string, password: string): Promise<string> {
   const s = await api.salt(username);
   const { deriveKeys } = await kdf();
-  return (await deriveKeys(password, s.salt, { m: s.m, t: s.t, p: s.p })).authKey;
+  return (await deriveKeys(password, s.salt, saltParams(s))).authKey;
 }
 
 /** Throws before sending anything if the current password does not open the stored keys. */
@@ -117,7 +125,7 @@ export async function changePassword(
     import("../../shared/crypto/bytes"),
   ]);
   const s = await api.salt(username);
-  const old = await deriveKeys(current, s.salt, { m: s.m, t: s.t, p: s.p });
+  const old = await deriveKeys(current, s.salt, saltParams(s));
   const salt = toB64url(newSalt());
   const fresh = await deriveKeys(next, salt, params);
   const wrapped = await rewrapIdentity(bundle, old.wrapKey, fresh.wrapKey);

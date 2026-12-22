@@ -37,10 +37,17 @@ export function PasskeysSection({ username }: { username: string }) {
       (e) => setError(errText(e)),
     );
   useEffect(() => {
-    void load();
+    if (passkeysSupported()) void load();
   }, []);
 
   if (!passkeysSupported()) return null;
+
+  function closeAdd() {
+    setAdding(false);
+    setName("");
+    setPassword("");
+    setError(null);
+  }
 
   async function add(e: FormEvent) {
     e.preventDefault();
@@ -85,7 +92,11 @@ export function PasskeysSection({ username }: { username: string }) {
             <li key={p.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
               <KeyIcon className="size-5 shrink-0 text-zinc-500" />
               {renaming?.id === p.id ? (
-                <form onSubmit={saveName} className="flex min-w-0 flex-1 gap-2">
+                <form
+                  onSubmit={saveName}
+                  onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setRenaming(null))}
+                  className="flex min-w-0 flex-1 gap-2"
+                >
                   <input
                     className={inputClass}
                     value={renaming.name}
@@ -96,6 +107,9 @@ export function PasskeysSection({ username }: { username: string }) {
                   />
                   <button type="submit" className={ghost}>
                     {t("tab.passkeys.save")}
+                  </button>
+                  <button type="button" className={ghost} onClick={() => setRenaming(null)}>
+                    {t("tab.passkeys.cancel")}
                   </button>
                 </form>
               ) : (
@@ -161,7 +175,7 @@ export function PasskeysSection({ username }: { username: string }) {
             />
           </label>
           <div className="flex justify-end gap-2">
-            <button type="button" className={ghost} onClick={() => (setAdding(false), setPassword(""), setError(null))}>
+            <button type="button" className={ghost} onClick={closeAdd}>
               {t("tab.passkeys.cancel")}
             </button>
             <button type="submit" disabled={!password || busy} className={primaryButton}>

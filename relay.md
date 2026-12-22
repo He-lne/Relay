@@ -48,7 +48,7 @@ Make owner: `wrangler d1 execute relay-chat-db --remote --command "UPDATE users 
 
 ## Status / next
 
-Feature-complete per README roadmap. Open items: automated tests in CI, native mobile app.
+Phases 0-1 done (tests, settings engine, i18n, Argon2id login v2, passkeys, key hierarchy, strict CSP). Next: Phase 2 per docs/PROGRESS.md.
 Update this file at the end of each session.
 
 ## Claude skills (linked in .claude/skills from ~/Anas/Claude)

@@ -395,7 +395,17 @@ async function updateUser(request: Request, env: Env, admin: User, id: string): 
   binds.push(id);
   try {
     const update = env.DB.prepare(sql`UPDATE users SET ${joinFrags(sets)} WHERE id = ?`).bind(...binds);
-    await env.DB.batch(resetKeys ? [update, saveKeysStatement(env, id, resetKeys)] : [update]);
+    await env.DB.batch(
+      resetKeys
+        ? [
+            update,
+            saveKeysStatement(env, id, resetKeys),
+            // An admin reset is the recovery path for a taken-over account: its passkeys must not survive it.
+            env.DB.prepare("DELETE FROM passkey_credentials WHERE user_id = ?1").bind(id),
+            env.DB.prepare("DELETE FROM webauthn_challenges WHERE user_id = ?1").bind(id),
+          ]
+        : [update],
+    );
   } catch (err) {
     if (isUniqueViolation(err)) throw new HttpError(409, "That username is taken.");
     throw err;

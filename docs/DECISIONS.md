@@ -25,3 +25,10 @@
 - Settings page budget: main raw budget 462 kB (i18n pack loader pushed 460.2); gzip 134.9/135.
 - Phase 1 login v2 (agent): server hash is HMAC-SHA256(pepper, authKey); the pepper is a random 32 B secret created lazily in D1 `app_secrets` (INSERT OR IGNORE, so racing Workers agree). Admin-created accounts and admin password resets are derived in the admin's browser (authKey + salt + key bundle sent), so the server never sees a password; a reset replaces the user's sealed keys (old history needs their recovery key).
 - Passkeys (agent): ES256 + `none` attestation only, discoverable credentials (login options carry no username, so no account enumeration), UV required, rpId = request host. Registering a passkey needs the password again (authKey) so a stolen session cannot plant persistent access. Passkey sign-in is a primary factor only for accounts that registered one; accounts with TOTP still answer TOTP afterwards (existing 2FA rules apply to the session). Sign-in responses carry `passwordNeeded: true`: the sealed keys can only be unwrapped with the password-derived wrapKey, so a passkey-only sign-in on a new device must ask for the password to unlock keys (messaging history stays sealed until then). Synced passkeys that always report counter 0 are accepted; a counter that fails to increase when either side is non-zero is refused.
+
+## Phase 1 security review (2026-12-22)
+
+- Per-username login lockout (10 / 15 min across all IPs) stays: it stops distributed guessing; the cost is a known-name lockout DoS, accepted (the owner can still sign in via passkey, and the limit expires in 15 min).
+- Fixed: client refuses server KDF params below the shipped ones; admin password reset deletes the user's passkeys and pending challenges; cron prunes rate_limits older than 1 day.
+- Deferred to Phase 10 hardening: pepper as Worker secret, fixed RP_ID/ORIGIN env vars (needs the final domain), TOTP secret encryption, atomic 2FA attempts/passkey cap, re-auth to delete passkeys, JPEG marker edge cases, dropping `wasm-unsafe-eval`, `npm audit signatures`.
+- Size budget raised to 466 kB raw / 137 kB gzip after Phase 1 (target 180 kB gzip unchanged).

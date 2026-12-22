@@ -1,9 +1,9 @@
 import qrcode from "qrcode-generator";
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { SESSION_IDLE_OPTIONS, type Me, type SecurityOverview, type SessionInfo } from "../../../shared/types";
 import { api } from "../../lib/api";
 import { authKeyFor } from "../../lib/authV2";
-import { PasskeysSection } from "./PasskeysSection";
+const PasskeysSection = lazy(() => import("./PasskeysSection").then((m) => ({ default: m.PasskeysSection })));
 import { useDynamicT } from "../../i18n";
 import { errText } from "./settingsShared";
 import { formatRelative } from "../../lib/format";
@@ -79,7 +79,9 @@ export function SecuritySettings({ me, onMeUpdated }: { me: Me; onMeUpdated: (me
   return (
     <>
       <TwoFactorSection me={me} security={security} onChanged={(user) => (onMeUpdated(user), load())} />
-      <PasskeysSection username={me.username} />
+      <Suspense fallback={null}>
+        <PasskeysSection username={me.username} />
+      </Suspense>
       <DevicesSection security={security} setSecurity={setSecurity} error={error} />
       <PasscodeSection me={me} />
     </>

@@ -58,6 +58,12 @@ export default {
   /** Every 15 minutes: remove disappearing messages whose timer ran out, plus housekeeping. */
   async scheduled(_controller, env, ctx): Promise<void> {
     ctx.waitUntil(expireMessages(env).then((n) => void (n && console.warn("[cron] expired messages:", n))));
+    // Rate-limit rows are keyed by attacker-chosen names: drop windows that ended long ago.
+    ctx.waitUntil(
+      env.DB.prepare("DELETE FROM rate_limits WHERE window_start < ?1")
+        .bind(Date.now() - 24 * 60 * 60 * 1000)
+        .run(),
+    );
   },
 
   async fetch(request, env): Promise<Response> {
