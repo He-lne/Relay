@@ -28,6 +28,7 @@ expires disappearing messages).
 `npm install` · `npm run db:migrate:local` · `npm run dev` (localhost:5173) · `npm run typecheck` · `npm run build`
 · `npm run db:migrate:remote` · `npm run deploy` (builds + wrangler deploy). Needs `npx wrangler login`.
 Optional secrets via `wrangler secret put`: TURN_KEY_ID, TURN_KEY_API_TOKEN, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY.
+Make owner: `wrangler d1 execute relay-chat-db --remote --command "UPDATE users SET role='admin', super_admin=1 WHERE username='X'"`.
 
 ## Key design rules (do not break)
 
