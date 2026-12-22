@@ -26,9 +26,9 @@ describe("markdown", () => {
     expect(out[1]).toMatchObject({ t: "link", href: "https://example.com/x" });
   });
   it("never produces a link from javascript: or data: text", () => {
-    for (const s of ["javascript:alert(1)", "data:text/html,<b>x</b>", "<a href=\"javascript:1\">x</a>"]) {
+    for (const s of ["javascript:alert(1)", "data:text/html,<b>x</b>", '<a href="javascript:1">x</a>']) {
       const walk = (n: unknown): boolean =>
-        Array.isArray(n) ? n.some(walk) : !!n && typeof n === "object" && (("href" in n) || Object.values(n).some(walk));
+        Array.isArray(n) ? n.some(walk) : !!n && typeof n === "object" && ("href" in n || Object.values(n).some(walk));
       expect(walk(parseMarkdown(s))).toBe(false);
     }
   });

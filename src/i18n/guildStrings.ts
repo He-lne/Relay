@@ -16,5 +16,12 @@ const manage = {
   ar: () => import("./guilds/manage.ar"),
   fr: () => import("./guilds/manage.fr"),
 };
+const search = {
+  en: () => import("./guilds/search.en"),
+  ar: () => import("./guilds/search.ar"),
+  fr: () => import("./guilds/search.fr"),
+};
 export const loadGuildStrings = () =>
-  Promise.all([registerStrings(shell), registerStrings(chan), registerStrings(manage)]).then(() => {});
+  Promise.all([registerStrings(shell), registerStrings(chan), registerStrings(manage), registerStrings(search)]).then(
+    () => {},
+  );

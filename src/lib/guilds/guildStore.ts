@@ -5,6 +5,7 @@ import type {
   GuildSummary,
   MemberEntry,
   MemberUser,
+  MessageMentions,
   Structure,
 } from "../../../shared/types/guilds";
 import { loadIdentity } from "../identity";
@@ -29,6 +30,10 @@ interface GuildState {
   /** channelId -> true while this device has no key for the channel's current epoch. */
   waitingForKeys: Record<string, boolean>;
   typing: Record<string, Record<string, number>>;
+  /** channelId -> pinned messages (loaded when the channel opens). */
+  pins: Record<string, ShownMessage[]>;
+  /** The signed-in user's id. */
+  meId: string | null;
   online: boolean;
   error: string | null;
   /** Users whose identity key changed since we pinned it. Nothing is sealed to them until accepted. */
@@ -45,6 +50,8 @@ const initial: GuildState = {
   messages: {},
   waitingForKeys: {},
   typing: {},
+  pins: {},
+  meId: null,
   online: false,
   error: null,
   keyChanged: [],
@@ -148,6 +155,7 @@ const fail = (e: unknown) => set({ error: e instanceof Error ? e.message : "Some
 
 export async function initGuilds(userId: string): Promise<void> {
   me = { id: userId };
+  set({ meId: userId });
   try {
     set({ guilds: await guildApi.list() });
   } catch (e) {
@@ -185,6 +193,7 @@ export async function openGuild(guildId: string): Promise<void> {
     messages: {},
     waitingForKeys: {},
     typing: {},
+    pins: {},
     error: null,
   });
   const found = await loadIdentity();
@@ -242,6 +251,7 @@ export async function openChannel(channelId: string): Promise<void> {
     return;
   }
   if (gen === generation && state.activeChannel === channelId) void shareKeys(channelId);
+  void loadPins(channelId).catch(() => {});
 }
 
 async function loadMessages(channelId: string): Promise<void> {
@@ -283,11 +293,13 @@ function markRead(channelId: string, id: number): void {
   const guildId = state.activeGuild;
   const cur = state.structure?.channels.find((c) => c.id === channelId);
   if (!guildId || !state.structure || !cur) return;
-  if (cur.lastReadId !== id || cur.unread !== 0) {
+  if (cur.lastReadId !== id || cur.unread !== 0 || cur.mentions !== 0) {
     set({
       structure: {
         ...state.structure,
-        channels: state.structure.channels.map((c) => (c.id === channelId ? { ...c, lastReadId: id, unread: 0 } : c)),
+        channels: state.structure.channels.map((c) =>
+          c.id === channelId ? { ...c, lastReadId: id, unread: 0, mentions: 0 } : c,
+        ),
       },
     });
   }
@@ -329,7 +341,7 @@ async function onEvent(guildId: string, e: GuildEvent): Promise<void> {
     case "message": {
       const channelId = e.message.channelId;
       // Channels that are not open only get a badge; their messages are fetched when opened.
-      if (channelId !== state.activeChannel) return bumpUnread(channelId);
+      if (channelId !== state.activeChannel) return bumpUnread(channelId, pingsMe(e.message));
       const [shown] = await open([e.message], channelId);
       if (state.activeChannel !== channelId || state.activeGuild !== guildId) return;
       const list = state.messages[channelId] ?? [];
@@ -350,6 +362,16 @@ async function onEvent(guildId: string, e: GuildEvent): Promise<void> {
       return patchMessages(e.channelId, (list) =>
         list.map((x) => (x.id === e.id ? { ...x, reactions: e.reactions as GuildMessage["reactions"] } : x)),
       );
+    case "pins": {
+      if (e.channelId !== state.activeChannel) return;
+      if (!e.pinned) return patchPins(e.channelId, (l) => l.filter((x) => x.id !== e.messageId));
+      const known = state.messages[e.channelId]?.find((x) => x.id === e.messageId);
+      if (known) {
+        if (!state.pins[e.channelId]?.some((x) => x.id === known.id))
+          patchPins(e.channelId, (l) => [...l, known].sort((a, b) => a.id - b.id));
+      } else await loadPins(e.channelId);
+      return;
+    }
     case "typing": {
       if (e.userId === me?.id) return;
       const now = Date.now();
@@ -365,16 +387,31 @@ async function onEvent(guildId: string, e: GuildEvent): Promise<void> {
 /** Changes a channel's loaded messages; does nothing for channels that are not loaded. */
 function patchMessages(channelId: string, fn: (list: ShownMessage[]) => ShownMessage[]): void {
   const list = state.messages[channelId];
-  if (list) set({ messages: { ...state.messages, [channelId]: fn(list) } });
+  const pinned = state.pins[channelId];
+  set({
+    ...(list ? { messages: { ...state.messages, [channelId]: fn(list) } } : {}),
+    ...(pinned ? { pins: { ...state.pins, [channelId]: fn(pinned) } } : {}),
+  });
 }
 
-function bumpUnread(channelId: string): void {
+function patchPins(channelId: string, fn: (list: ShownMessage[]) => ShownMessage[]): void {
+  set({ pins: { ...state.pins, [channelId]: fn(state.pins[channelId] ?? []) } });
+}
+
+/** True when a message from someone else pings me: by id, by one of my roles, or @everyone. */
+function pingsMe(m: GuildMessage): boolean {
+  if (!me || m.authorId === me.id || !m.mentions) return false;
+  const roles = state.structure?.me.roleIds ?? [];
+  return m.mentions.everyone || m.mentions.users.includes(me.id) || m.mentions.roles.some((r) => roles.includes(r));
+}
+
+function bumpUnread(channelId: string, ping = false): void {
   if (!state.structure) return;
   set({
     structure: {
       ...state.structure,
       channels: state.structure.channels.map((c: ChannelInfo) =>
-        c.id === channelId ? { ...c, unread: c.unread + 1 } : c,
+        c.id === channelId ? { ...c, unread: c.unread + 1, mentions: c.mentions + (ping ? 1 : 0) } : c,
       ),
     },
   });
@@ -382,17 +419,72 @@ function bumpUnread(channelId: string): void {
 
 // ---- actions ----
 
-export async function sendMessage(channelId: string, text: string, replyTo: number | null = null): Promise<void> {
+export async function sendMessage(
+  channelId: string,
+  text: string,
+  replyTo: number | null = null,
+  mentions?: MessageMentions,
+): Promise<void> {
   const guildId = state.activeGuild;
   if (!guildId || !ring) return;
   const gen = generation;
   const { body, epoch, clientId } = await ring.encrypt(channelId, text);
-  const sent = await guildApi.send(guildId, channelId, { body, epoch, clientId, replyTo });
+  const sent = await guildApi.send(guildId, channelId, { body, epoch, clientId, replyTo, mentions });
   const [shown] = await open([sent], channelId);
   if (gen !== generation) return;
   const list = state.messages[channelId] ?? [];
   if (!list.some((x) => x.id === shown.id || x.clientId === shown.clientId))
     set({ messages: { ...state.messages, [channelId]: [...list, shown].slice(-MAX_LIVE_MESSAGES) } });
+}
+
+/** Re-encrypts with the channel's current key (the message keeps its clientId, which is bound into the ciphertext). */
+export async function editMessage(channelId: string, id: number, text: string): Promise<void> {
+  const guildId = state.activeGuild;
+  const orig = state.messages[channelId]?.find((x) => x.id === id);
+  if (!guildId || !ring || !orig) return;
+  const gen = generation;
+  const { body, epoch } = await ring.encrypt(channelId, text, "text", orig.clientId);
+  const updated = await guildApi.edit(guildId, channelId, id, { body, epoch });
+  if (gen !== generation) return;
+  const [shown] = await open([updated], channelId);
+  patchMessages(channelId, (list) => list.map((x) => (x.id === shown.id ? shown : x)));
+}
+
+export async function deleteMessage(channelId: string, id: number): Promise<void> {
+  const guildId = state.activeGuild;
+  if (!guildId) return;
+  await guildApi.remove(guildId, channelId, id);
+  patchMessages(channelId, (list) => list.filter((x) => x.id !== id));
+}
+
+export async function toggleReaction(channelId: string, id: number, emoji: string): Promise<void> {
+  const guildId = state.activeGuild;
+  if (!guildId) return;
+  const reactions = await guildApi.react(guildId, channelId, id, emoji);
+  patchMessages(channelId, (list) => list.map((x) => (x.id === id ? { ...x, reactions } : x)));
+}
+
+export async function setPinned(channelId: string, id: number, pinned: boolean): Promise<void> {
+  const guildId = state.activeGuild;
+  if (!guildId) return;
+  await (pinned ? guildApi.pin(guildId, channelId, id) : guildApi.unpin(guildId, channelId, id));
+  if (!pinned) return patchPins(channelId, (l) => l.filter((x) => x.id !== id));
+  const known = state.messages[channelId]?.find((x) => x.id === id);
+  if (known && !state.pins[channelId]?.some((x) => x.id === id))
+    patchPins(channelId, (l) => [...l, known].sort((a, b) => a.id - b.id));
+}
+
+export async function loadPins(channelId: string): Promise<void> {
+  const guildId = state.activeGuild;
+  if (!guildId) return;
+  const gen = generation;
+  const raw = await guildApi.listPins(guildId, channelId);
+  const shown = await open(
+    [...raw].sort((a, b) => a.id - b.id),
+    channelId,
+  );
+  if (gen !== generation) return;
+  set({ pins: { ...state.pins, [channelId]: shown } });
 }
 
 export const sendTyping = (channelId: string) => socket?.sendTyping(channelId);
@@ -482,7 +574,16 @@ export async function leaveGuild(guildId: string): Promise<void> {
     socket?.close();
     socket = null;
     ring = null;
-    set({ activeGuild: null, activeChannel: null, structure: null, members: [], users: {}, messages: {}, typing: {} });
+    set({
+      activeGuild: null,
+      activeChannel: null,
+      structure: null,
+      members: [],
+      users: {},
+      messages: {},
+      typing: {},
+      pins: {},
+    });
   }
   set({ guilds: state.guilds.filter((g) => g.id !== guildId) });
 }

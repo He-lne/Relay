@@ -19,9 +19,7 @@ function fakeApi(users: MemberUser[]) {
   const rows: SealRow[] = [];
   let epoch = 1;
   const store = (e: number, uploader: string, seals: SealBody[]) =>
-    seals.forEach((s) =>
-      rows.push({ epoch: e, sealed: s.sealed, uploader, sig: s.sig, ...{ recipient: s.recipient } }),
-    );
+    seals.forEach((s) => rows.push({ epoch: e, sealed: s.sealed, uploader, sig: s.sig, recipient: s.recipient }));
   const api = (me: string, viewers: () => string[]): KeyringApi => ({
     keys: async () => ({
       epoch,

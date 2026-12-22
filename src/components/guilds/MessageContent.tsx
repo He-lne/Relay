@@ -1,0 +1,177 @@
+import { Fragment, useState, type ReactNode } from "react";
+import { useDynamicT } from "../../i18n/core";
+import { useGuilds } from "../../lib/guilds/guildStore";
+import { parseMarkdown, safeHref, type Block, type Inline } from "../../lib/guilds/markdown";
+import { settingsStore } from "../../lib/settingsStore";
+
+const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500";
+const CHIP = "rounded px-1 font-medium";
+
+function Spoiler({ children }: { children: ReactNode }) {
+  const t = useDynamicT();
+  const [open, setOpen] = useState(false);
+  if (open) return <span className="rounded bg-zinc-200 px-0.5 dark:bg-zinc-700">{children}</span>;
+  return (
+    <span
+      role="button"
+      tabIndex={0}
+      aria-label={t("guild.chan.spoilerReveal")}
+      onClick={() => setOpen(true)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          setOpen(true);
+        }
+      }}
+      className={`cursor-pointer rounded bg-zinc-800 px-0.5 text-transparent select-none dark:bg-zinc-300 ${FOCUS}`}
+    >
+      <span aria-hidden="true">{children}</span>
+    </span>
+  );
+}
+
+function CodeBlock({ code }: { code: string }) {
+  const t = useDynamicT();
+  const [copied, setCopied] = useState(false);
+  const copy = () => {
+    void navigator.clipboard?.writeText(code).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    });
+  };
+  return (
+    <div className="relative my-1 rounded-lg border border-zinc-200 bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800">
+      <pre className="overflow-x-auto p-3 pe-24 font-mono text-[0.8125rem] whitespace-pre" dir="ltr">
+        <code>{code}</code>
+      </pre>
+      <button
+        type="button"
+        onClick={copy}
+        className={`absolute end-1 top-1 min-h-11 rounded-md px-3 text-xs hover:bg-zinc-200 dark:hover:bg-zinc-700 ${FOCUS}`}
+      >
+        {copied ? t("guild.chan.codeCopied") : t("guild.chan.codeCopy")}
+      </button>
+    </div>
+  );
+}
+
+/** Renders message text as React elements built from the markdown tree. No HTML strings, links are http(s) only. */
+export function MessageContent({ text }: { text: string }) {
+  const t = useDynamicT();
+  const users = useGuilds((s) => s.users);
+  const roles = useGuilds((s) => s.structure?.roles);
+  const channels = useGuilds((s) => s.structure?.channels);
+  const meId = useGuilds((s) => s.meId);
+  const myRoles = useGuilds((s) => s.structure?.me.roleIds);
+
+  if ((settingsStore().resolved().markdownEnabled?.value ?? true) === false) {
+    return <p className="text-sm break-words whitespace-pre-wrap">{text}</p>;
+  }
+
+  const unknown = t("guild.chan.unknownUser");
+  const renderInline = (list: Inline[]): ReactNode =>
+    list.map((x, i) => {
+      switch (x.t) {
+        case "text":
+          return <Fragment key={i}>{x.v}</Fragment>;
+        case "bold":
+          return <strong key={i}>{renderInline(x.c)}</strong>;
+        case "italic":
+          return <em key={i}>{renderInline(x.c)}</em>;
+        case "strike":
+          return <s key={i}>{renderInline(x.c)}</s>;
+        case "spoiler":
+          return <Spoiler key={i}>{renderInline(x.c)}</Spoiler>;
+        case "code":
+          return (
+            <code key={i} className="rounded bg-zinc-100 px-1 font-mono text-[0.8125rem] dark:bg-zinc-800">
+              {x.v}
+            </code>
+          );
+        case "link": {
+          const href = safeHref(x.href);
+          if (!href) return <Fragment key={i}>{renderInline(x.c)}</Fragment>;
+          return (
+            <a
+              key={i}
+              href={href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`text-sky-700 underline dark:text-sky-400 ${FOCUS}`}
+            >
+              {renderInline(x.c)}
+            </a>
+          );
+        }
+        case "user": {
+          const u = users[x.id];
+          const mine = x.id === meId;
+          return (
+            <span key={i} data-mention="user" className={`${CHIP} ${mine ? MINE : OTHER}`}>
+              @{u ? u.displayName || u.username || unknown : unknown}
+            </span>
+          );
+        }
+        case "role": {
+          const r = roles?.find((y) => y.id === x.id);
+          const mine = !!myRoles?.includes(x.id);
+          return (
+            <span key={i} data-mention="role" className={`${CHIP} ${mine ? MINE : OTHER}`}>
+              @{r ? r.name : t("guild.chan.unknownRole")}
+            </span>
+          );
+        }
+        case "channel": {
+          const c = channels?.find((y) => y.id === x.id);
+          return (
+            <span key={i} data-mention="channel" className={`${CHIP} ${OTHER}`}>
+              #{c ? c.name : t("guild.chan.unknownChannel")}
+            </span>
+          );
+        }
+        case "everyone":
+          return (
+            <span key={i} data-mention="everyone" className={`${CHIP} ${MINE}`}>
+              @everyone
+            </span>
+          );
+      }
+    });
+
+  const renderBlock = (b: Block, i: number): ReactNode => {
+    switch (b.t) {
+      case "p":
+        return (
+          <p key={i} className="text-sm break-words whitespace-pre-wrap">
+            {renderInline(b.c)}
+          </p>
+        );
+      case "quote":
+        return (
+          <blockquote
+            key={i}
+            className="my-0.5 border-s-4 border-zinc-300 ps-3 text-sm break-words whitespace-pre-wrap text-zinc-600 dark:border-zinc-600 dark:text-zinc-300"
+          >
+            {renderInline(b.c)}
+          </blockquote>
+        );
+      case "code":
+        return <CodeBlock key={i} code={b.v} />;
+      case "list": {
+        const Tag = b.ordered ? "ol" : "ul";
+        return (
+          <Tag key={i} className={`ms-5 text-sm break-words ${b.ordered ? "list-decimal" : "list-disc"}`}>
+            {b.items.map((it, j) => (
+              <li key={j}>{renderInline(it)}</li>
+            ))}
+          </Tag>
+        );
+      }
+    }
+  };
+
+  return <div className="min-w-0">{parseMarkdown(text).map(renderBlock)}</div>;
+}
+
+const MINE = "bg-amber-200 text-amber-950 dark:bg-amber-500/30 dark:text-amber-100";
+const OTHER = "bg-sky-100 text-sky-900 dark:bg-sky-500/20 dark:text-sky-100";

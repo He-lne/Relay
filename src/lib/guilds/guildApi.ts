@@ -6,6 +6,7 @@ import type {
   InvitePreviewInfo,
   InviteRow,
   MemberEntry,
+  MessageMentions,
   MemberUser,
   SealRow,
   Structure,
@@ -89,11 +90,28 @@ export const guildApi = {
   send: (
     id: string,
     channelId: string,
-    b: { body: string; epoch: number; clientId: string; replyTo?: number | null },
+    b: { body: string; epoch: number; clientId: string; replyTo?: number | null; mentions?: MessageMentions },
   ) =>
     request<{ message: GuildMessage }>(`${g(id)}/channels/${channelId}/messages`, body("POST", b)).then(
       (r) => r.message,
     ),
+  edit: (id: string, channelId: string, messageId: number, b: { body: string; epoch: number }) =>
+    request<{ message: GuildMessage }>(`${g(id)}/channels/${channelId}/messages/${messageId}`, body("PATCH", b)).then(
+      (r) => r.message,
+    ),
+  remove: (id: string, channelId: string, messageId: number) =>
+    request<{ ok: true }>(`${g(id)}/channels/${channelId}/messages/${messageId}`, { method: "DELETE" }),
+  react: (id: string, channelId: string, messageId: number, emoji: string) =>
+    request<{ reactions: GuildMessage["reactions"] }>(
+      `${g(id)}/channels/${channelId}/messages/${messageId}/reactions`,
+      body("POST", { emoji }),
+    ).then((r) => r.reactions),
+  pin: (id: string, channelId: string, messageId: number) =>
+    request<{ ok: true }>(`${g(id)}/channels/${channelId}/pins/${messageId}`, { method: "POST" }),
+  unpin: (id: string, channelId: string, messageId: number) =>
+    request<{ ok: true }>(`${g(id)}/channels/${channelId}/pins/${messageId}`, { method: "DELETE" }),
+  listPins: (id: string, channelId: string) =>
+    request<{ messages: GuildMessage[] }>(`${g(id)}/channels/${channelId}/pins`).then((r) => r.messages),
   markRead: (id: string, channelId: string, messageId: number) =>
     request<{ lastReadId: number }>(`${g(id)}/channels/${channelId}/read`, body("POST", { messageId })),
 

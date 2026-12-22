@@ -31,14 +31,17 @@ function Hash({ c }: { c: ChannelInfo }) {
   );
 }
 
-export function UnreadBadge({ count }: { count: number }) {
+export function UnreadBadge({ count, mention = false }: { count: number; mention?: boolean }) {
   const t = useDynamicT();
   if (count <= 0) return null;
   return (
     <span
-      aria-label={t("guild.shell.unread", { count })}
-      className="ms-auto min-w-5 shrink-0 rounded-full bg-accent px-1.5 py-0.5 text-center text-[0.7rem] leading-none font-semibold text-accent-ink"
+      aria-label={mention ? t("guild.chan.mentionsBadge", { count }) : t("guild.shell.unread", { count })}
+      className={`min-w-5 shrink-0 rounded-full px-1.5 py-0.5 text-center text-[0.7rem] leading-none font-semibold ${
+        mention ? "bg-red-700 text-white" : "ms-auto bg-accent text-accent-ink"
+      }`}
     >
+      {mention && "@"}
       {count > 99 ? "99+" : count}
     </span>
   );
@@ -180,7 +183,14 @@ export function ChannelTree({
                           >
                             <Hash c={c} />
                             <span className="truncate">{c.name}</span>
-                            <UnreadBadge count={c.unread} />
+                            {c.mentions > 0 ? (
+                              <span className="ms-auto flex items-center gap-1">
+                                <UnreadBadge count={c.mentions} mention />
+                                <UnreadBadge count={c.unread} />
+                              </span>
+                            ) : (
+                              <UnreadBadge count={c.unread} />
+                            )}
                           </button>
                           {manage && (
                             <button

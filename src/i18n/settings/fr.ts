@@ -280,6 +280,18 @@ const fr: Record<string, string> = {
   "settings.sessionLifetimeDays.help": "Nombre de jours avant de devoir vous reconnecter sur ce compte (1 à 90).",
   "settings.showEditedMarker.label": "Afficher « modifié » sur les messages de serveur",
   "settings.showEditedMarker.help": "Signale les messages de serveur modifiés après leur envoi.",
+  "settings.markdownEnabled.label": "Mettre en forme avec Markdown",
+  "settings.markdownEnabled.help": "Affiche **gras**, _italique_ et `code` dans les messages de serveur.",
+  "settings.confirmEveryoneMention.label": "Confirmer @everyone",
+  "settings.confirmEveryoneMention.help":
+    "Demande confirmation avant d'envoyer un message qui mentionne tout le monde.",
+  "settings.searchIndexEnabled.label": "Rechercher les messages sur cet appareil",
+  "settings.searchIndexEnabled.help":
+    "Garde une copie privée et consultable des messages de serveur vus, sur cet appareil uniquement. Effacée à la déconnexion.",
+  "settings.messageGrouping.label": "Disposition des messages",
+  "settings.messageGrouping.help": "Espacement des messages de serveur.",
+  "settings.messageGrouping.option.cozy": "Confortable",
+  "settings.messageGrouping.option.compact": "Compact",
   "settings.quickSwitcherKey.label": "Raccourci du sélecteur de salon",
   "settings.quickSwitcherKey.help":
     "La touche utilisée avec Ctrl ou Cmd pour passer d'un salon à l'autre dans les serveurs.",

@@ -8,6 +8,7 @@ import { api, UNAUTHORIZED_EVENT } from "./lib/api";
 import { forgetIdentity } from "./lib/authV2";
 import { wipeAllKeys } from "./lib/e2e";
 import { clearAllDrafts } from "./lib/drafts";
+import { clearGuildDrafts } from "./lib/guilds/guildDraftsStore";
 import { clearPasscode, LOCK_EVENT, passcodeFor } from "./lib/passcode";
 import { disablePush, registerServiceWorker } from "./lib/pwa";
 import { applyAppearance } from "./lib/theme";
@@ -83,6 +84,8 @@ export default function App() {
     await wipeAllKeys();
     clearPasscode();
     clearAllDrafts();
+    clearGuildDrafts();
+    await import("./lib/guilds/searchIndex").then((m) => m.wipeSearchIndex()).catch(() => {});
     await api.logout().catch(() => {});
     await forgetIdentity().catch(() => {});
     setLocked(false);

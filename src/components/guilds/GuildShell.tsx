@@ -1,5 +1,5 @@
 import { settingsStore } from "../../lib/settingsStore";
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useDynamicT } from "../../i18n/core";
 import { initGuilds, leaveGuild, openChannel, openGuild, resetGuilds, useGuilds } from "../../lib/guilds/guildStore";
 import { ChannelTree } from "./ChannelTree";
@@ -15,7 +15,10 @@ import { GuildQuickSwitcher } from "./GuildQuickSwitcher";
 import { GuildRail } from "./GuildRail";
 import { MemberPanel } from "./MemberPanel";
 import { useDialog } from "../useDialog";
-import { PlusIcon, Spinner, UserPlusIcon } from "../ui";
+import { PlusIcon, SearchIcon, Spinner, UserPlusIcon } from "../ui";
+import { SearchIndexer } from "./SearchIndexer";
+
+const SearchPanel = lazy(() => import("./SearchPanel"));
 
 type Dlg =
   | { k: "create" }
@@ -24,7 +27,8 @@ type Dlg =
   | { k: "settings" }
   | { k: "leave" }
   | { k: "perms"; channelId: string }
-  | { k: "switcher" };
+  | { k: "switcher" }
+  | { k: "search" };
 
 /**
  * The whole servers area: rail + channel tree | channel | members. On phones the tree is the first screen and a
@@ -78,6 +82,18 @@ export function GuildShell({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [structure]);
+
+  // Ctrl/Cmd+Shift+F: search messages this device has seen.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        setDlg((d) => (d?.k === "search" ? null : d ? d : { k: "search" }));
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const pickChannel = useCallback((id: string) => {
     void openChannel(id);
@@ -150,6 +166,23 @@ export function GuildShell({
         </div>
       )}
 
+      <SearchIndexer />
+      {activeGuild && (
+        <button
+          type="button"
+          onClick={() => setDlg({ k: "search" })}
+          aria-label={t("guild.search.open")}
+          title={t("guild.search.open")}
+          className="fixed end-3 bottom-24 z-20 inline-flex size-11 items-center justify-center rounded-full bg-white text-zinc-600 shadow-lg ring-1 ring-zinc-900/10 hover:bg-zinc-100 dark:bg-zinc-800 dark:text-zinc-200 dark:ring-white/10"
+        >
+          <SearchIcon className="size-5" />
+        </button>
+      )}
+      {dlg?.k === "search" && (
+        <Suspense fallback={null}>
+          <SearchPanel onClose={close} onPicked={() => setView("channel")} />
+        </Suspense>
+      )}
       {dlg?.k === "create" && <CreateGuildDialog onClose={close} onCreated={entered} />}
       {dlg?.k === "join" && <JoinGuildDialog code={dlg.code} onClose={close} onJoined={entered} />}
       {dlg?.k === "invite" && <InviteGuildDialog onClose={close} />}

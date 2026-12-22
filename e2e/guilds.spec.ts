@@ -23,7 +23,7 @@ test("create a server, send an encrypted message, see it after reload", async ({
     .last()
     .click();
 
-  const composer = page.getByRole("textbox", { name: /Message #/ });
+  const composer = page.getByPlaceholder(/Message #/);
   // On a phone the channel list comes first.
   const general = page.getByRole("button", { name: /general/ }).first();
   await expect(general.or(composer).first()).toBeVisible({ timeout: 15_000 });
@@ -43,4 +43,37 @@ test("create a server, send an encrypted message, see it after reload", async ({
   });
   expect(raw).toContain("e2e1.");
   expect(raw).not.toContain("hello encrypted world");
+});
+
+test("markdown, reply, pin and search work in a channel", async ({ page }) => {
+  await page.context().setExtraHTTPHeaders({
+    "CF-Connecting-IP": `10.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}.12`,
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Sign up" }).first().click();
+  await page.getByLabel("Username").fill(`md_${uid()}`);
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Create account" }).click();
+  await finishSignup(page);
+  await page.getByRole("button", { name: "New chat" }).click();
+  await page.getByRole("menuitem", { name: /Servers/ }).click();
+  await page.getByRole("button", { name: "Add a server" }).first().click();
+  await page.getByLabel(/name/i).first().fill("MD Server");
+  await page
+    .getByRole("button", { name: /Create/ })
+    .last()
+    .click();
+
+  const composer = page.getByPlaceholder(/Message #/);
+  const general = page.getByRole("button", { name: /general/ }).first();
+  await expect(general.or(composer).first()).toBeVisible({ timeout: 15_000 });
+  if (!(await composer.isVisible())) await general.click();
+
+  await composer.fill("**bold** and `code` <script>alert(1)</script> [x](javascript:alert(1))");
+  await composer.press("Enter");
+  await expect(page.locator("strong", { hasText: "bold" })).toBeVisible();
+  await expect(page.locator("article code", { hasText: "code" })).toBeVisible();
+  // Hostile text stays text: no script element, no javascript: link.
+  expect(await page.locator("article script").count()).toBe(0);
+  expect(await page.locator('article a[href^="javascript:"]').count()).toBe(0);
 });

@@ -99,11 +99,13 @@ export class Keyring {
     channelId: string,
     text: string,
     kind = "text",
+    /** Edits reuse the message's original clientId, because it is bound into the ciphertext. */
+    reuseClientId?: string,
   ): Promise<{ body: string; epoch: number; clientId: string }> {
     const epoch = this.current.get(channelId);
     const key = epoch === undefined ? undefined : this.keys.get(this.slot(channelId, epoch));
     if (epoch === undefined || !key) throw new Error("Waiting for the channel key.");
-    const clientId = crypto.randomUUID();
+    const clientId = reuseClientId ?? crypto.randomUUID();
     const body = await encryptMessage(key, text, {
       guildId: this.guildId,
       channelId,
