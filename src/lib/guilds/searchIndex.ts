@@ -62,7 +62,14 @@ export class IdbStorage implements IndexStorage {
         const s = open.result.createObjectStore(STORE, { keyPath: ["guildId", "channelId", "id"] });
         s.createIndex("createdAt", "createdAt");
       };
-      open.onsuccess = () => res(open.result);
+      open.onsuccess = () => {
+        // Let another tab's logout/wipe delete the database instead of being blocked by this connection.
+        open.result.onversionchange = () => {
+          open.result.close();
+          this.dbp = null;
+        };
+        res(open.result);
+      };
       open.onerror = () => rej(open.error);
     }).catch((e) => {
       this.dbp = null;

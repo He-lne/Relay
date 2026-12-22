@@ -57,3 +57,4 @@ Full improvement plan: `docs/MASTER_PLAN.md` (Discord-class, encrypted, SFU voic
 Options catalog (every setting, by role): `docs/OPTIONS_CATALOG.md`. Every feature must add its settings registry entries.
 Node (installed 2026-12-21, deps done): run commands as `nix --extra-experimental-features 'nix-command flakes' shell nixpkgs#nodejs_22 -c <cmd>` (no system changes).
 Phase 3 DONE: guild client lib src/lib/guilds (store, keyring, pins, api, socket), UI src/components/guilds (lazy via Sidebar new-chat > Servers; ?guild-join=code), strings src/i18n/guilds/{shell,chan,manage}.*, e2e/guilds.spec.ts. Main bundle 463.4 kB (budget 466); dialogs.tsx should be split lazily in Phase 10.
+Phase 4 DONE: markdown/mentions/replies/pins/search/drafts/slow mode in src/lib/guilds + src/components/guilds (pins lazy; search index and drafts local, wiped on logout/401). Main 464.6 kB (budget 466). Parallel agents collide in src/components/guilds: run reviewers one at a time.

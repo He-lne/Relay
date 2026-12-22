@@ -10,11 +10,13 @@ import {
   sendTyping,
   setPinned,
   toggleReaction,
+  togglePin,
   useGuilds,
   type ShownMessage,
 } from "../../lib/guilds/guildStore";
+import { createDraftSaver, loadGuildDraft } from "../../lib/guilds/guildDraftsStore";
 import { extractMentions } from "../../lib/guilds/markdown";
-import { Avatar } from "../ui";
+import { Avatar, PinIcon, ReplyIcon, SearchIcon, XIcon } from "../ui";
 import { MentionPicker, type MentionOption } from "./MentionPicker";
 import { MessageActions } from "./MessageActions";
 import { MessageContent } from "./MessageContent";
@@ -177,9 +179,7 @@ const MessageRow = memo(function MessageRow(p: RowProps) {
               FOCUS
             }
           >
-            <span aria-hidden="true" className="rtl:-scale-x-100">
-              ↪
-            </span>
+            <ReplyIcon aria-hidden="true" className="size-3.5 shrink-0 -scale-y-100" />
             {p.reply ? (
               <>
                 <span className="shrink-0 font-semibold">{p.reply.name}</span>
@@ -286,7 +286,7 @@ const MessageRow = memo(function MessageRow(p: RowProps) {
 });
 
 /** Header, messages, composer and the "waiting for keys" state for the active channel. Reads guildStore. */
-export function ChannelView({ onBack }: { onBack: () => void }) {
+export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch?: () => void }) {
   const t = useDynamicT();
   const channelId = useGuilds((s) => s.activeChannel);
   const channel = useGuilds((s) => s.structure?.channels.find((c) => c.id === s.activeChannel) ?? null);
@@ -300,6 +300,8 @@ export function ChannelView({ onBack }: { onBack: () => void }) {
   const allChannels = useGuilds((s) => s.structure?.channels);
   const pins = useGuilds((s) => (s.activeChannel ? s.pins?.[s.activeChannel] : undefined));
 
+  const guildId = useGuilds((s) => s.activeGuild);
+  const saver = useRef<ReturnType<typeof createDraftSaver> | null>(null);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -326,7 +328,9 @@ export function ChannelView({ onBack }: { onBack: () => void }) {
 
   // Per-channel reset.
   useEffect(() => {
-    setText("");
+    setText(guildId && channelId ? loadGuildDraft(guildId, channelId) : "");
+    const s = guildId && channelId ? createDraftSaver(guildId, channelId) : null;
+    saver.current = s;
     setError(null);
     setReplyTo(null);
     setEditingId(null);
@@ -338,7 +342,17 @@ export function ChannelView({ onBack }: { onBack: () => void }) {
     setExhausted(false);
     stick.current = true;
     prevLast.current = null;
-  }, [channelId]);
+    return () => {
+      s?.flush();
+      if (saver.current === s) saver.current = null;
+    };
+  }, [guildId, channelId]);
+
+  /** Sets the composer text and saves it as this channel's draft (debounced, this browser only). */
+  const edit = (v: string) => {
+    setText(v);
+    saver.current?.set(v);
+  };
 
   // Expire typing entries without needing a store update.
   const hasTyping = !!typing && Object.keys(typing).length > 0;
@@ -414,7 +428,8 @@ export function ChannelView({ onBack }: { onBack: () => void }) {
         all.push({ key: "everyone", label: "everyone", kind: "everyone", hint: t("guild.chan.mentionEveryone") });
       if (canMentionAll)
         for (const r of roles ?? [])
-          all.push({ key: "r" + r.id, label: r.name, kind: "role", hint: t("guild.chan.mentionRole") });
+          if (r.id !== "everyone")
+            all.push({ key: "r" + r.id, label: r.name, kind: "role", hint: t("guild.chan.mentionRole") });
       for (const u of Object.values(users))
         all.push({
           key: "u" + u.id,
@@ -451,7 +466,7 @@ export function ChannelView({ onBack }: { onBack: () => void }) {
     else if (o.kind === "channel") picks.current.set(display, "<#" + o.key.slice(1) + ">");
     const next = text.slice(0, trigger.start) + display + " " + text.slice(caret);
     pendingCaret.current = trigger.start + display.length + 1;
-    setText(next);
+    edit(next);
     setCaret(pendingCaret.current);
     setActive(0);
   };
@@ -476,13 +491,13 @@ export function ChannelView({ onBack }: { onBack: () => void }) {
     setError(null);
     stick.current = true;
     const reply = replyTo;
-    setText("");
+    edit("");
     setReplyTo(null);
     try {
       await sendMessage(channelId, body, reply?.id ?? null, mentions);
       picks.current.clear();
     } catch (e) {
-      setText(typed);
+      edit(typed);
       setReplyTo(reply);
       const reason = e instanceof Error ? e.message : "";
       setError(reason ? t("guild.chan.sendFailed", { reason }) : t("guild.chan.sendFailedGeneric"));
@@ -528,8 +543,7 @@ export function ChannelView({ onBack }: { onBack: () => void }) {
       cancelDelete: () => setDeletingId(null),
       pin: (m) => {
         if (!channelId) return;
-        const isPinned = !!pinsRef.current?.some((x) => x.id === m.id);
-        void setPinned(channelId, m.id, !isPinned).catch((e) =>
+        void togglePin(channelId, m.id).catch((e) =>
           setError(e instanceof Error && e.message ? e.message : t("guild.chan.pinFailed")),
         );
       },
@@ -545,9 +559,6 @@ export function ChannelView({ onBack }: { onBack: () => void }) {
     }),
     [channelId, t],
   );
-  const pinsRef = useRef(pins);
-  pinsRef.current = pins;
-
   useEffect(() => {
     if (!notice) return;
     const id = setTimeout(() => setNotice(null), 2000);
@@ -556,7 +567,7 @@ export function ChannelView({ onBack }: { onBack: () => void }) {
 
   const onChange = (v: string, pos: number) => {
     setCaret(pos);
-    setText(v);
+    edit(v);
     setError(null);
     setConfirmEveryone(false);
     setDismissed(null);
@@ -705,15 +716,26 @@ export function ChannelView({ onBack }: { onBack: () => void }) {
           </h2>
           {channel.topic && <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">{channel.topic}</p>}
         </div>
+        {onSearch && (
+          <button
+            type="button"
+            onClick={onSearch}
+            aria-label={t("guild.search.open")}
+            title={t("guild.search.open")}
+            className={`inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800 ${FOCUS}`}
+          >
+            <SearchIcon className="size-5" />
+          </button>
+        )}
         <button
           type="button"
           onClick={() => setShowPins((v) => !v)}
           aria-expanded={showPins}
           aria-label={t("guild.chan.pinsTitle")}
           title={t("guild.chan.pinsTitle")}
-          className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800 ${FOCUS}`}
+          className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-sm text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800 ${FOCUS}`}
         >
-          <span aria-hidden="true">📌</span>
+          <PinIcon className="size-5" />
           {pinnedIds.size > 0 && <span aria-hidden="true">{pinnedIds.size}</span>}
         </button>
       </header>
@@ -778,7 +800,7 @@ export function ChannelView({ onBack }: { onBack: () => void }) {
               aria-label={t("guild.chan.cancelReply")}
               className={`inline-flex size-11 shrink-0 items-center justify-center rounded-lg hover:bg-zinc-200 dark:hover:bg-zinc-700 ${FOCUS}`}
             >
-              <span aria-hidden="true">✕</span>
+              <XIcon className="size-4" />
             </button>
           </div>
         )}
@@ -833,7 +855,9 @@ export function ChannelView({ onBack }: { onBack: () => void }) {
             placeholder={placeholder}
             role="combobox"
             aria-expanded={pickerOpen}
-            aria-controls="mention-list"
+            aria-controls={pickerOpen ? "mention-list" : undefined}
+            aria-haspopup="listbox"
+            aria-multiline="true"
             aria-autocomplete="list"
             aria-activedescendant={pickerOpen ? `mention-list-${activeIdx}` : undefined}
             onChange={(e) => onChange(e.target.value, e.target.selectionStart)}

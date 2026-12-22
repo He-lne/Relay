@@ -33,8 +33,6 @@ export function saveGuildDraft(guildId: string, channelId: string, text: string)
   }
 }
 
-export const clearGuildDraft = (guildId: string, channelId: string) => saveGuildDraft(guildId, channelId, "");
-
 /** Called on logout. */
 export function clearGuildDrafts(): void {
   try {

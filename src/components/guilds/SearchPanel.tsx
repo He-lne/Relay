@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useDynamicT } from "../../i18n/core";
+import { intlLocale, useDynamicT } from "../../i18n/core";
 import { getSearchIndex, searchIndexEnabled } from "../../lib/guilds/searchIndex";
 import {
   MAX_RESULTS,
@@ -71,7 +71,7 @@ export function SearchPanel({ onClose, onPicked }: { onClose: () => void; onPick
       : count === 0
         ? t("guild.search.none")
         : t("guild.search.count", { count });
-  const dateFmt = useMemo(() => new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }), []);
+  const dateFmt = useMemo(() => new Intl.DateTimeFormat(intlLocale(), { dateStyle: "medium", timeStyle: "short" }), []);
 
   return (
     <div
@@ -97,7 +97,7 @@ export function SearchPanel({ onClose, onPicked }: { onClose: () => void; onPick
             aria-label={t("guild.search.placeholder")}
             placeholder={t("guild.search.placeholder")}
             aria-describedby="gs-search-hint"
-            className="min-h-14 w-full bg-transparent ps-12 pe-4 text-base outline-none placeholder:text-zinc-400"
+            className="min-h-14 w-full bg-transparent ps-12 pe-4 text-base outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-500 placeholder:text-zinc-500 dark:placeholder:text-zinc-400"
           />
         </div>
         <p id="gs-search-hint" className="px-5 pt-2 text-xs text-zinc-500 dark:text-zinc-400">
@@ -122,8 +122,9 @@ export function SearchPanel({ onClose, onPicked }: { onClose: () => void; onPick
                 return (
                   <li key={`${m.channelId}:${m.id}`}>
                     <button
+                      type="button"
                       onClick={() => pick(m)}
-                      className="flex min-h-11 w-full flex-col gap-0.5 px-5 py-2 text-start hover:bg-zinc-100 focus-visible:bg-zinc-100 dark:hover:bg-zinc-800 dark:focus-visible:bg-zinc-800"
+                      className="flex min-h-11 w-full flex-col gap-0.5 px-5 py-2 text-start hover:bg-zinc-100 focus-visible:bg-zinc-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sky-500 dark:hover:bg-zinc-800 dark:focus-visible:bg-zinc-800"
                     >
                       <span className="flex flex-wrap items-baseline gap-x-2 text-xs text-zinc-500 dark:text-zinc-400">
                         <span className="font-semibold text-zinc-800 dark:text-zinc-100">

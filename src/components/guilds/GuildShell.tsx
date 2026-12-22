@@ -15,7 +15,7 @@ import { GuildQuickSwitcher } from "./GuildQuickSwitcher";
 import { GuildRail } from "./GuildRail";
 import { MemberPanel } from "./MemberPanel";
 import { useDialog } from "../useDialog";
-import { PlusIcon, SearchIcon, Spinner, UserPlusIcon } from "../ui";
+import { PlusIcon, Spinner, UserPlusIcon } from "../ui";
 import { SearchIndexer } from "./SearchIndexer";
 
 const SearchPanel = lazy(() => import("./SearchPanel"));
@@ -149,7 +149,7 @@ export function GuildShell({
         )}
         {activeChannel ? (
           <div className="flex min-h-0 flex-1 flex-col bg-white dark:bg-zinc-900">
-            <ChannelView onBack={() => setView("tree")} />
+            <ChannelView onBack={() => setView("tree")} onSearch={() => setDlg({ k: "search" })} />
           </div>
         ) : (
           <div className="flex flex-1 items-center justify-center bg-white p-8 text-center text-sm text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400">
@@ -167,17 +167,6 @@ export function GuildShell({
       )}
 
       <SearchIndexer />
-      {activeGuild && (
-        <button
-          type="button"
-          onClick={() => setDlg({ k: "search" })}
-          aria-label={t("guild.search.open")}
-          title={t("guild.search.open")}
-          className="fixed end-3 bottom-24 z-20 inline-flex size-11 items-center justify-center rounded-full bg-white text-zinc-600 shadow-lg ring-1 ring-zinc-900/10 hover:bg-zinc-100 dark:bg-zinc-800 dark:text-zinc-200 dark:ring-white/10"
-        >
-          <SearchIcon className="size-5" />
-        </button>
-      )}
       {dlg?.k === "search" && (
         <Suspense fallback={null}>
           <SearchPanel onClose={close} onPicked={() => setView("channel")} />

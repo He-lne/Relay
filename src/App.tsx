@@ -37,6 +37,10 @@ export default function App() {
       .finally(() => setLoading(false));
 
     const onUnauthorized = () => {
+      // Session ended elsewhere (revoked, expired, banned): erase the same plaintext a normal logout would.
+      clearAllDrafts();
+      clearGuildDrafts();
+      void import("./lib/guilds/searchIndex").then((m) => m.wipeSearchIndex()).catch(() => {});
       void forgetIdentity().catch(() => {});
       setMe(null);
     };

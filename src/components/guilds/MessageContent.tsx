@@ -1,4 +1,4 @@
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { useDynamicT } from "../../i18n/core";
 import { useGuilds } from "../../lib/guilds/guildStore";
 import { parseMarkdown, safeHref, type Block, type Inline } from "../../lib/guilds/markdown";
@@ -25,7 +25,10 @@ function Spoiler({ children }: { children: ReactNode }) {
       }}
       className={`cursor-pointer rounded bg-zinc-800 px-0.5 text-transparent select-none dark:bg-zinc-300 ${FOCUS}`}
     >
-      <span aria-hidden="true">{children}</span>
+      {/* inert: a link hidden by the spoiler must not be focusable or clickable until it is revealed */}
+      <span aria-hidden="true" inert>
+        {children}
+      </span>
     </span>
   );
 }
@@ -41,13 +44,13 @@ function CodeBlock({ code }: { code: string }) {
   };
   return (
     <div className="relative my-1 rounded-lg border border-zinc-200 bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800">
-      <pre className="overflow-x-auto p-3 pe-24 font-mono text-[0.8125rem] whitespace-pre" dir="ltr">
+      <pre className="overflow-x-auto p-3 pr-24 font-mono text-[0.8125rem] whitespace-pre" dir="ltr">
         <code>{code}</code>
       </pre>
       <button
         type="button"
         onClick={copy}
-        className={`absolute end-1 top-1 min-h-11 rounded-md px-3 text-xs hover:bg-zinc-200 dark:hover:bg-zinc-700 ${FOCUS}`}
+        className={`absolute right-1 top-1 min-h-11 rounded-md px-3 text-xs hover:bg-zinc-200 dark:hover:bg-zinc-700 ${FOCUS}`}
       >
         {copied ? t("guild.chan.codeCopied") : t("guild.chan.codeCopy")}
       </button>
@@ -64,7 +67,11 @@ export function MessageContent({ text }: { text: string }) {
   const meId = useGuilds((s) => s.meId);
   const myRoles = useGuilds((s) => s.structure?.me.roleIds);
 
-  if ((settingsStore().resolved().markdownEnabled?.value ?? true) === false) {
+  const markdown = (settingsStore().resolved().markdownEnabled?.value ?? true) !== false;
+  // Parsed once per text, not on every render (store updates such as typing or reactions re-render rows).
+  const blocks = useMemo(() => (markdown ? parseMarkdown(text) : []), [markdown, text]);
+
+  if (!markdown) {
     return <p className="text-sm break-words whitespace-pre-wrap">{text}</p>;
   }
 
@@ -170,7 +177,7 @@ export function MessageContent({ text }: { text: string }) {
     }
   };
 
-  return <div className="min-w-0">{parseMarkdown(text).map(renderBlock)}</div>;
+  return <div className="min-w-0">{blocks.map(renderBlock)}</div>;
 }
 
 const MINE = "bg-amber-200 text-amber-950 dark:bg-amber-500/30 dark:text-amber-100";

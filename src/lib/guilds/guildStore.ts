@@ -251,7 +251,6 @@ export async function openChannel(channelId: string): Promise<void> {
     return;
   }
   if (gen === generation && state.activeChannel === channelId) void shareKeys(channelId);
-  void loadPins(channelId).catch(() => {});
 }
 
 async function loadMessages(channelId: string): Promise<void> {
@@ -363,13 +362,14 @@ async function onEvent(guildId: string, e: GuildEvent): Promise<void> {
         list.map((x) => (x.id === e.id ? { ...x, reactions: e.reactions as GuildMessage["reactions"] } : x)),
       );
     case "pins": {
-      if (e.channelId !== state.activeChannel) return;
+      // Pins are fetched when the drawer opens; until then there is no list to patch.
+      if (e.channelId !== state.activeChannel || !state.pins[e.channelId]) return;
       if (!e.pinned) return patchPins(e.channelId, (l) => l.filter((x) => x.id !== e.messageId));
       const known = state.messages[e.channelId]?.find((x) => x.id === e.messageId);
       if (known) {
         if (!state.pins[e.channelId]?.some((x) => x.id === known.id))
           patchPins(e.channelId, (l) => [...l, known].sort((a, b) => a.id - b.id));
-      } else await loadPins(e.channelId);
+      } else await fetchPins(e.channelId);
       return;
     }
     case "typing": {
@@ -464,17 +464,29 @@ export async function toggleReaction(channelId: string, id: number, emoji: strin
   patchMessages(channelId, (list) => list.map((x) => (x.id === id ? { ...x, reactions } : x)));
 }
 
+/** Pin or unpin depending on the current state, loading the list first if the drawer was never opened. */
+export async function togglePin(channelId: string, id: number): Promise<void> {
+  await loadPins(channelId);
+  await setPinned(channelId, id, !state.pins[channelId]?.some((x) => x.id === id));
+}
+
 export async function setPinned(channelId: string, id: number, pinned: boolean): Promise<void> {
   const guildId = state.activeGuild;
   if (!guildId) return;
   await (pinned ? guildApi.pin(guildId, channelId, id) : guildApi.unpin(guildId, channelId, id));
+  if (!state.pins[channelId]) return;
   if (!pinned) return patchPins(channelId, (l) => l.filter((x) => x.id !== id));
   const known = state.messages[channelId]?.find((x) => x.id === id);
   if (known && !state.pins[channelId]?.some((x) => x.id === id))
     patchPins(channelId, (l) => [...l, known].sort((a, b) => a.id - b.id));
 }
 
+/** Fetches a channel's pins once, when the drawer opens; socket events and setPinned keep the list current after. */
 export async function loadPins(channelId: string): Promise<void> {
+  if (!state.pins[channelId]) await fetchPins(channelId);
+}
+
+async function fetchPins(channelId: string): Promise<void> {
   const guildId = state.activeGuild;
   if (!guildId) return;
   const gen = generation;

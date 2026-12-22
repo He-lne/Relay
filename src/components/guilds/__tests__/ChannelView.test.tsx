@@ -18,6 +18,7 @@ const h = vi.hoisted(() => {
     deleteMessage: vi.fn(async () => {}),
     toggleReaction: vi.fn(async () => {}),
     setPinned: vi.fn(async () => {}),
+    togglePin: vi.fn(async () => {}),
     get: () => state,
     set(s: Record<string, unknown>) {
       state = s;
@@ -37,6 +38,8 @@ vi.mock("../../../lib/guilds/guildStore", async () => {
     deleteMessage: h.deleteMessage,
     toggleReaction: h.toggleReaction,
     setPinned: h.setPinned,
+    togglePin: h.togglePin,
+    loadPins: vi.fn(async () => {}),
     useGuilds: (sel: (s: unknown) => unknown) => useSyncExternalStore(h.sub, () => sel(h.get())),
   };
 });

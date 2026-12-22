@@ -1,11 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  clearGuildDraft,
-  clearGuildDrafts,
-  createDraftSaver,
-  loadGuildDraft,
-  saveGuildDraft,
-} from "../guildDraftsStore";
+import { clearGuildDrafts, createDraftSaver, loadGuildDraft, saveGuildDraft } from "../guildDraftsStore";
 
 describe("guild drafts", () => {
   beforeEach(() => {
@@ -19,7 +13,7 @@ describe("guild drafts", () => {
     saveGuildDraft("g2", "c", "two");
     expect(loadGuildDraft("g1", "c")).toBe("one");
     expect(loadGuildDraft("g2", "c")).toBe("two");
-    clearGuildDraft("g1", "c");
+    saveGuildDraft("g1", "c", "");
     expect(loadGuildDraft("g1", "c")).toBe("");
     expect(loadGuildDraft("g2", "c")).toBe("two");
   });

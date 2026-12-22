@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useDynamicT } from "../../i18n/core";
-import { useGuilds } from "../../lib/guilds/guildStore";
+import { loadPins, useGuilds } from "../../lib/guilds/guildStore";
 import { MessageContent } from "./MessageContent";
 
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500";
@@ -22,9 +22,13 @@ export function PinsPanel({
   onClose: () => void;
 }) {
   const t = useDynamicT();
-  const pins = useGuilds((s) => s.pins[channelId]) ?? [];
+  const loaded = useGuilds((s) => s.pins[channelId]);
+  const pins = loaded ?? [];
   const close = useRef<HTMLButtonElement>(null);
   useEffect(() => close.current?.focus(), []);
+  useEffect(() => {
+    void loadPins(channelId).catch(() => {});
+  }, [channelId]);
   return (
     <aside
       aria-label={t("guild.chan.pinsTitle")}
@@ -48,7 +52,9 @@ export function PinsPanel({
         </button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
-        {pins.length === 0 && <p className="text-sm text-zinc-500 dark:text-zinc-400">{t("guild.chan.pinsEmpty")}</p>}
+        {loaded && pins.length === 0 && (
+          <p className="text-sm text-zinc-500 dark:text-zinc-400">{t("guild.chan.pinsEmpty")}</p>
+        )}
         <ul className="space-y-3">
           {pins.map((m) => (
             <li key={m.id} className="rounded-lg border border-zinc-200 p-3 dark:border-zinc-700">
@@ -58,7 +64,7 @@ export function PinsPanel({
               ) : (
                 <MessageContent text={m.text} />
               )}
-              <div className="mt-2 flex gap-2">
+              <div className="mt-2 -ms-3 flex gap-2">
                 <button
                   type="button"
                   onClick={() => onJump(m.id)}

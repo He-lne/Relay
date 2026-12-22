@@ -36,4 +36,20 @@ describe("slow mode", () => {
     await patch(owner, g, 0);
     expect((await sayWith(bob, g, "three")).status).toBe(201);
   });
+
+  it("holds under parallel sends from one person (only one gets through)", async () => {
+    const { owner, bob, g } = await setup();
+    await patch(owner, g, 60);
+    const res = await Promise.all([1, 2, 3, 4, 5].map((i) => sayWith(bob, g, "p" + i)));
+    expect(res.filter((r) => r.status === 201).length).toBe(1);
+    expect(res.filter((r) => r.status === 429).length).toBe(4);
+  });
+
+  it("a failed send does not burn the slot", async () => {
+    const { owner, bob, g } = await setup();
+    await patch(owner, g, 60);
+    const bad = await sayWith(bob, g, "x", { mentions: { users: [crypto.randomUUID()], roles: [], everyone: false } });
+    expect(bad.status).toBe(400);
+    expect((await sayWith(bob, g, "ok")).status).toBe(201);
+  });
 });

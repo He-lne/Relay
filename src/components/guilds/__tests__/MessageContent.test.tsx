@@ -79,6 +79,13 @@ describe("MessageContent", () => {
     expect(host.textContent).toContain("secret");
   });
 
+  it("keeps a link inside an unrevealed spoiler inert (not focusable or clickable)", () => {
+    render("||https://example.com/x||");
+    const hidden = host.querySelector("[role=button] [aria-hidden=true]")!;
+    expect(hidden.hasAttribute("inert")).toBe(true);
+    expect(hidden.querySelector("a")).not.toBeNull();
+  });
+
   it("shows a copy button on code blocks", () => {
     render("```\nconst a = 1\n```");
     expect(host.querySelector("pre code")!.textContent).toContain("const a = 1");

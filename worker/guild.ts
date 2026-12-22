@@ -626,7 +626,6 @@ export class Guild extends DurableObject<Env> {
     channelId: string,
     msg: { body: string; epoch: number; clientId: string; replyTo: number | null; mentions?: MessageMentions },
   ): Promise<GuildMessage> {
-    const { body, epoch, clientId, replyTo } = msg;
     const perms = this.viewChannel(userId, channelId);
     if (!can(perms, P.send)) fail(403, "You can't send messages in this channel.");
     const slow = this.sql.exec("SELECT slow_mode FROM channels WHERE id = ?1", channelId).one().slow_mode as number;
@@ -636,6 +635,24 @@ export class Guild extends DurableObject<Env> {
       if (wait > 0) fail(429, `Slow mode is on. Wait ${wait}s before sending again.`);
     }
     const mentions = this.checkMentions(userId, channelId, perms, msg.mentions);
+    // Claim the slow-mode slot now, before the first await: the budget check yields, and parallel sends from one
+    // person would otherwise all pass the check above. Given back if this send fails.
+    const claim = slow > 0 ? this.claimSlot(userId, channelId) : null;
+    try {
+      return await this.deliver(userId, channelId, msg, mentions);
+    } catch (e) {
+      if (claim) this.releaseSlot(claim);
+      throw e;
+    }
+  }
+
+  private async deliver(
+    userId: string,
+    channelId: string,
+    msg: { body: string; epoch: number; clientId: string; replyTo: number | null },
+    mentions: MessageMentions,
+  ): Promise<GuildMessage> {
+    const { body, epoch, clientId, replyTo } = msg;
     if ((await this.overBudget()).messages) fail(429, "Relay has reached today's message limit. Try again tomorrow.");
     this.take(userId);
     if (!E2E_RE.test(body)) fail(400, "Messages must be encrypted.");
@@ -659,7 +676,6 @@ export class Guild extends DurableObject<Env> {
     const keys = [...mentions.users, ...(mentions.everyone ? ["*"] : []), ...mentions.roles.map((r) => "&" + r)];
     for (const k of keys)
       this.sql.exec("INSERT INTO mentions (channel_id, message_id, user_id) VALUES (?1, ?2, ?3)", channelId, id, k);
-    if (slow > 0) this.noteSend(userId, channelId, now);
     const message: GuildMessage = {
       id,
       channelId,
@@ -673,7 +689,8 @@ export class Guild extends DurableObject<Env> {
       clientId,
       mentions,
     };
-    this.countMessage();
+    // Mention rows are writes too: weigh them in the daily meter so pings cannot burn the free row budget.
+    this.countMessage(1 + Math.ceil(keys.length / 2));
     this.broadcastTo(channelId, { type: "message", message });
     return message;
   }
@@ -748,8 +765,8 @@ export class Guild extends DurableObject<Env> {
     if (mem !== undefined) return mem;
     const row = this.sql
       .exec(
-        `SELECT created_at FROM messages WHERE channel_id = ?1 AND author = (SELECT idx FROM authors WHERE user_id = ?2)
-            AND id > (SELECT COALESCE(MAX(id), 0) FROM messages) - 200 ORDER BY id DESC LIMIT 1`,
+        `SELECT created_at FROM (SELECT author, created_at FROM messages WHERE channel_id = ?1 ORDER BY id DESC LIMIT 500)
+          WHERE author = (SELECT idx FROM authors WHERE user_id = ?2) ORDER BY created_at DESC LIMIT 1`,
         channelId,
         userId,
       )
@@ -757,11 +774,20 @@ export class Guild extends DurableObject<Env> {
     return (row?.created_at as number | undefined) ?? 0;
   }
 
-  private noteSend(userId: string, channelId: string, now: number): void {
+  private claimSlot(userId: string, channelId: string): { key: string; prev: number | undefined } {
+    const now = Date.now();
     if (this.lastSend.size > 5000) {
       for (const [k, at] of this.lastSend) if (now - at > GUILD_LIMITS.slowMax * 1000) this.lastSend.delete(k);
     }
-    this.lastSend.set(`${channelId}:${userId}`, now);
+    const key = `${channelId}:${userId}`;
+    const prev = this.lastSend.get(key);
+    this.lastSend.set(key, now);
+    return { key, prev };
+  }
+
+  private releaseSlot(c: { key: string; prev: number | undefined }): void {
+    if (c.prev === undefined) this.lastSend.delete(c.key);
+    else this.lastSend.set(c.key, c.prev);
   }
 
   // ---------- Pins ----------
@@ -1168,8 +1194,9 @@ export class Guild extends DurableObject<Env> {
     return this.budget;
   }
 
-  private countMessage(): void {
-    if (++this.pendingMsgs + this.pendingPuts >= 25) this.ctx.waitUntil(this.flushUsage());
+  private countMessage(weight = 1): void {
+    this.pendingMsgs += weight;
+    if (this.pendingMsgs + this.pendingPuts >= 25) this.ctx.waitUntil(this.flushUsage());
   }
 
   private async flushUsage(): Promise<void> {

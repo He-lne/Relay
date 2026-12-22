@@ -39,3 +39,10 @@
 - Any member with `invite` can revoke any invite (Discord restricts to creator or manageServer). Phase 8.
 - Media chunk reads are guild-scoped, not channel-scoped; the upload id only appears inside ciphertext.
 - A removed uploader's seals are ignored by clients (availability only; rotation fixes it).
+
+## Phase 4 review (deferred, accepted for now)
+- Editing own messages is not gated by `send` (a user with send revoked can edit old messages). Low; fix in Phase 8 with moderation rules.
+- Search index and drafts stay plaintext at rest across the passcode UI lock (UI lock only; wiped on logout, forced sign-out and when the setting is turned off). Revisit in Phase 10.
+- Link display text can contain bidi/IDN characters (only bare URLs become links, text equals href). Low.
+- Deleted messages remain in the local search index until a delete hook is added. Low (device-local).
+- Markdown `[text](url)` is intentionally unsupported; search snippets show raw markdown.

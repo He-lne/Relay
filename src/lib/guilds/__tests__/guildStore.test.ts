@@ -7,6 +7,9 @@ const h = vi.hoisted(() => {
     members: vi.fn(),
     messages: vi.fn(),
     markRead: vi.fn(async () => ({})),
+    listPins: vi.fn(),
+    pin: vi.fn(async () => ({})),
+    unpin: vi.fn(async () => ({})),
   };
   const ring = {
     load: vi.fn(async () => 1),
@@ -33,7 +36,7 @@ vi.mock("../socket", () => ({
   },
 }));
 
-import { initGuilds, openChannel, openGuild, resetGuilds } from "../guildStore";
+import { initGuilds, loadPins, openChannel, openGuild, resetGuilds, togglePin } from "../guildStore";
 
 const chan = (id: string) => ({ id, name: id, type: "text", categoryId: null, position: 0, unread: 0, lastReadId: 0 });
 const structure = { channels: [chan("a"), chan("b")], categories: [], roles: [], me: {} };
@@ -132,5 +135,19 @@ describe("guildStore network behaviour", () => {
     expect(h.api.messages).not.toHaveBeenCalledWith("g1", "a");
     resetGuilds();
     expect(h.sock.close).toHaveBeenCalled();
+  });
+
+  it("fetches pins lazily: not on channel open, once when asked, and togglePin knows the current state", async () => {
+    h.api.listPins.mockResolvedValue([m(1, "a")]);
+    await openGuild("g1");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.api.listPins).not.toHaveBeenCalled();
+    await loadPins("a");
+    await loadPins("a");
+    expect(h.api.listPins).toHaveBeenCalledTimes(1);
+    await togglePin("a", 1);
+    expect(h.api.unpin).toHaveBeenCalledWith("g1", "a", 1);
+    await togglePin("a", 1);
+    expect(h.api.pin).toHaveBeenCalledWith("g1", "a", 1);
   });
 });

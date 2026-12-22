@@ -7,7 +7,7 @@ Agents editing the same files must not run together; e2e needs E2E_PORT and --wo
 
 ## Next step
 
-Phase 4 (messaging: threads, mentions, markdown, emoji, search, reactions; docs/MASTER_PLAN.md section 5): write docs/PHASE4_PLAN.md, run cf-free-tier-auditor, build, gates. Phase 3 DONE (client lib src/lib/guilds, UI src/components/guilds lazy chunk, e2e/guilds.spec.ts). Deferred to Phase 8: seal poisoning, rotation triggers on role edits, invite revoke policy, defaultNotifyLevel/slowMode/jumpToFirstUnread settings. Deferred to Phase 10: split dialogs.tsx into lazy chunks.
+Phase 5 (voice channels on Cloudflare Realtime SFU, docs/MASTER_PLAN.md section 4 Phase 5 and section 6): write docs/PHASE5_PLAN.md, cf-free-tier audit, build against a mock SFU (no Cloudflare login), log what cannot be verified in docs/BLOCKED.md. Run reviewers one at a time or on disjoint files (parallel reviewers collided on ChannelView.tsx in Phase 4). Phase 4 DONE.
 
 ## Log
 
@@ -16,3 +16,4 @@ Phase 4 (messaging: threads, mentions, markdown, emoji, search, reactions; docs/
 - 2026-12-22: Phase 1 slices done; fixed string-pack race (registerStrings) and passkey form focus loss.
 - 2026-12-22: Phase 2 DONE: Guild DO, R2 chunked encrypted media, export/delete, usage meter + hard budget stop, photo quality setting; reviews fixed (see DECISIONS).
 - 2026-12-22: Phase 3 DONE: roles/permissions/overrides, categories, sealed+signed channel keys with rotation, invites/bans/rules, TOFU pins, servers UI (en/ar/fr), reviews fixed. Main JS 463.4 kB / 135.3 kB gzip.
+- 2026-12-22: Phase 4 DONE: markdown, mentions (+metadata, row-cost metering), reply/edit/delete/react, pins (lazy), local search index, drafts, slow mode, 4 settings; reviews fixed. Main JS 464.6 kB / 135.6 kB gzip.
