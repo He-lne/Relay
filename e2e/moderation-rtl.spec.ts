@@ -49,8 +49,7 @@ test("an Arabic moderation dialog mirrors and a long message never overflows it"
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(page.locator("html")).toHaveAttribute("lang", "ar");
   // Reloading returns to the chat list: reopen the server through the Arabic menu.
-  await page.getByRole("button", { name: "محادثة جديدة" }).click();
-  await page.getByRole("menuitem", { name: /الخوادم/ }).click();
+  await page.getByRole("button", { name: "الخوادم", exact: true }).click();
   const open = page.getByRole("button", { name: "حذف عدة رسائل" });
   const general = page.getByRole("button", { name: /general/ }).first();
   await expect(general.or(open).first()).toBeVisible({ timeout: 20_000 });

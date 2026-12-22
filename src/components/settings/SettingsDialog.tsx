@@ -167,11 +167,11 @@ export function SettingsDialog({
         aria-modal="true"
         aria-label={t("settings.title")}
         onClick={(e) => e.stopPropagation()}
-        className="safe-top flex outline-none w-full flex-col overflow-hidden bg-white shadow-2xl md:h-[min(760px,92dvh)] md:max-w-4xl md:flex-row md:rounded-3xl dark:bg-zinc-900"
+        className="safe-top flex outline-none w-full flex-col overflow-hidden bg-white shadow-2xl md:h-[min(860px,94dvh)] md:max-w-6xl md:flex-row md:rounded-3xl md:ring-1 md:ring-black/5 dark:bg-zinc-900 dark:md:ring-white/10"
       >
         {/* Section list */}
         <nav
-          className={`flex-col border-zinc-200 md:flex md:w-64 md:shrink-0 md:border-e dark:border-zinc-800 ${section ? "hidden" : "flex"} min-h-0 flex-1 md:flex-none`}
+          className={`flex-col border-zinc-200 md:flex md:w-80 md:shrink-0 md:border-e md:bg-gradient-to-b md:from-accent/10 md:via-zinc-50 md:to-zinc-50 dark:border-zinc-800 dark:md:from-accent/20 dark:md:via-zinc-900 dark:md:to-zinc-950 ${section ? "hidden" : "flex"} min-h-0 flex-1 md:flex-none`}
           aria-label={t("settings.sections")}
         >
           <div className="flex items-center justify-between px-4 pt-4 pb-2">
@@ -187,7 +187,7 @@ export function SettingsDialog({
           <div className="flex-1 overflow-y-auto px-2 pb-2">
             <button
               onClick={() => setSection("profile")}
-              className="mb-2 flex min-h-11 w-full items-center gap-3 rounded-xl p-2 text-start hover:bg-zinc-100 md:hidden dark:hover:bg-zinc-800"
+              className="mb-3 flex min-h-11 w-full items-center gap-3 rounded-2xl p-2.5 text-start hover:bg-zinc-100 md:bg-white md:shadow-sm md:ring-1 md:ring-black/5 md:hover:bg-white dark:hover:bg-zinc-800 dark:md:bg-zinc-800/70 dark:md:ring-white/10"
             >
               <Avatar name={me.displayName} seed={me.id} user={me} size="lg" />
               <span className="min-w-0">
@@ -204,19 +204,19 @@ export function SettingsDialog({
                     onClick={() => setSection(s.id)}
                     aria-current={section === s.id ? "page" : undefined}
                     className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-start transition focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent ${
-                      section === s.id ? "bg-accent/10 dark:bg-accent/20" : "hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                      section === s.id
+                        ? "bg-white shadow-sm ring-1 ring-accent/40 dark:bg-zinc-800"
+                        : "hover:bg-white/70 dark:hover:bg-zinc-800/60"
                     }`}
                   >
                     <span
-                      className={`flex size-8 shrink-0 items-center justify-center rounded-lg text-white ${s.color} [&>svg]:size-4.5`}
+                      className={`flex size-9 shrink-0 items-center justify-center rounded-xl text-white shadow-sm ${s.color} [&>svg]:size-5`}
                     >
                       {s.icon}
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-medium">{t(s.label)}</span>
-                      <span className="block truncate text-xs text-zinc-500 md:hidden dark:text-zinc-400">
-                        {t(s.hint)}
-                      </span>
+                      <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">{t(s.hint)}</span>
                     </span>
                     <ChevronRightIcon className="size-4 text-zinc-500 md:hidden rtl:-scale-x-100 dark:text-zinc-400" />
                   </button>
@@ -240,7 +240,7 @@ export function SettingsDialog({
 
         {/* Section content */}
         <div className={`min-h-0 min-w-0 flex-1 flex-col ${section ? "flex" : "hidden md:flex"}`}>
-          <div className="flex shrink-0 items-center gap-2 border-b border-zinc-200 px-3 py-3 md:px-6 md:py-4 dark:border-zinc-800">
+          <div className="flex shrink-0 items-center gap-2 border-b border-zinc-200 px-3 py-3 md:px-8 md:py-5 dark:border-zinc-800">
             <button
               onClick={() => setSection(null)}
               className="flex size-11 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 md:hidden dark:hover:bg-zinc-800"
@@ -248,7 +248,16 @@ export function SettingsDialog({
             >
               <BackIcon className="size-5 rtl:-scale-x-100" />
             </button>
-            <h3 className="flex-1 truncate text-base font-semibold md:text-lg">{current && t(current.label)}</h3>
+            <h3 className="flex flex-1 items-center gap-3 truncate text-base font-semibold md:text-xl">
+              {current && (
+                <span
+                  className={`hidden size-9 items-center justify-center rounded-xl text-white shadow-sm md:flex ${current.color} [&>svg]:size-5`}
+                >
+                  {current.icon}
+                </span>
+              )}
+              {current && t(current.label)}
+            </h3>
             <button
               onClick={onClose}
               className="flex size-11 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
@@ -257,36 +266,38 @@ export function SettingsDialog({
               <XIcon className="size-5" />
             </button>
           </div>
-          <div className="flex-1 overflow-y-auto overscroll-contain px-4 pt-5 pb-[calc(2.5rem+env(safe-area-inset-bottom))] md:px-8 md:pt-7">
-            {section === "profile" && (
-              <>
-                <ProfileTab me={me} onMeUpdated={onMeUpdated} />
-                <StatusSection me={me} onMeUpdated={onMeUpdated} />
-              </>
-            )}
-            {section === "appearance" && <AppearanceTab me={me} onMeUpdated={onMeUpdated} />}
-            {section === "chats" && <ChatsTab me={me} onMeUpdated={onMeUpdated} />}
-            {section === "notifications" && <NotificationsTab me={me} onMeUpdated={onMeUpdated} />}
-            {section === "privacy" && <PrivacyTab me={me} onMeUpdated={onMeUpdated} />}
-            {section === "voice" && <VoiceTab me={me} onMeUpdated={onMeUpdated} />}
-            {section === "language" && <LanguagePicker />}
-            {section === "data" && <DataTab me={me} />}
-            {section === "about" && (
-              <Suspense fallback={null}>
-                <AboutPanel me={me} />
-              </Suspense>
-            )}
-            {section === "all" && (
-              <Suspense
-                fallback={
-                  <p role="status" className="flex items-center gap-2 text-sm text-zinc-500">
-                    <Spinner /> {t("settings.all.loading")}
-                  </p>
-                }
-              >
-                <AllSettingsPage me={me} />
-              </Suspense>
-            )}
+          <div className="flex-1 overflow-y-auto overscroll-contain px-4 pt-5 pb-[calc(2.5rem+env(safe-area-inset-bottom))] md:px-10 md:pt-8">
+            <div className="mx-auto w-full max-w-3xl">
+              {section === "profile" && (
+                <>
+                  <ProfileTab me={me} onMeUpdated={onMeUpdated} />
+                  <StatusSection me={me} onMeUpdated={onMeUpdated} />
+                </>
+              )}
+              {section === "appearance" && <AppearanceTab me={me} onMeUpdated={onMeUpdated} />}
+              {section === "chats" && <ChatsTab me={me} onMeUpdated={onMeUpdated} />}
+              {section === "notifications" && <NotificationsTab me={me} onMeUpdated={onMeUpdated} />}
+              {section === "privacy" && <PrivacyTab me={me} onMeUpdated={onMeUpdated} />}
+              {section === "voice" && <VoiceTab me={me} onMeUpdated={onMeUpdated} />}
+              {section === "language" && <LanguagePicker />}
+              {section === "data" && <DataTab me={me} />}
+              {section === "about" && (
+                <Suspense fallback={null}>
+                  <AboutPanel me={me} />
+                </Suspense>
+              )}
+              {section === "all" && (
+                <Suspense
+                  fallback={
+                    <p role="status" className="flex items-center gap-2 text-sm text-zinc-500">
+                      <Spinner /> {t("settings.all.loading")}
+                    </p>
+                  }
+                >
+                  <AllSettingsPage me={me} />
+                </Suspense>
+              )}
+            </div>
           </div>
         </div>
       </div>

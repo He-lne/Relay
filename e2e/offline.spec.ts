@@ -285,11 +285,10 @@ test("deep link: tapping the same notification again reopens that channel after 
   await expect(page.getByPlaceholder("Message #general")).toBeVisible({ timeout: 15_000 });
   // Move to the other channel, then tap the very same notification again: it has to open #general again.
   await toChannelList(page);
-  await page
-    .getByRole("button", { name: /second/ })
-    .first()
-    .click();
-  await expect(page.getByPlaceholder("Message #second")).toBeVisible();
+  await expect(async () => {
+    await page.getByRole("button", { name: "second", exact: true }).click();
+    await expect(page.getByPlaceholder("Message #second")).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
   await tap();
   await expect(page.getByPlaceholder("Message #general")).toBeVisible({ timeout: 15_000 });
 });

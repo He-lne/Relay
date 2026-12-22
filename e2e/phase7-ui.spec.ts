@@ -193,8 +193,7 @@ for (const locale of ["en", "ar", "fr"] as const) {
       test.setTimeout(120_000);
       await setup(page, locale, true);
       // The reload returned to the chat list: go back into the server (in this language).
-      await page.getByRole("button", { name: tr(locale, "sidebar.newChat") }).click();
-      await page.getByRole("menuitem", { name: new RegExp(esc(tr(locale, "sidebar.menu.servers"))) }).click();
+      await page.getByRole("button", { name: tr(locale, "sidebar.menu.servers"), exact: true }).click();
       const serverMenu = page.getByRole("button", {
         name: tr(locale, "guild.shell.serverMenu", { name: "Test Server" }),
       });

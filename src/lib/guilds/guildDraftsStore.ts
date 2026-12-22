@@ -32,17 +32,11 @@ export function loadGuildDraft(guildId: string, channelId: string): string {
 
 export function saveGuildDraft(guildId: string, channelId: string, text: string): void {
   const k = slot(guildId, channelId);
-  if (sealed) {
-    if (text.trim()) memory[k] = text.slice(0, MAX);
-    else delete memory[k];
-    // Anything saved before the passcode existed is removed from disk now.
-    wipeDisk();
-    return;
-  }
-  delete memory[k];
-  const all = read();
+  const all = sealed ? memory : read();
   if (text.trim()) all[k] = text.slice(0, MAX);
   else delete all[k];
+  if (sealed) return wipeDisk(); // anything saved before the passcode existed leaves the disk now
+  delete memory[k];
   try {
     if (Object.keys(all).length) localStorage.setItem(KEY, JSON.stringify(all));
     else localStorage.removeItem(KEY);

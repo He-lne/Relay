@@ -285,12 +285,7 @@ export function Sidebar({
         {callPill}
         <div className={`flex items-center ${callPill ? "max-sm:hidden" : ""}`}>
           {onOpenServers && (
-            <button
-              onClick={onOpenServers}
-              className={iconButton}
-              title={t("sidebar.menu.servers")}
-              aria-label={t("sidebar.menu.servers")}
-            >
+            <button onClick={onOpenServers} className={iconButton} aria-label={t("sidebar.menu.servers")}>
               <GlobeIcon className="size-5" />
             </button>
           )}
