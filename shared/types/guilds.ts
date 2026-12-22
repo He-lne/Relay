@@ -15,6 +15,17 @@ export interface ChannelInfo {
   epoch: number;
   lastReadId: number;
   unread: number;
+  /** Unread messages that mention me (by name, by one of my roles, or @everyone), capped at 100. */
+  mentions: number;
+  /** Seconds a person without manage rights must wait between messages (0 = off). */
+  slowMode: number;
+}
+
+/** Who a message pings. Metadata the sender supplies (the server cannot read the ciphertext). */
+export interface MessageMentions {
+  users: string[];
+  roles: string[];
+  everyone: boolean;
 }
 
 /** A channel key sealed to one member (built and signed in the sender's browser; the server never sees the key). */
@@ -60,6 +71,7 @@ export interface GuildMessage {
   reactions: Record<string, string[]>;
   epoch: number;
   clientId: string;
+  mentions: MessageMentions;
 }
 
 export interface MemberEntry {

@@ -22,7 +22,18 @@ export function ensureStructureSchema(sql: SqlStorage): void {
     channel_id TEXT NOT NULL, epoch INTEGER NOT NULL, recipient TEXT NOT NULL, sealed TEXT NOT NULL,
     uploader TEXT NOT NULL, sig TEXT NOT NULL, PRIMARY KEY (channel_id, epoch, recipient)
   ) WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS mentions (
+    channel_id TEXT NOT NULL, message_id INTEGER NOT NULL, user_id TEXT NOT NULL,
+    PRIMARY KEY (channel_id, message_id, user_id)
+  ) WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS pins (
+    channel_id TEXT NOT NULL, message_id INTEGER NOT NULL, pinned_by TEXT NOT NULL, at INTEGER NOT NULL,
+    PRIMARY KEY (channel_id, message_id)
+  ) WITHOUT ROWID;
   `);
+  // Older guilds were created without this column (CREATE TABLE IF NOT EXISTS will not add it).
+  const has = sql.exec("SELECT 1 FROM pragma_table_info('channels') WHERE name = 'slow_mode'").toArray().length > 0;
+  if (!has) sql.exec("ALTER TABLE channels ADD COLUMN slow_mode INTEGER NOT NULL DEFAULT 0");
 }
 
 export const DEFAULT_EVERYONE_PERMS = P.view | P.send | P.embed | P.attach | P.react | P.invite | P.connect | P.speak;

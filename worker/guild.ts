@@ -5,6 +5,7 @@ import {
   type ChannelInfo,
   type ChannelType,
   type GuildMessage,
+  type MessageMentions,
   type NewChannel,
   type SealInput,
   type SealRow,
@@ -40,7 +41,17 @@ import { addUsage, exceeded } from "./usage";
 export { CHANNEL_TYPES };
 export type { ChannelInfo, ChannelType, GuildMessage, NewChannel, SealInput, SealRow, Structure };
 
-const GUILD_LIMITS = { channels: 50, channelName: 40, reactionKinds: 20, page: 100, burst: 8 } as const;
+const GUILD_LIMITS = {
+  channels: 50,
+  channelName: 40,
+  reactionKinds: 20,
+  page: 100,
+  burst: 8,
+  mentionUsers: 10,
+  mentionRoles: 5,
+  pins: 50,
+  slowMax: 21600,
+} as const;
 const REFILL_MS = 1000;
 const ROTATE_MIN_MS = 60_000;
 const MAX_SEALS = 100;
@@ -70,6 +81,11 @@ export class Guild extends DurableObject<Env> {
   private sql: SqlStorage;
   private buckets = new Map<string, { tokens: number; at: number }>();
   private typingAt = new Map<string, number>();
+  /**
+   * Slow mode fast path: "channel:user" -> last send (ms). In memory, so it is lost when the Durable Object
+   * hibernates; on a miss the last send is read back from the messages table (reads only, zero writes).
+   */
+  private lastSend = new Map<string, number>();
   /** Messages not yet added to the daily meter (flushed every 25 and when a socket closes). */
   private pendingMsgs = 0;
   private pendingPuts = 0;
@@ -143,6 +159,7 @@ export class Guild extends DurableObject<Env> {
     this.sql.exec("DELETE FROM members WHERE user_id = ?1", userId);
     this.sql.exec("DELETE FROM member_roles WHERE user_id = ?1", userId);
     this.sql.exec("DELETE FROM read_state WHERE user_id = ?1", userId);
+    this.sql.exec("DELETE FROM mentions WHERE user_id = ?1", userId);
     // Seals made for them stay out of reach if they come back: a returning member is a joiner (current epoch only).
     this.sql.exec("DELETE FROM channel_keys WHERE recipient = ?1", userId);
     this.closeSockets(userId);
@@ -207,7 +224,7 @@ export class Guild extends DurableObject<Env> {
     this.member(userId);
     const rows = this.sql
       .exec(
-        `SELECT c.id, c.name, c.position, c.category_id, c.type, c.topic, c.private, c.epoch,
+        `SELECT c.id, c.name, c.position, c.category_id, c.type, c.topic, c.private, c.epoch, c.slow_mode,
                 COALESCE(r.last_read_id, 0) AS last_read
            FROM channels c LEFT JOIN read_state r ON r.channel_id = c.id AND r.user_id = ?1
           ORDER BY c.position, c.created_at`,
@@ -235,6 +252,20 @@ export class Guild extends DurableObject<Env> {
         epoch: r.epoch as number,
         lastReadId: r.last_read as number,
         unread,
+        mentions: this.sql
+          .exec(
+            `SELECT COUNT(*) AS n FROM (
+               SELECT DISTINCT t.message_id FROM mentions t JOIN messages m ON m.id = t.message_id
+                WHERE t.channel_id = ?1 AND t.message_id > ?2
+                  AND (t.user_id = ?3 OR t.user_id = '*'
+                       OR t.user_id IN (SELECT '&' || role_id FROM member_roles WHERE user_id = ?3))
+                  AND m.author != COALESCE((SELECT idx FROM authors WHERE user_id = ?3), -1) LIMIT 100)`,
+            r.id,
+            r.last_read,
+            userId,
+          )
+          .one().n as number,
+        slowMode: r.slow_mode as number,
       });
     }
     return out;
@@ -290,7 +321,7 @@ export class Guild extends DurableObject<Env> {
   editChannel(
     actor: string,
     channelId: string,
-    patch: { name?: string; topic?: string; categoryId?: string | null; position?: number },
+    patch: { name?: string; topic?: string; categoryId?: string | null; position?: number; slowMode?: number },
   ): void {
     this.assertChannel(channelId);
     if (!can(channelPerms(this.sql, actor, channelId), P.manageChannels)) fail(404, "Not found.");
@@ -314,6 +345,11 @@ export class Guild extends DurableObject<Env> {
     }
     if (patch.position !== undefined)
       this.sql.exec("UPDATE channels SET position = ?2 WHERE id = ?1", channelId, patch.position);
+    if (patch.slowMode !== undefined) {
+      if (!Number.isInteger(patch.slowMode) || patch.slowMode < 0 || patch.slowMode > GUILD_LIMITS.slowMax)
+        fail(400, "Slow mode must be between 0 and 21600 seconds.");
+      this.sql.exec("UPDATE channels SET slow_mode = ?2 WHERE id = ?1", channelId, patch.slowMode);
+    }
     this.broadcastAll({ type: "structure" });
   }
 
@@ -326,6 +362,8 @@ export class Guild extends DurableObject<Env> {
       "DELETE FROM reactions WHERE message_id IN (SELECT id FROM messages WHERE channel_id = ?1)",
       channelId,
     );
+    this.sql.exec("DELETE FROM mentions WHERE channel_id = ?1", channelId);
+    this.sql.exec("DELETE FROM pins WHERE channel_id = ?1", channelId);
     this.sql.exec("DELETE FROM messages WHERE channel_id = ?1", channelId);
     this.sql.exec("DELETE FROM overrides WHERE channel_id = ?1", channelId);
     this.sql.exec("DELETE FROM channel_keys WHERE channel_id = ?1", channelId);
@@ -586,11 +624,18 @@ export class Guild extends DurableObject<Env> {
   async send(
     userId: string,
     channelId: string,
-    msg: { body: string; epoch: number; clientId: string; replyTo: number | null },
+    msg: { body: string; epoch: number; clientId: string; replyTo: number | null; mentions?: MessageMentions },
   ): Promise<GuildMessage> {
     const { body, epoch, clientId, replyTo } = msg;
     const perms = this.viewChannel(userId, channelId);
     if (!can(perms, P.send)) fail(403, "You can't send messages in this channel.");
+    const slow = this.sql.exec("SELECT slow_mode FROM channels WHERE id = ?1", channelId).one().slow_mode as number;
+    if (slow > 0 && !can(perms, P.manageMessages) && !can(perms, P.manageChannels)) {
+      const last = this.lastSentAt(userId, channelId);
+      const wait = Math.ceil((last + slow * 1000 - Date.now()) / 1000);
+      if (wait > 0) fail(429, `Slow mode is on. Wait ${wait}s before sending again.`);
+    }
+    const mentions = this.checkMentions(userId, channelId, perms, msg.mentions);
     if ((await this.overBudget()).messages) fail(429, "Relay has reached today's message limit. Try again tomorrow.");
     this.take(userId);
     if (!E2E_RE.test(body)) fail(400, "Messages must be encrypted.");
@@ -610,6 +655,11 @@ export class Guild extends DurableObject<Env> {
         clientId,
       )
       .one().id as number;
+    // One row per named person, one '*' row for @everyone, one '&roleId' row per role. Never one per member.
+    const keys = [...mentions.users, ...(mentions.everyone ? ["*"] : []), ...mentions.roles.map((r) => "&" + r)];
+    for (const k of keys)
+      this.sql.exec("INSERT INTO mentions (channel_id, message_id, user_id) VALUES (?1, ?2, ?3)", channelId, id, k);
+    if (slow > 0) this.noteSend(userId, channelId, now);
     const message: GuildMessage = {
       id,
       channelId,
@@ -621,6 +671,7 @@ export class Guild extends DurableObject<Env> {
       reactions: {},
       epoch,
       clientId,
+      mentions,
     };
     this.countMessage();
     this.broadcastTo(channelId, { type: "message", message });
@@ -640,7 +691,122 @@ export class Guild extends DurableObject<Env> {
         n,
       )
       .toArray();
-    return rows.map(toMessage);
+    return this.withMentions(channelId, rows);
+  }
+
+  private withMentions(channelId: string, rows: Row[]): GuildMessage[] {
+    const by = new Map<number, MessageMentions>();
+    if (rows.length) {
+      const ids = rows.map((r) => r.id as number);
+      for (const t of this.sql
+        .exec(
+          "SELECT message_id, user_id FROM mentions WHERE channel_id = ?1 AND message_id BETWEEN ?2 AND ?3",
+          channelId,
+          Math.min(...ids),
+          Math.max(...ids),
+        )
+        .toArray()) {
+        const m = by.get(t.message_id as number) ?? { users: [], roles: [], everyone: false };
+        const k = t.user_id as string;
+        if (k === "*") m.everyone = true;
+        else if (k.startsWith("&")) m.roles.push(k.slice(1));
+        else m.users.push(k);
+        by.set(t.message_id as number, m);
+      }
+    }
+    return rows.map((r) => toMessage(r, by.get(r.id as number)));
+  }
+
+  /**
+   * Validates mention metadata. Duplicates and unknown or non-viewing people are 400 (not silently dropped, so it is
+   * no oracle for who sees a private channel); @everyone and roles need mentionAll. The channel overrides are read
+   * once and member contexts memoised, so a send never repeats that work per mention.
+   */
+  private checkMentions(userId: string, channelId: string, perms: number, m?: MessageMentions): MessageMentions {
+    const out: MessageMentions = { users: [], roles: [], everyone: false };
+    if (!m) return out;
+    if (new Set(m.users).size !== m.users.length || new Set(m.roles).size !== m.roles.length)
+      fail(400, "Duplicate mention.");
+    if (m.users.length > GUILD_LIMITS.mentionUsers || m.roles.length > GUILD_LIMITS.mentionRoles)
+      fail(400, "Too many mentions.");
+    if ((m.everyone || m.roles.length) && !can(perms, P.mentionAll))
+      fail(403, "You don't have permission to mention everyone or roles.");
+    const ov = m.users.length ? overridesFor(this.sql, channelId) : [];
+    for (const u of m.users) {
+      if (!isMember(this.sql, u) || !can(compute(memberContext(this.sql, u), ov), P.view))
+        fail(400, "Unknown mention.");
+    }
+    for (const r of m.roles) if (r === EVERYONE || !role(this.sql, r)) fail(400, "Unknown mention.");
+    out.users = m.users.filter((u) => u !== userId);
+    out.roles = m.roles;
+    out.everyone = !!m.everyone;
+    return out;
+  }
+
+  private lastSentAt(userId: string, channelId: string): number {
+    const mem = this.lastSend.get(`${channelId}:${userId}`);
+    if (mem !== undefined) return mem;
+    const row = this.sql
+      .exec(
+        `SELECT created_at FROM messages WHERE channel_id = ?1 AND author = (SELECT idx FROM authors WHERE user_id = ?2)
+            AND id > (SELECT COALESCE(MAX(id), 0) FROM messages) - 200 ORDER BY id DESC LIMIT 1`,
+        channelId,
+        userId,
+      )
+      .toArray()[0];
+    return (row?.created_at as number | undefined) ?? 0;
+  }
+
+  private noteSend(userId: string, channelId: string, now: number): void {
+    if (this.lastSend.size > 5000) {
+      for (const [k, at] of this.lastSend) if (now - at > GUILD_LIMITS.slowMax * 1000) this.lastSend.delete(k);
+    }
+    this.lastSend.set(`${channelId}:${userId}`, now);
+  }
+
+  // ---------- Pins ----------
+
+  /** Needs manageMessages in the channel. Idempotent; at most 50 per channel. One row written. */
+  pinMessage(userId: string, channelId: string, id: number): void {
+    const perms = this.viewChannel(userId, channelId);
+    if (!can(perms, P.manageMessages)) fail(403, "You don't have permission to pin messages.");
+    this.take(userId);
+    if (!this.messageRow(channelId, id)) fail(404, "Not found.");
+    if (this.sql.exec("SELECT 1 FROM pins WHERE channel_id = ?1 AND message_id = ?2", channelId, id).toArray().length)
+      return;
+    const n = this.sql.exec("SELECT COUNT(*) AS n FROM pins WHERE channel_id = ?1", channelId).one().n as number;
+    if (n >= GUILD_LIMITS.pins) fail(400, "This channel has the maximum number of pinned messages.");
+    this.sql.exec(
+      "INSERT INTO pins (channel_id, message_id, pinned_by, at) VALUES (?1, ?2, ?3, ?4)",
+      channelId,
+      id,
+      userId,
+      Date.now(),
+    );
+    this.broadcastTo(channelId, { type: "pins", channelId, messageId: id, pinned: true });
+  }
+
+  unpinMessage(userId: string, channelId: string, id: number): void {
+    const perms = this.viewChannel(userId, channelId);
+    if (!can(perms, P.manageMessages)) fail(403, "You don't have permission to unpin messages.");
+    this.take(userId);
+    const r = this.sql.exec("DELETE FROM pins WHERE channel_id = ?1 AND message_id = ?2", channelId, id);
+    if (r.rowsWritten > 0) this.broadcastTo(channelId, { type: "pins", channelId, messageId: id, pinned: false });
+  }
+
+  /** Newest pin first, at most 50. */
+  listPins(userId: string, channelId: string): GuildMessage[] {
+    this.viewChannel(userId, channelId);
+    const rows = this.sql
+      .exec(
+        `SELECT m.*, a.user_id AS author_id, r.data AS reactions FROM pins p
+           JOIN messages m ON m.id = p.message_id JOIN authors a ON a.idx = m.author
+           LEFT JOIN reactions r ON r.message_id = m.id
+          WHERE p.channel_id = ?1 ORDER BY p.at DESC, p.message_id DESC LIMIT 50`,
+        channelId,
+      )
+      .toArray();
+    return this.withMentions(channelId, rows);
   }
 
   /** Re-encrypted under the channel's current epoch with a fresh nonce; the author only. */
@@ -659,13 +825,15 @@ export class Guild extends DurableObject<Env> {
       edit.epoch,
       id,
     );
-    const message = toMessage({
-      ...row,
-      body: edit.body,
-      edited_at: now,
-      epoch: edit.epoch,
-      reactions: this.sql.exec("SELECT data FROM reactions WHERE message_id = ?1", id).toArray()[0]?.data ?? null,
-    });
+    const [message] = this.withMentions(channelId, [
+      {
+        ...row,
+        body: edit.body,
+        edited_at: now,
+        epoch: edit.epoch,
+        reactions: this.sql.exec("SELECT data FROM reactions WHERE message_id = ?1", id).toArray()[0]?.data ?? null,
+      },
+    ]);
     this.broadcastTo(channelId, { type: "edit", message });
     return message;
   }
@@ -679,6 +847,9 @@ export class Guild extends DurableObject<Env> {
     if (row!.author_id !== userId && !can(perms, P.manageMessages)) fail(403, "You can only delete your own messages.");
     this.sql.exec("DELETE FROM messages WHERE id = ?1", id);
     this.sql.exec("DELETE FROM reactions WHERE message_id = ?1", id);
+    this.sql.exec("DELETE FROM mentions WHERE channel_id = ?1 AND message_id = ?2", channelId, id);
+    if (this.sql.exec("DELETE FROM pins WHERE channel_id = ?1 AND message_id = ?2", channelId, id).rowsWritten > 0)
+      this.broadcastTo(channelId, { type: "pins", channelId, messageId: id, pinned: false });
     this.broadcastTo(channelId, { type: "delete", channelId, id });
   }
 
@@ -859,7 +1030,7 @@ export class Guild extends DurableObject<Env> {
   // ---------- Your data: export, leave, delete ----------
 
   /** Everything this person wrote here (ciphertext) plus their read state. Scans at most 20,000 rows. */
-  exportFor(userId: string): { messages: Omit<GuildMessage, "reactions">[] } {
+  exportFor(userId: string): { messages: Omit<GuildMessage, "reactions" | "mentions">[] } {
     const idx = this.sql.exec("SELECT idx FROM authors WHERE user_id = ?1", userId).toArray()[0]?.idx;
     if (idx === undefined) return { messages: [] };
     const rows = this.sql.exec("SELECT * FROM messages WHERE author = ?1 ORDER BY id LIMIT 20000", idx).toArray();
@@ -891,6 +1062,7 @@ export class Guild extends DurableObject<Env> {
     this.sql.exec("DELETE FROM member_roles WHERE user_id = ?1", userId);
     this.sql.exec("UPDATE authors SET user_id = 'deleted:' || idx WHERE user_id = ?1", userId);
     this.sql.exec("DELETE FROM read_state WHERE user_id = ?1", userId);
+    this.sql.exec("DELETE FROM mentions WHERE user_id = ?1", userId);
     for (const r of this.sql
       .exec("SELECT message_id, data FROM reactions WHERE instr(data, ?1) > 0", userId)
       .toArray()) {
@@ -1105,7 +1277,7 @@ export class Guild extends DurableObject<Env> {
   }
 }
 
-function toMessage(r: Row): GuildMessage {
+function toMessage(r: Row, mentions?: MessageMentions): GuildMessage {
   return {
     id: r.id as number,
     channelId: r.channel_id as string,
@@ -1117,6 +1289,7 @@ function toMessage(r: Row): GuildMessage {
     reactions: r.reactions ? JSON.parse(r.reactions as string) : {},
     epoch: r.epoch as number,
     clientId: r.client_id as string,
+    mentions: mentions ?? { users: [], roles: [], everyone: false },
   };
 }
 
@@ -1156,6 +1329,9 @@ const RPC_METHODS = [
   "remove",
   "react",
   "markRead",
+  "pinMessage",
+  "unpinMessage",
+  "listPins",
   "reserveUpload",
   "chunkAllowed",
   "stillWritable",

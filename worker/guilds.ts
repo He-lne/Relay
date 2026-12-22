@@ -13,6 +13,7 @@ const NUM = "([0-9]{1,15})";
 const GUILD_RE = new RegExp(`^/api/guilds/${ID}(/.*)?$`);
 const MEDIA_RE = new RegExp(`^/media(?:/${ID}(?:/(complete|[0-9]{1,3}))?)?$`);
 const CHANNEL_RE = new RegExp(`^/channels/${ID}(/.*)?$`);
+const PIN_RE = new RegExp(`^/pins/${NUM}$`);
 const MESSAGE_RE = new RegExp(`^/messages/${NUM}(/reactions)?$`);
 const ROLE_RE = new RegExp(`^/roles/${ID}$`);
 
@@ -38,12 +39,14 @@ const patchChannelBody = object({
   topic: optional(string(200, { raw: true })),
   categoryId: optional(uuid),
   position: optional(int(0, 1000)),
+  slowMode: optional(int(0, 21600)),
 });
 const sendBody = object({
   body: string(32_100, { raw: true, min: 1 }),
   epoch: int(1, 1_000_000),
   clientId: string(64, { min: 8 }),
   replyTo: optional(int(1, Number.MAX_SAFE_INTEGER)),
+  mentions: optional(object({ users: array(uuid, 10), roles: array(uuid, 5), everyone: bool() })),
 });
 const editBody = object({ body: string(32_100, { raw: true, min: 1 }), epoch: int(1, 1_000_000) });
 const reactBody = object({ emoji: string(16, { min: 1 }) });
@@ -279,11 +282,20 @@ export async function routeGuilds(request: Request, env: Env, url: URL): Promise
               epoch: b.epoch,
               clientId: b.clientId,
               replyTo: b.replyTo ?? null,
+              mentions: b.mentions,
             }),
           ),
         },
         201,
       );
+    }
+    if (sub === "/pins" && m === "GET") return json({ messages: await call(() => stub.listPins(me.id, channelId)) });
+    const pin = sub.match(PIN_RE);
+    if (pin && (m === "POST" || m === "DELETE")) {
+      const id = Number(pin[1]);
+      if (m === "POST") await call(() => stub.pinMessage(me.id, channelId, id));
+      else await call(() => stub.unpinMessage(me.id, channelId, id));
+      return json({ ok: true });
     }
     if (sub === "/read" && m === "POST") {
       const b = await readBody(request, readBody_);

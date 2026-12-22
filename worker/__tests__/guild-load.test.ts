@@ -48,4 +48,55 @@ describe("guild write budget", () => {
     // usage meter is flushed in batches of 25, never per message
     expect(result.pending).toBeLessThan(25);
   });
+
+  it("mention messages cost 2 + users + roles + everyone rows, never one per member", async () => {
+    const ns = (env as any).GUILD as { get(id: unknown): unknown; idFromName(n: string): unknown };
+    const stub = ns.get(ns.idFromName("load-test-mentions")) as any;
+    const cipher = (i: number) => `e2e1.${"A".repeat(16)}.${String(i).padStart(22, "B")}`;
+    const rows = await (runInDurableObject as any)(stub, async (instance: any) => {
+      const channel = "00000000-0000-4000-8000-000000000002";
+      await instance.init("load-test-mentions", "u0", {
+        id: channel,
+        name: "general",
+        type: "text",
+        categoryId: null,
+        topic: "",
+        isPrivate: false,
+        seals: [{ recipient: "u0", sealed: "s", uploader: "u0", sig: "g" }],
+      });
+      for (let u = 1; u <= 30; u++) await instance.addMember(`u${u}`);
+      const role = await instance.createRole("u0", { name: "Crew", color: null, perms: 3 });
+      await instance.send("u0", channel, { body: cipher(0), epoch: 1, clientId: "abcdefgh", replyTo: null }); // warm author row
+      const real = instance.sql.exec.bind(instance.sql);
+      const cursors: { rowsWritten: number }[] = [];
+      instance.sql.exec = (...a: unknown[]) => {
+        const c = real(...a);
+        cursors.push(c);
+        return c;
+      };
+      const cost = async (mentions: unknown | undefined, i: number) => {
+        cursors.length = 0;
+        await instance.send("u0", channel, {
+          body: cipher(i),
+          epoch: 1,
+          clientId: "abcdefgh",
+          replyTo: null,
+          mentions,
+        });
+        return cursors.reduce((n, c) => n + c.rowsWritten, 0);
+      };
+      const users = Array.from({ length: 10 }, (_, i) => `u${i + 1}`);
+      const out = {
+        plain: await cost(undefined, 1),
+        ten: await cost({ users, roles: [], everyone: false }, 2),
+        everyone: await cost({ users: [], roles: [], everyone: true }, 3),
+        all: await cost({ users, roles: [role.id], everyone: true }, 4),
+      };
+      return out;
+    });
+    expect(rows.plain).toBeLessThanOrEqual(2);
+    expect(rows.ten).toBeLessThanOrEqual(2 + 10);
+    expect(rows.everyone).toBeLessThanOrEqual(2 + 1);
+    expect(rows.all).toBeLessThanOrEqual(2 + 10 + 1 + 1);
+  });
 });
