@@ -125,6 +125,8 @@ const backdate = (g: TestGuild, ms: number) =>
   inDo(g, (i) => i.sql.exec("UPDATE voice_acc SET at = ?1", Date.now() - ms));
 const pullRows = (g: TestGuild) =>
   inDo(g, (i) => i.sql.exec("SELECT target_session, track_name, kind, kbps, mid FROM voice_pull").toArray() as any[]);
+/** Rate reports only count from pulls that have run a few seconds. */
+const agePulls = (g: TestGuild) => inDo(g, (i) => i.sql.exec("UPDATE voice_pull SET since = since - 60000"));
 const sfuClosed = () => sfu.filter((c) => c.url.endsWith("/tracks/close"));
 
 interface Seat {
@@ -703,6 +705,7 @@ describe("a lying publisher", () => {
     await watch(v2, s.g, s.voice, [pub, "cam"], [pub, "scr"]);
     const report = (v: Seat, kbps: number) =>
       v.sock.send({ type: "voice-media", op: "rate-report", sessionId: pub.sessionId, trackName: "cam", kbps });
+    await agePulls(s.g);
     report(v1, 1400); // below 1.5 x declared: ignored
     await settle();
     expect((await pullRows(s.g)).filter((r) => r.track_name === "cam").map((r) => r.kbps)).toEqual([1000, 1000]);
@@ -714,7 +717,7 @@ describe("a lying publisher", () => {
         .map((r) => r.kbps)
         .sort(),
     ).toEqual([1000, 3000]);
-    report(v1, 3500); // the same reporter again is still one reporter
+    report(v1, 3500); // the same reporter again is still one reporter (and clamped to 3x declared)
     await settle();
     expect(await inDo(s.g, (i) => i.sql.exec("SELECT COUNT(*) AS n FROM voice_media").one().n)).toBe(2);
     report(v2, 2500);
@@ -730,6 +733,78 @@ describe("a lying publisher", () => {
     [pub, v1, v2].forEach((x) => x.sock.ws.close());
   });
 
+  it("a huge reported number is charged at most 3x the declared rate", async () => {
+    const { s, pub, view, close } = await stage();
+    await declare(pub, [cam(1000)]);
+    await watch(view, s.g, s.voice, [pub, "cam"]);
+    await agePulls(s.g);
+    view.sock.send({
+      type: "voice-media",
+      op: "rate-report",
+      sessionId: pub.sessionId,
+      trackName: "cam",
+      kbps: 1_000_000,
+    });
+    await settle();
+    expect((await pullRows(s.g)).map((r) => r.kbps)).toEqual([3000]);
+    close();
+  });
+
+  it("a report from a brand-new pull is ignored", async () => {
+    const { s, pub, view, close } = await stage();
+    await declare(pub, [cam(1000)]);
+    await watch(view, s.g, s.voice, [pub, "cam"]);
+    view.sock.send({ type: "voice-media", op: "rate-report", sessionId: pub.sessionId, trackName: "cam", kbps: 5000 });
+    await settle();
+    expect((await pullRows(s.g)).map((r) => r.kbps)).toEqual([1000]);
+    close();
+  });
+
+  it("two colluding reporters cannot frame a publisher that most viewers see behaving", async () => {
+    const s = await setup();
+    await roleFor(s.owner, s.g, s.friend, "Streamer", VIDEO);
+    const extra = await registerMember("extra");
+    await addToGuild(s.owner, extra, s.g);
+    const extra2 = await registerMember("extratwo");
+    await addToGuild(s.owner, extra2, s.g);
+    const pub = await seat(s.friend, s.g, s.voice);
+    const v = [
+      await seat(s.owner, s.g, s.voice),
+      await seat(s.third, s.g, s.voice),
+      await seat(extra, s.g, s.voice),
+      await seat(extra2, s.g, s.voice),
+    ];
+    await declare(pub, [cam(1000)]);
+    for (const x of v) await watch(x, s.g, s.voice, [pub, "cam"]);
+    await agePulls(s.g);
+    for (const x of v.slice(0, 2))
+      x.sock.send({ type: "voice-media", op: "rate-report", sessionId: pub.sessionId, trackName: "cam", kbps: 3000 });
+    await settle();
+    // 2 of 4 watchers is not a majority: nothing closes and the publisher keeps their descriptor.
+    expect(await pullRows(s.g)).toHaveLength(4);
+    expect(await inDo(s.g, (i) => i.sql.exec("SELECT COUNT(*) AS n FROM voice_media").one().n)).toBe(1);
+    [pub, ...v].forEach((x) => x.sock.ws.close());
+  });
+
+  it("a report from a viewer who stopped watching does not count", async () => {
+    const s = await setup();
+    await roleFor(s.owner, s.g, s.friend, "Streamer", VIDEO);
+    const pub = await seat(s.friend, s.g, s.voice);
+    const v1 = await seat(s.owner, s.g, s.voice);
+    const v2 = await seat(s.third, s.g, s.voice);
+    await declare(pub, [cam(1000)]);
+    const w1 = await watch(v1, s.g, s.voice, [pub, "cam"]);
+    await watch(v2, s.g, s.voice, [pub, "cam"]);
+    await agePulls(s.g);
+    v1.sock.send({ type: "voice-media", op: "rate-report", sessionId: pub.sessionId, trackName: "cam", kbps: 3000 });
+    await settle();
+    await tracks(v1, s.g, s.voice, "close", { tracks: [{ mid: w1.body.tracks[0].mid }] });
+    v2.sock.send({ type: "voice-media", op: "rate-report", sessionId: pub.sessionId, trackName: "cam", kbps: 3000 });
+    await settle();
+    expect(await inDo(s.g, (i) => i.sql.exec("SELECT COUNT(*) AS n FROM voice_media").one().n)).toBe(1);
+    [pub, v1, v2].forEach((x) => x.sock.ws.close());
+  });
+
   it("a report about a pull the reporter does not hold, or from the publisher, is ignored", async () => {
     const { s, pub, view, close } = await stage();
     await declare(pub, [cam(1000)]);
@@ -739,6 +814,20 @@ describe("a lying publisher", () => {
     send(pub);
     await settle();
     expect(await inDo(s.g, (i) => i.sql.exec("SELECT COUNT(*) AS n FROM voice_report").one().n)).toBe(0);
+    close();
+  });
+});
+
+describe("moderation ends running pulls", () => {
+  it("server deafen closes the viewer's pulls; server mute closes pulls of the muted person's share audio", async () => {
+    const { s, pub, view, close } = await stage();
+    await declare(pub, [cam(), { kind: "screen-audio", trackName: "sa", maxKbps: 64 }]);
+    await watch(view, s.g, s.voice, [pub, "cam"], [pub, "sa"]);
+    expect(await pullRows(s.g)).toHaveLength(2);
+    const r = await api(s.owner, "PATCH", `${base(s.g)}/voice/members/${s.third.userId}`, { srvDeafened: true });
+    expect(r.status).toBe(200);
+    expect(await pullRows(s.g)).toHaveLength(0);
+    expect(sfuClosed().some((c) => c.url.includes(view.sessionId) && c.body.force)).toBe(true);
     close();
   });
 });
@@ -876,5 +965,30 @@ describe("hostile /tracks bodies", () => {
       expect(r.status).toBeLessThan(500);
     }
     close();
+  });
+});
+
+describe("sortPulls binding", () => {
+  it("never gives two pulls with the same track name the same mid when the answer omits sessionId", async () => {
+    const { sortPulls } = await import("../guilds-voice");
+    const pulls = [
+      { sessionId: "aaaaaaaa", trackName: "cam" },
+      { sessionId: "bbbbbbbb", trackName: "cam" },
+    ];
+    const noSession = JSON.stringify({
+      tracks: [
+        { trackName: "cam", mid: "1" },
+        { trackName: "cam", mid: "2" },
+      ],
+    });
+    expect(sortPulls(noSession, pulls).bound).toEqual([]);
+    const withSession = JSON.stringify({
+      tracks: [
+        { trackName: "cam", mid: "1", sessionId: "aaaaaaaa" },
+        { trackName: "cam", mid: "2", sessionId: "bbbbbbbb" },
+      ],
+    });
+    expect(sortPulls(withSession, pulls).bound.map((b) => b.mid)).toEqual(["1", "2"]);
+    expect(sortPulls(noSession, [pulls[0]]).bound.map((b) => b.mid)).toEqual(["1"]);
   });
 });

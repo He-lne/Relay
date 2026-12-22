@@ -132,7 +132,7 @@ function buildNew(b: unknown, ownSession: string) {
  * Reads the SFU's answer to a pull (JSON, not the SDP) and sorts the requested pulls into bound (mid known) and
  * refused (errorCode). Anything unclear stays reserved: an unbound pull is still charged, which is the safe side.
  */
-function sortPulls(text: string, pulls: { sessionId: string; trackName: string }[]) {
+export function sortPulls(text: string, pulls: { sessionId: string; trackName: string }[]) {
   const bound: { sessionId: string; trackName: string; mid: string }[] = [];
   const failed: { sessionId: string; trackName: string }[] = [];
   let answer: unknown;
@@ -142,11 +142,20 @@ function sortPulls(text: string, pulls: { sessionId: string; trackName: string }
     return { bound, failed };
   }
   const list = isObj(answer) && Array.isArray(answer.tracks) ? answer.tracks : [];
+  // Each answer entry serves one pull. Without a sessionId in the entry, two pulls sharing a track name are
+  // ambiguous: leave them unbound (still charged) rather than give both the same mid (closing one would end both rows).
+  const used = new Set<unknown>();
   for (const p of pulls) {
+    const ambiguous = pulls.filter((q) => q.trackName === p.trackName).length > 1;
     const hit = list.find(
-      (t) => isObj(t) && t.trackName === p.trackName && (t.sessionId === undefined || t.sessionId === p.sessionId),
+      (t) =>
+        isObj(t) &&
+        !used.has(t) &&
+        t.trackName === p.trackName &&
+        (t.sessionId === p.sessionId || (t.sessionId === undefined && !ambiguous)),
     );
     if (!isObj(hit)) continue;
+    used.add(hit);
     if (hit.errorCode !== undefined) failed.push(p);
     else if (typeof hit.mid === "string" && MID_RE.test(hit.mid)) bound.push({ ...p, mid: hit.mid });
   }

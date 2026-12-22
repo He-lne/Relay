@@ -48,6 +48,12 @@ export const ADMISSION_S = 600;
 /** Viewer rate-reports over 1.5x the declared rate count; two distinct reporters force the stream closed. */
 const ANOMALY_FACTOR = 1.5;
 const REPORTERS_TO_CLOSE = 2;
+/** A report only counts from a viewer whose SFU pull is bound and at least this old (no drive-by reports). */
+const REPORT_MIN_PULL_AGE_MS = 5000;
+/** Reports expire: two spikes an hour apart are not a lying publisher. */
+const REPORT_TTL_MS = 10 * 60_000;
+/** A reported rate is charged at most this many times the declared rate (a viewer cannot burn the meter with a huge number). */
+const REPORT_MAX_FACTOR = 3;
 /**
  * Worst-case wire rate of one Opus stream, decimal kB/s: 64 kbps payload + about 20 kbps RTP/SRTP/UDP/IP overhead
  * = 84 kbps = 10.5 kB/s. Clients must clamp their bitrate to 64 kbps (the server cannot see it).
@@ -202,7 +208,7 @@ export class VoiceHub {
       ) WITHOUT ROWID;
       CREATE INDEX IF NOT EXISTS voice_pull_target ON voice_pull(target_session);
       CREATE TABLE IF NOT EXISTS voice_report (
-        target_session TEXT NOT NULL, track_name TEXT NOT NULL, reporter TEXT NOT NULL, kbps INTEGER NOT NULL,
+        target_session TEXT NOT NULL, track_name TEXT NOT NULL, reporter TEXT NOT NULL, kbps INTEGER NOT NULL, at INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY (target_session, track_name, reporter)
       ) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS voice_strip (user_id TEXT PRIMARY KEY, day TEXT NOT NULL) WITHOUT ROWID;
@@ -504,6 +510,21 @@ export class VoiceHub {
       h.sql.exec("UPDATE voice SET srv_muted = ?2 WHERE user_id = ?1", target, patch.srvMuted ? 1 : 0);
     if (patch.srvDeafened !== undefined)
       h.sql.exec("UPDATE voice SET srv_deafened = ?2 WHERE user_id = ?1", target, patch.srvDeafened ? 1 : 0);
+    // Moderation also ends what already flows: a deafened viewer's pulls and a muted person's audio pulls stop.
+    const stop = new Map<string, PullRow>();
+    const keep = (p: PullRow) => stop.set(`${p.viewer_session}|${p.target_session}|${p.track_name}`, p);
+    if (patch.srvDeafened)
+      for (const p of h.sql.exec("SELECT * FROM voice_pull WHERE viewer_session = ?1", r.session_id).toArray())
+        keep(p as unknown as PullRow);
+    if (patch.srvMuted)
+      for (const p of h.sql
+        .exec("SELECT * FROM voice_pull WHERE target_session = ?1 AND kind IN ('audio', 'screen-audio')", r.session_id)
+        .toArray())
+        keep(p as unknown as PullRow);
+    if (stop.size) {
+      this.accrue(r.channel_id);
+      this.dropPulls([...stop.values()], "moderated");
+    }
     this.announce(target);
     return { participant: this.toParticipant(this.row(target)!, this.selfFlags(), this.allMedia()) };
   }
@@ -897,30 +918,56 @@ export class VoiceHub {
     const pull = this.pullRow(me.session_id, sessionId, trackName);
     const d = this.mediaRow(sessionId, trackName);
     if (!pull || !d || (d.kind !== "camera" && d.kind !== "screen")) return;
+    const now = Date.now();
+    // Only a viewer whose pull is really running (bound to an SFU mid) for a few seconds can report.
+    if (pull.mid === null || now - pull.since < REPORT_MIN_PULL_AGE_MS) return;
     if (kbps <= d.maxKbps * ANOMALY_FACTOR) return;
+    const charged = Math.min(kbps, d.maxKbps * REPORT_MAX_FACTOR);
     this.accrue(me.channel_id);
     this.h.sql.exec(
       "UPDATE voice_pull SET kbps = MAX(kbps, ?4) WHERE viewer_session = ?1 AND target_session = ?2 AND track_name = ?3",
       me.session_id,
       sessionId,
       trackName,
-      kbps,
+      charged,
     );
     this.h.sql.exec(
-      "INSERT OR REPLACE INTO voice_report (target_session, track_name, reporter, kbps) VALUES (?1, ?2, ?3, ?4)",
+      "INSERT OR REPLACE INTO voice_report (target_session, track_name, reporter, kbps, at) VALUES (?1, ?2, ?3, ?4, ?5)",
       sessionId,
       trackName,
       userId,
-      kbps,
+      charged,
+      now,
     );
-    const n = this.h.sql
-      .exec(
-        "SELECT COUNT(*) AS n FROM voice_report WHERE target_session = ?1 AND track_name = ?2",
-        sessionId,
-        trackName,
+    // Framing guard: count distinct reporters that are fresh AND still hold a running pull of this track, and
+    // require them to be a strict majority of everyone watching it (colluding accounts cannot outvote honest viewers).
+    const watchers = new Set(
+      (
+        this.h.sql
+          .exec(
+            "SELECT viewer_session FROM voice_pull WHERE target_session = ?1 AND track_name = ?2 AND mid IS NOT NULL",
+            sessionId,
+            trackName,
+          )
+          .toArray() as unknown as { viewer_session: string }[]
+      ).map((x) => x.viewer_session),
+    );
+    const sessionOf = new Map(this.rows().map((v) => [v.user_id, v.session_id]));
+    const reporters = new Set(
+      (
+        this.h.sql
+          .exec(
+            "SELECT reporter FROM voice_report WHERE target_session = ?1 AND track_name = ?2 AND at > ?3",
+            sessionId,
+            trackName,
+            now - REPORT_TTL_MS,
+          )
+          .toArray() as unknown as { reporter: string }[]
       )
-      .one().n as number;
-    if (n < REPORTERS_TO_CLOSE) return;
+        .filter((x) => watchers.has(sessionOf.get(x.reporter) ?? ""))
+        .map((x) => x.reporter),
+    );
+    if (reporters.size < REPORTERS_TO_CLOSE || reporters.size * 2 <= watchers.size) return;
     const pub = this.rows().find((v) => v.session_id === sessionId);
     if (!pub) return;
     for (const m of this.mediaOf(sessionId)) this.removeMedia(sessionId, m.trackName, pub.channel_id, "anomaly");
