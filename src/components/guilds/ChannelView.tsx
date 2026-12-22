@@ -1,3 +1,4 @@
+import { settingsStore } from "../../lib/settingsStore";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { can, P } from "../../../shared/permissions";
 import { intlLocale, useDynamicT } from "../../i18n/core";
@@ -52,7 +53,9 @@ const MessageRow = memo(function MessageRow({
         ) : (
           <p className="text-sm break-words whitespace-pre-wrap text-zinc-800 dark:text-zinc-200">
             {m.text}
-            {m.editedAt !== null && <span className="ms-1 text-xs text-zinc-500 dark:text-zinc-400">{edited}</span>}
+            {m.editedAt !== null && edited && (
+              <span className="ms-1 text-xs text-zinc-500 dark:text-zinc-400">{edited}</span>
+            )}
           </p>
         )}
       </div>
@@ -203,7 +206,7 @@ export function ChannelView({ onBack }: { onBack: () => void }) {
   }
 
   const cantDecrypt = t("guild.chan.cantDecrypt");
-  const edited = t("guild.chan.edited");
+  const edited = settingsStore().resolved().showEditedMarker?.value === false ? "" : t("guild.chan.edited");
   const todayKey = dayKey(Date.now());
   const yesterdayKey = dayKey(Date.now() - 86400000);
   const dayLabel = (ts: number) => {

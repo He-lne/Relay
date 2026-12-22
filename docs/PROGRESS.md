@@ -7,7 +7,7 @@ Agents editing the same files must not run together; e2e needs E2E_PORT and --wo
 
 ## Next step
 
-Phase 3 (Discord structure, docs/MASTER_PLAN.md section 4): write docs/PHASE3_PLAN.md (roles/permission bitfield evaluated in the Guild DO, categories, invites replacing add-by-username, server rail UI, channel tree, member list), run cf-free-tier-auditor, build. Phase 2 DONE (backend only; commits through 4ce8ac4 plus review fixes).
+Phase 4 (messaging: threads, mentions, markdown, emoji, search, reactions; docs/MASTER_PLAN.md section 5): write docs/PHASE4_PLAN.md, run cf-free-tier-auditor, build, gates. Phase 3 DONE (client lib src/lib/guilds, UI src/components/guilds lazy chunk, e2e/guilds.spec.ts). Deferred to Phase 8: seal poisoning, rotation triggers on role edits, invite revoke policy, defaultNotifyLevel/slowMode/jumpToFirstUnread settings. Deferred to Phase 10: split dialogs.tsx into lazy chunks.
 
 ## Log
 
@@ -15,3 +15,4 @@ Phase 3 (Discord structure, docs/MASTER_PLAN.md section 4): write docs/PHASE3_PL
 - Known leftovers (logged, not blocking): ~60 light-mode text-zinc-400 icon/timestamp usages outside settings; English literals remain in ChatLayout/CallScreen/ChatInfo/admin (translate in later phases as touched); owner can read plaintext of non-secret chats until Phase 2 removes it.
 - 2026-12-22: Phase 1 slices done; fixed string-pack race (registerStrings) and passkey form focus loss.
 - 2026-12-22: Phase 2 DONE: Guild DO, R2 chunked encrypted media, export/delete, usage meter + hard budget stop, photo quality setting; reviews fixed (see DECISIONS).
+- 2026-12-22: Phase 3 DONE: roles/permissions/overrides, categories, sealed+signed channel keys with rotation, invites/bans/rules, TOFU pins, servers UI (en/ar/fr), reviews fixed. Main JS 463.4 kB / 135.3 kB gzip.

@@ -278,6 +278,13 @@ const fr: Record<string, string> = {
   "settings.maintenance.help": "Bloque tout le monde sauf le propriétaire pendant que vous travaillez sur l'app.",
   "settings.sessionLifetimeDays.label": "Rester connecté pendant",
   "settings.sessionLifetimeDays.help": "Nombre de jours avant de devoir vous reconnecter sur ce compte (1 à 90).",
+  "settings.showEditedMarker.label": "Afficher « modifié » sur les messages de serveur",
+  "settings.showEditedMarker.help": "Signale les messages de serveur modifiés après leur envoi.",
+  "settings.quickSwitcherKey.label": "Raccourci du sélecteur de salon",
+  "settings.quickSwitcherKey.help":
+    "La touche utilisée avec Ctrl ou Cmd pour passer d'un salon à l'autre dans les serveurs.",
+  "settings.quickSwitcherKey.option.k": "K",
+  "settings.quickSwitcherKey.option.p": "P",
   "settings.uploadQuality.label": "Qualité des photos",
   "settings.uploadQuality.help":
     "Niveau de compression des photos avant l’envoi. Plus bas, c’est plus léger et plus rapide ; les métadonnées comme la position sont toujours supprimées.",

@@ -4,6 +4,9 @@ import { finishSignup, PASSWORD } from "./auth";
 const uid = () => Math.random().toString(36).slice(2, 8);
 
 test("create a server, send an encrypted message, see it after reload", async ({ page }) => {
+  await page.context().setExtraHTTPHeaders({
+    "CF-Connecting-IP": `10.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}.11`,
+  });
   await page.goto("/");
   await page.getByRole("button", { name: "Sign up" }).first().click();
   await page.getByLabel("Username").fill(`srv_${uid()}`);

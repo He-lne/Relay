@@ -33,6 +33,7 @@
 - Client re-encodes photos through a canvas (strips EXIF/GPS, keeps orientation); small GIFs are sent untouched.
 
 ## Phase 3 review (deferred, accepted for now)
+
 - Seal poisoning: seals are insert-only and opaque to the server, so a malicious member can upload a garbage seal for a keyless joiner or rotate with garbage seals (once a minute max). Mitigation: kick the member. Fix later: client key-confirmation or a rotate permission (Phase 8).
 - Rotation after kick/ban/permission change is client-driven; if no client rotates, the removed member keeps only old-epoch keys and has no API or socket access. Role edits do not yet return rotationNeeded (Phase 8).
 - Any member with `invite` can revoke any invite (Discord restricts to creator or manageServer). Phase 8.

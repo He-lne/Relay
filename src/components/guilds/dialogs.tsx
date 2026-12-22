@@ -527,13 +527,27 @@ export function GuildSettingsDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Sheet title={t("guild.manage.settings.title")} onClose={onClose} wide>
-      <div role="tablist" aria-label={t("guild.manage.settings.title")} className="mb-4 flex gap-1 overflow-x-auto">
+      <div
+        role="tablist"
+        aria-label={t("guild.manage.settings.title")}
+        className="mb-4 flex flex-wrap gap-1"
+        onKeyDown={(e) => {
+          const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+          if (!d) return;
+          const rtl = getComputedStyle(e.currentTarget).direction === "rtl" ? -1 : 1;
+          const next = tabs[(tabs.indexOf(active) + d * rtl + tabs.length) % tabs.length];
+          setTab(next);
+          e.preventDefault();
+          document.getElementById(`gm-tab-${next}`)?.focus();
+        }}
+      >
         {tabs.map((id) => (
           <button
             key={id}
             role="tab"
             id={`gm-tab-${id}`}
             aria-selected={active === id}
+            tabIndex={active === id ? 0 : -1}
             aria-controls="gm-panel"
             onClick={() => setTab(id)}
             className={`min-h-11 shrink-0 rounded-xl px-4 text-sm font-medium transition ${

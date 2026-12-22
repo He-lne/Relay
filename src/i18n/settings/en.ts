@@ -283,6 +283,12 @@ const en: Record<string, string> = {
   "settings.maintenance.help": "Blocks everyone except the owner while you work on the app.",
   "settings.sessionLifetimeDays.label": "Stay signed in for",
   "settings.sessionLifetimeDays.help": "Days before you must sign in again on this account (1 to 90).",
+  "settings.showEditedMarker.label": "Show “edited” on server messages",
+  "settings.showEditedMarker.help": "Marks server messages that were changed after they were sent.",
+  "settings.quickSwitcherKey.label": "Channel switcher shortcut",
+  "settings.quickSwitcherKey.help": "The key used with Ctrl or Cmd to jump between channels in servers.",
+  "settings.quickSwitcherKey.option.k": "K",
+  "settings.quickSwitcherKey.option.p": "P",
   "settings.uploadQuality.label": "Photo quality",
   "settings.uploadQuality.help":
     "How much photos are compressed before they upload. Lower is smaller and faster; metadata such as location is always removed.",

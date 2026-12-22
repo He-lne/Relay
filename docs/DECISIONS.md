@@ -40,5 +40,7 @@
 - Accepted for now: owner can add a member by username without consent (replaced by invites in Phase 3); typing events are unvalidated and not socket-capped; finished uploads have no expiry and are not linked to messages (the server only sees ciphertext; Phase 4 adds per-guild retention); the RPC error wrapper stays (keeps 4xx out of the DO error metrics).
 
 ## Phase 3 review decisions
+
 - Deferred the seal-poisoning, rotation-trigger and invite-revoke-policy items to Phase 8 (moderation): they need product-level rules, and the exposure is limited to members the owner can already kick.
 - Splitting dialogs.tsx (55 kB of the 77 kB GuildShell chunk) into lazy chunks is deferred to Phase 10 bundle work; the main bundle is unaffected.
+- Slice G shipped `showEditedMarker` and `quickSwitcherKey` (wired, en/ar/fr). `rulesText` is the server-side rules field edited in server settings (no per-user entry needed). `defaultNotifyLevel`, `slowMode` and `jumpToFirstUnread` are deferred to Phase 4/8, where mentions, notification levels and moderation rules give them behaviour; registering them without behaviour would be dead settings.

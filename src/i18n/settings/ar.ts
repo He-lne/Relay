@@ -278,6 +278,12 @@ const ar: Record<string, string> = {
   "settings.maintenance.help": "يمنع الجميع عدا المالك أثناء عملك على التطبيق.",
   "settings.sessionLifetimeDays.label": "البقاء مسجلًا لمدة",
   "settings.sessionLifetimeDays.help": "عدد الأيام قبل أن تضطر لتسجيل الدخول مجددًا على هذا الحساب (من 1 إلى 90).",
+  "settings.showEditedMarker.label": "إظهار «معدّلة» على رسائل الخوادم",
+  "settings.showEditedMarker.help": "يشير إلى رسائل الخوادم التي عُدّلت بعد إرسالها.",
+  "settings.quickSwitcherKey.label": "اختصار مبدّل القنوات",
+  "settings.quickSwitcherKey.help": "المفتاح المستخدم مع Ctrl أو Cmd للتنقل بين القنوات في الخوادم.",
+  "settings.quickSwitcherKey.option.k": "K",
+  "settings.quickSwitcherKey.option.p": "P",
   "settings.uploadQuality.label": "جودة الصور",
   "settings.uploadQuality.help":
     "مقدار ضغط الصور قبل رفعها. الأقل أصغر وأسرع؛ وتُحذف البيانات الوصفية مثل الموقع دائمًا.",

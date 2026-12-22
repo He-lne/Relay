@@ -1,3 +1,4 @@
+import { settingsStore } from "../../lib/settingsStore";
 import { useCallback, useEffect, useState } from "react";
 import { useDynamicT } from "../../i18n/core";
 import { initGuilds, leaveGuild, openChannel, openGuild, resetGuilds, useGuilds } from "../../lib/guilds/guildStore";
@@ -14,7 +15,7 @@ import { GuildQuickSwitcher } from "./GuildQuickSwitcher";
 import { GuildRail } from "./GuildRail";
 import { MemberPanel } from "./MemberPanel";
 import { useDialog } from "../useDialog";
-import { PlusIcon, Spinner, UserPlusIcon, XIcon } from "../ui";
+import { PlusIcon, Spinner, UserPlusIcon } from "../ui";
 
 type Dlg =
   | { k: "create" }
@@ -66,7 +67,10 @@ export function GuildShell({
   // Ctrl/Cmd+K: jump to a channel.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        e.key.toLowerCase() === (settingsStore().resolved().quickSwitcherKey?.value ?? "k")
+      ) {
         e.preventDefault();
         setDlg((d) => (d?.k === "switcher" ? null : d ? d : structure ? { k: "switcher" } : d));
       }
@@ -139,21 +143,11 @@ export function GuildShell({
       </main>
 
       {members && activeGuild && (
-        <aside
-          aria-label={t("guild.shell.members")}
-          className="safe-top fixed inset-0 z-30 flex flex-col bg-white lg:static lg:z-auto lg:w-64 lg:shrink-0 lg:border-s lg:border-zinc-200 dark:bg-zinc-900 lg:dark:border-zinc-800"
-        >
-          <button
-            onClick={() => setMembers(false)}
-            aria-label={t("guild.shell.hideMembers")}
-            className="m-2 inline-flex size-11 items-center justify-center self-end rounded-lg hover:bg-zinc-100 lg:hidden dark:hover:bg-zinc-800"
-          >
-            <XIcon className="size-5" />
-          </button>
+        <div className="safe-top fixed inset-0 z-30 flex flex-col bg-white lg:static lg:z-auto lg:w-64 lg:shrink-0 lg:border-s lg:border-zinc-200 dark:bg-zinc-900 lg:dark:border-zinc-800">
           <div className="min-h-0 flex-1 overflow-y-auto">
             <MemberPanel onClose={() => setMembers(false)} />
           </div>
-        </aside>
+        </div>
       )}
 
       {dlg?.k === "create" && <CreateGuildDialog onClose={close} onCreated={entered} />}
