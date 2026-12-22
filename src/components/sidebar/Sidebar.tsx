@@ -284,6 +284,16 @@ export function Sidebar({
         </div>
         {callPill}
         <div className={`flex items-center ${callPill ? "max-sm:hidden" : ""}`}>
+          {onOpenServers && (
+            <button
+              onClick={onOpenServers}
+              className={iconButton}
+              title={t("sidebar.menu.servers")}
+              aria-label={t("sidebar.menu.servers")}
+            >
+              <GlobeIcon className="size-5" />
+            </button>
+          )}
           <button
             onClick={(e) => {
               const r = e.currentTarget.getBoundingClientRect();
@@ -308,16 +318,6 @@ export function Sidebar({
                     hint: t("sidebar.menu.findHint"),
                     onClick: () => searchRef.current?.focus(),
                   },
-                  ...(onOpenServers
-                    ? [
-                        {
-                          icon: <GlobeIcon />,
-                          label: t("sidebar.menu.servers"),
-                          hint: t("sidebar.menu.serversHint"),
-                          onClick: onOpenServers,
-                        },
-                      ]
-                    : []),
                 ],
               });
             }}

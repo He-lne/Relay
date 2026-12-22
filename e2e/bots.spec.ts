@@ -44,8 +44,7 @@ async function showChannel(p: Page) {
   await expect(composer).toBeVisible({ timeout: 20_000 });
 }
 async function createServer(p: Page) {
-  await p.getByRole("button", { name: "New chat" }).click();
-  await p.getByRole("menuitem", { name: /Servers/ }).click();
+  await p.getByRole("button", { name: "Servers", exact: true }).click();
   await p.getByRole("button", { name: "Add a server" }).first().click();
   await p.getByLabel(/name/i).first().fill("Bot Server");
   await p
@@ -102,8 +101,7 @@ test("a webhook posts a labelled plaintext message and a bot answers a slash com
   await new Promise<void>((res, rej) => (ws.once("open", () => res()), ws.once("error", rej)));
   try {
     await owner.reload();
-    await owner.getByRole("button", { name: "New chat" }).click();
-    await owner.getByRole("menuitem", { name: /Servers/ }).click();
+    await owner.getByRole("button", { name: "Servers", exact: true }).click();
     await showChannel(owner);
     const composer = composerOf(owner);
     await composer.fill("/pi");

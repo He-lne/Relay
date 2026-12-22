@@ -43,13 +43,11 @@ async function showChannel(p: Page) {
   await expect(composer).toBeVisible({ timeout: 20_000 });
 }
 async function enterGeneral(p: Page) {
-  await p.getByRole("button", { name: "New chat" }).click();
-  await p.getByRole("menuitem", { name: /Servers/ }).click();
+  await p.getByRole("button", { name: "Servers", exact: true }).click();
   await showChannel(p);
 }
 async function createServer(p: Page) {
-  await p.getByRole("button", { name: "New chat" }).click();
-  await p.getByRole("menuitem", { name: /Servers/ }).click();
+  await p.getByRole("button", { name: "Servers", exact: true }).click();
   await p.getByRole("button", { name: "Add a server" }).first().click();
   await p.getByLabel(/name/i).first().fill("Rules Server");
   await p

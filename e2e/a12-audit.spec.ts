@@ -238,8 +238,7 @@ test("a12 audit", async ({ page, playwright, baseURL }, info) => {
       await step(
         async () => {
           await page.goto("/");
-          await page.getByRole("button", { name: "New chat" }).click();
-          await page.getByRole("menuitem", { name: /Servers/ }).click();
+          await page.getByRole("button", { name: "Servers", exact: true }).click();
           await page.getByRole("button", { name: "Add a server" }).first().click();
           await page.getByLabel(/name/i).first().fill("A12 Server");
           await page

@@ -30,8 +30,7 @@ test("an Arabic moderation dialog mirrors and a long message never overflows it"
   await finishSignup(page);
   await expect(page.getByLabel("Search chats and people")).toBeVisible();
 
-  await page.getByRole("button", { name: "New chat" }).click();
-  await page.getByRole("menuitem", { name: /Servers/ }).click();
+  await page.getByRole("button", { name: "Servers", exact: true }).click();
   await page.getByRole("button", { name: "Add a server" }).first().click();
   await page.getByLabel(/name/i).first().fill("RTL Server");
   await page

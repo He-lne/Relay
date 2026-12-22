@@ -14,8 +14,7 @@ test("create a server, send an encrypted message, see it after reload", async ({
   await page.getByRole("button", { name: "Create account" }).click();
   await finishSignup(page);
 
-  await page.getByRole("button", { name: "New chat" }).click();
-  await page.getByRole("menuitem", { name: /Servers/ }).click();
+  await page.getByRole("button", { name: "Servers", exact: true }).click();
   await page.getByRole("button", { name: "Add a server" }).first().click();
   await page.getByLabel(/name/i).first().fill("Test Server");
   await page
@@ -55,8 +54,7 @@ test("markdown, reply, pin and search work in a channel", async ({ page }) => {
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Create account" }).click();
   await finishSignup(page);
-  await page.getByRole("button", { name: "New chat" }).click();
-  await page.getByRole("menuitem", { name: /Servers/ }).click();
+  await page.getByRole("button", { name: "Servers", exact: true }).click();
   await page.getByRole("button", { name: "Add a server" }).first().click();
   await page.getByLabel(/name/i).first().fill("MD Server");
   await page

@@ -16,8 +16,7 @@ async function inChannel(page: Page, tag: string) {
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Create account" }).click();
   await finishSignup(page);
-  await page.getByRole("button", { name: "New chat" }).click();
-  await page.getByRole("menuitem", { name: /Servers/ }).click();
+  await page.getByRole("button", { name: "Servers", exact: true }).click();
   await page.getByRole("button", { name: "Add a server" }).first().click();
   await page.getByLabel(/name/i).first().fill("Offline Server");
   await page

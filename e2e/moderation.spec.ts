@@ -38,8 +38,7 @@ const composerOf = (p: Page) => p.getByRole("combobox", { name: "Message #genera
 
 /** Servers area, first server, #general open (on a phone the channel list comes first). */
 async function enterGeneral(p: Page) {
-  await p.getByRole("button", { name: "New chat" }).click();
-  await p.getByRole("menuitem", { name: /Servers/ }).click();
+  await p.getByRole("button", { name: "Servers", exact: true }).click();
   await showChannel(p);
 }
 async function showChannel(p: Page) {
@@ -51,8 +50,7 @@ async function showChannel(p: Page) {
 }
 
 async function createServer(p: Page) {
-  await p.getByRole("button", { name: "New chat" }).click();
-  await p.getByRole("menuitem", { name: /Servers/ }).click();
+  await p.getByRole("button", { name: "Servers", exact: true }).click();
   await p.getByRole("button", { name: "Add a server" }).first().click();
   await p.getByLabel(/name/i).first().fill("Mod Server");
   await p
