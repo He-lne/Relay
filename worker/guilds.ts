@@ -1,65 +1,77 @@
 import { HttpError, json } from "./http";
 import { rateLimit, requireUser } from "./auth";
-import { GUILD_ERROR, MEDIA_LIMITS } from "./guild";
+import { MEDIA_LIMITS } from "./guild";
+import { bool, int, object, oneOf, optional, readBody, string, array, uuid } from "./schema";
+import { CHANNEL_TYPES } from "./guild";
 import type { Env } from "./env";
-import { int, object, optional, readBody, string } from "./schema";
+import { call, forgetMember, guildStub, ID, MAX_GUILDS_PER_USER, requireMember, verifiedSeals } from "./guilds-core";
+import { routeMembers } from "./guilds-members";
 
-const ID = "([0-9a-f-]{36})";
+export { forgetMember, MAX_GUILDS_PER_USER };
+
 const NUM = "([0-9]{1,15})";
+const GUILD_RE = new RegExp(`^/api/guilds/${ID}(/.*)?$`);
+const MEDIA_RE = new RegExp(`^/media(?:/${ID}(?:/(complete|[0-9]{1,3}))?)?$`);
+const CHANNEL_RE = new RegExp(`^/channels/${ID}(/.*)?$`);
+const MESSAGE_RE = new RegExp(`^/messages/${NUM}(/reactions)?$`);
+const ROLE_RE = new RegExp(`^/roles/${ID}$`);
 
-const guildStub = (env: Env, id: string) => env.GUILD.get(env.GUILD.idFromName(id));
-
-/** Membership is a hot read (every request); positive answers are cached in the isolate for 15 s (a removed member loses access within that window; other isolates keep their own entry). */
-const memberCache = new Map<string, number>();
-const MEMBER_TTL = 15_000;
-export const forgetMember = (guildId: string, userId: string) => memberCache.delete(`${guildId}:${userId}`);
-
-/** The Worker's check before any Durable Object is touched. 404 when the person is not in the guild. */
-async function requireMember(env: Env, guildId: string, userId: string): Promise<void> {
-  const key = `${guildId}:${userId}`;
-  const hit = memberCache.get(key);
-  if (hit && hit > Date.now()) return;
-  const row = await env.DB.prepare("SELECT 1 AS ok FROM guild_members WHERE guild_id = ?1 AND user_id = ?2")
-    .bind(guildId, userId)
-    .first();
-  if (!row) throw new HttpError(404, "Not found.");
-  if (memberCache.size > 5000) memberCache.clear();
-  memberCache.set(key, Date.now() + MEMBER_TTL);
-}
-
-async function requireOwner(env: Env, guildId: string, userId: string): Promise<void> {
-  await requireMember(env, guildId, userId);
-  const g = await env.DB.prepare("SELECT owner_id FROM guilds WHERE id = ?1")
-    .bind(guildId)
-    .first<{ owner_id: string }>();
-  if (!g) throw new HttpError(404, "Not found.");
-  if (g.owner_id !== userId) throw new HttpError(403, "Only the server owner can do that.");
-}
-
-/** Unwraps the Guild's error marker (see GUILD_ERROR in guild.ts) into an HttpError. */
-async function call<T>(fn: () => Promise<T> | T): Promise<T> {
-  const result = (await fn()) as unknown;
-  const err = (result as Record<string, unknown> | null)?.[GUILD_ERROR];
-  if (Array.isArray(err)) throw new HttpError(err[0] as number, err[1] as string);
-  return result as T;
-}
-
-const createGuildBody = object({ name: string(40, { min: 1 }) });
+const sealRule = object({
+  recipient: uuid,
+  sealed: string(4000, { raw: true, min: 1 }),
+  sig: string(200, { raw: true, min: 1 }),
+});
+const sealsRule = array(sealRule, 100);
+const channelBody = object({
+  id: uuid,
+  name: string(40, { min: 1 }),
+  type: oneOf(CHANNEL_TYPES),
+  categoryId: optional(uuid),
+  topic: optional(string(200, { raw: true })),
+  isPrivate: optional(bool()),
+  seals: sealsRule,
+});
+const createGuildBody = object({ id: uuid, name: string(40, { min: 1 }), channel: channelBody });
 const nameBody = object({ name: string(40, { min: 1 }) });
-const memberBody = object({ username: string(64, { min: 1 }) });
+const patchChannelBody = object({
+  name: optional(string(40, { min: 1 })),
+  topic: optional(string(200, { raw: true })),
+  categoryId: optional(uuid),
+  position: optional(int(0, 1000)),
+});
 const sendBody = object({
   body: string(32_100, { raw: true, min: 1 }),
+  epoch: int(1, 1_000_000),
+  clientId: string(64, { min: 8 }),
   replyTo: optional(int(1, Number.MAX_SAFE_INTEGER)),
 });
-const editBody = object({ body: string(32_100, { raw: true, min: 1 }) });
+const editBody = object({ body: string(32_100, { raw: true, min: 1 }), epoch: int(1, 1_000_000) });
 const reactBody = object({ emoji: string(16, { min: 1 }) });
 const reserveBody = object({ size: int(1, MEDIA_LIMITS.fileBytes * 2), chunks: int(1, 100) });
 const readBody_ = object({ messageId: int(1, Number.MAX_SAFE_INTEGER) });
+const roleBody = object({
+  name: string(32, { min: 1 }),
+  color: optional(string(7, { pattern: /^#[0-9a-fA-F]{6}$/ })),
+  perms: int(0, 2 ** 21),
+});
+const rolePatch = object({
+  name: optional(string(32, { min: 1 })),
+  color: optional(string(7, { pattern: /^#[0-9a-fA-F]{6}$/ })),
+  perms: optional(int(0, 2 ** 21)),
+});
+const overrideBody = object({
+  kind: oneOf(["role", "user"] as const),
+  target: string(36, { min: 1, pattern: /^[0-9a-f-]{36}$|^everyone$/ }),
+  allow: optional(int(0, 2 ** 21)),
+  deny: optional(int(0, 2 ** 21)),
+  clear: optional(bool()),
+});
+const putKeysBody = object({ epoch: int(1, 1_000_000), seals: sealsRule });
+const rotateBody = object({ expectedEpoch: int(1, 1_000_000), seals: sealsRule });
 
 export async function routeGuilds(request: Request, env: Env, url: URL): Promise<Response | null> {
   const p = url.pathname;
   const m = request.method;
-  let match: RegExpMatchArray | null;
   if (!p.startsWith("/api/guilds")) return null;
   const me = await requireUser(request, env);
 
@@ -73,7 +85,7 @@ export async function routeGuilds(request: Request, env: Env, url: URL): Promise
     return json({ guilds: rows.results });
   }
   if (p === "/api/guilds" && m === "POST") {
-    const body = await readBody(request, createGuildBody);
+    const body = await readBody(request, createGuildBody, 40_000);
     const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM guilds WHERE owner_id = ?1")
       .bind(me.id)
       .first<{ n: number }>();
@@ -83,9 +95,21 @@ export async function routeGuilds(request: Request, env: Env, url: URL): Promise
       .first<{ n: number }>();
     if ((joined?.n ?? 0) >= MAX_GUILDS_PER_USER) throw new HttpError(400, "You are in the maximum number of servers.");
     await rateLimit(env, `guild-create:${me.id}`, 10, 60 * 60_000);
-    const id = crypto.randomUUID();
+    const id = body.id;
     const now = Date.now();
-    await call(() => guildStub(env, id).init(id, "general"));
+    const c = body.channel;
+    const seals = await verifiedSeals(env, id, c.id, 1, me.id, c.seals);
+    await call(() =>
+      guildStub(env, id).init(id, me.id, {
+        id: c.id,
+        name: c.name,
+        type: c.type,
+        categoryId: null,
+        topic: c.topic ?? "",
+        isPrivate: false,
+        seals,
+      }),
+    );
     await env.DB.batch([
       env.DB.prepare("INSERT INTO guilds (id, name, owner_id, created_at) VALUES (?1, ?2, ?3, ?4)").bind(
         id,
@@ -102,28 +126,13 @@ export async function routeGuilds(request: Request, env: Env, url: URL): Promise
     return json({ guild: { id, name: body.name, ownerId: me.id } }, 201);
   }
 
-  if (!(match = p.match(new RegExp(`^/api/guilds/${ID}(/.*)?$`)))) throw new HttpError(404, "Not found.");
+  const members = await routeMembers(request, env, url, me);
+  if (members) return members;
+
+  const match = p.match(GUILD_RE);
+  if (!match) throw new HttpError(404, "Not found.");
   const guildId = match[1];
   const rest = match[2] ?? "";
-
-  if (rest === "/members" && m === "POST") {
-    await requireOwner(env, guildId, me.id);
-    await rateLimit(env, `guild-add:${me.id}`, 30, 15 * 60_000);
-    const body = await readBody(request, memberBody);
-    const user = await env.DB.prepare("SELECT id FROM users WHERE username = ?1")
-      .bind(body.username)
-      .first<{ id: string }>();
-    if (!user) throw new HttpError(404, "No one has that username.");
-    const there = await env.DB.prepare("SELECT COUNT(*) AS n FROM guild_members WHERE user_id = ?1")
-      .bind(user.id)
-      .first<{ n: number }>();
-    if ((there?.n ?? 0) >= MAX_GUILDS_PER_USER)
-      throw new HttpError(400, "That person is in the maximum number of servers.");
-    await env.DB.prepare("INSERT OR IGNORE INTO guild_members (guild_id, user_id, joined_at) VALUES (?1, ?2, ?3)")
-      .bind(guildId, user.id, Date.now())
-      .run();
-    return json({ ok: true });
-  }
 
   if (rest === "/ws" && m === "GET") {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket")
@@ -135,10 +144,57 @@ export async function routeGuilds(request: Request, env: Env, url: URL): Promise
     return guildStub(env, guildId).fetch(forwarded);
   }
 
-  const media = rest.match(new RegExp(`^/media(?:/${ID}(?:/(complete|[0-9]{1,3}))?)?$`));
+  await requireMember(env, guildId, me.id);
+  const stub = guildStub(env, guildId);
+
+  if (rest === "/structure" && m === "GET") return json({ structure: await call(() => stub.structure(me.id)) });
+
+  // ---- roles ----
+  if (rest === "/roles" && m === "POST") {
+    const b = await readBody(request, roleBody);
+    return json(
+      { role: await call(() => stub.createRole(me.id, { name: b.name, color: b.color ?? null, perms: b.perms })) },
+      201,
+    );
+  }
+  const roleMatch = rest.match(ROLE_RE);
+  if (roleMatch && m === "PATCH") {
+    const b = await readBody(request, rolePatch);
+    await call(() => stub.editRole(me.id, roleMatch[1], b));
+    return json({ ok: true });
+  }
+  if (roleMatch && m === "DELETE") {
+    await call(() => stub.deleteRole(me.id, roleMatch[1]));
+    return json({ ok: true });
+  }
+
+  // ---- categories, channels ----
+  if (rest === "/categories" && m === "POST") {
+    const b = await readBody(request, nameBody);
+    return json({ category: await call(() => stub.createCategory(me.id, b.name)) }, 201);
+  }
+  if (rest === "/channels") {
+    if (m === "GET") return json({ channels: await call(() => stub.listChannels(me.id)) });
+    if (m === "POST") {
+      const b = await readBody(request, channelBody, 40_000);
+      const seals = await verifiedSeals(env, guildId, b.id, 1, me.id, b.seals);
+      const channel = await call(() =>
+        stub.createChannel(me.id, {
+          id: b.id,
+          name: b.name,
+          type: b.type,
+          categoryId: b.categoryId ?? null,
+          topic: b.topic ?? "",
+          isPrivate: b.isPrivate ?? false,
+          seals,
+        }),
+      );
+      return json({ channel }, 201);
+    }
+  }
+
+  const media = rest.match(MEDIA_RE);
   if (media) {
-    await requireMember(env, guildId, me.id);
-    const stub = guildStub(env, guildId);
     const [, uploadId, part] = media;
     if (!uploadId && m === "POST") {
       await rateLimit(env, `media-init:${me.id}`, 60, 15 * 60_000);
@@ -185,31 +241,27 @@ export async function routeGuilds(request: Request, env: Env, url: URL): Promise
     throw new HttpError(404, "Not found.");
   }
 
-  if (rest === "/channels") {
-    if (m === "GET") {
-      await requireMember(env, guildId, me.id);
-      return json({ channels: await call(() => guildStub(env, guildId).listChannels(me.id)) });
-    }
-    if (m === "POST") {
-      await requireOwner(env, guildId, me.id);
-      const body = await readBody(request, nameBody);
-      return json({ channel: await call(() => guildStub(env, guildId).createChannel(body.name)) }, 201);
-    }
-  }
-
-  const ch = rest.match(new RegExp(`^/channels/${ID}(/.*)$`));
+  const ch = rest.match(CHANNEL_RE);
   if (ch) {
     const channelId = ch[1];
-    const sub = ch[2];
-    await requireMember(env, guildId, me.id);
-    const stub = guildStub(env, guildId);
+    const sub = ch[2] ?? "";
 
+    if (sub === "" && m === "PATCH") {
+      const b = await readBody(request, patchChannelBody);
+      await call(() => stub.editChannel(me.id, channelId, b));
+      return json({ ok: true });
+    }
+    if (sub === "" && m === "DELETE") {
+      await call(() => stub.deleteChannel(me.id, channelId));
+      return json({ ok: true });
+    }
     if (sub === "/messages" && m === "GET") {
       const before = url.searchParams.get("before");
       const limit = Number(url.searchParams.get("limit") ?? 50);
       return json({
         messages: await call(() =>
           stub.list(
+            me.id,
             channelId,
             before && /^\d{1,15}$/.test(before) ? Number(before) : null,
             Number.isFinite(limit) ? limit : 50,
@@ -218,23 +270,58 @@ export async function routeGuilds(request: Request, env: Env, url: URL): Promise
       });
     }
     if (sub === "/messages" && m === "POST") {
-      const body = await readBody(request, sendBody, 33_000);
-      return json({ message: await call(() => stub.send(me.id, channelId, body.body, body.replyTo ?? null)) }, 201);
+      const b = await readBody(request, sendBody, 33_500);
+      return json(
+        {
+          message: await call(() =>
+            stub.send(me.id, channelId, {
+              body: b.body,
+              epoch: b.epoch,
+              clientId: b.clientId,
+              replyTo: b.replyTo ?? null,
+            }),
+          ),
+        },
+        201,
+      );
     }
     if (sub === "/read" && m === "POST") {
-      const body = await readBody(request, readBody_);
-      return json({ lastReadId: await call(() => stub.markRead(me.id, channelId, body.messageId)) });
+      const b = await readBody(request, readBody_);
+      return json({ lastReadId: await call(() => stub.markRead(me.id, channelId, b.messageId)) });
     }
-    const one = sub.match(new RegExp(`^/messages/${NUM}(/reactions)?$`));
+    if (sub === "/keys" && m === "GET") return json(await call(() => stub.getKeys(me.id, channelId)));
+    if (sub === "/keyless" && m === "GET") return json({ users: await call(() => stub.keyless(me.id, channelId)) });
+    if (sub === "/keys" && m === "POST") {
+      const b = await readBody(request, putKeysBody, 100_000);
+      await rateLimit(env, `guild-keys:${me.id}`, 60, 15 * 60_000);
+      const seals = await verifiedSeals(env, guildId, channelId, b.epoch, me.id, b.seals);
+      return json({ inserted: await call(() => stub.putSeals(me.id, channelId, b.epoch, seals)) });
+    }
+    if (sub === "/rotate" && m === "POST") {
+      const b = await readBody(request, rotateBody, 100_000);
+      await rateLimit(env, `guild-rotate:${me.id}`, 30, 15 * 60_000);
+      const seals = await verifiedSeals(env, guildId, channelId, b.expectedEpoch + 1, me.id, b.seals);
+      return json(await call(() => stub.rotate(me.id, channelId, b.expectedEpoch, seals)));
+    }
+    if (sub === "/overrides" && m === "GET")
+      return json({ overrides: await call(() => stub.overrides(me.id, channelId)) });
+    if (sub === "/overrides" && m === "PUT") {
+      const b = await readBody(request, overrideBody);
+      const arg = b.clear
+        ? { kind: b.kind, target: b.target, clear: true as const }
+        : { kind: b.kind, target: b.target, allow: b.allow ?? 0, deny: b.deny ?? 0 };
+      return json(await call(() => stub.setOverride(me.id, channelId, arg)));
+    }
+    const one = sub.match(MESSAGE_RE);
     if (one) {
       const id = Number(one[1]);
       if (one[2] && m === "POST") {
-        const body = await readBody(request, reactBody);
-        return json({ reactions: await call(() => stub.react(me.id, channelId, id, body.emoji)) });
+        const b = await readBody(request, reactBody);
+        return json({ reactions: await call(() => stub.react(me.id, channelId, id, b.emoji)) });
       }
       if (!one[2] && m === "PATCH") {
-        const body = await readBody(request, editBody, 33_000);
-        return json({ message: await call(() => stub.edit(me.id, channelId, id, body.body)) });
+        const b = await readBody(request, editBody, 33_500);
+        return json({ message: await call(() => stub.edit(me.id, channelId, id, b)) });
       }
       if (!one[2] && m === "DELETE") {
         await call(() => stub.remove(me.id, channelId, id));
@@ -244,9 +331,6 @@ export async function routeGuilds(request: Request, env: Env, url: URL): Promise
   }
   throw new HttpError(404, "Not found.");
 }
-
-/** Most servers one person can be in. Keeps account deletion and export within the 50-subrequest limit (one DO call per server plus a single D1 batch). */
-export const MAX_GUILDS_PER_USER = 12;
 
 /**
  * Account deletion (and admin removal): hand each owned server to its longest-standing other member, or delete it
@@ -267,7 +351,7 @@ export async function leaveAllGuilds(env: Env, userId: string): Promise<void> {
       await call(() => stub.destroy(g.id));
       statements.push(env.DB.prepare("DELETE FROM guilds WHERE id = ?1").bind(g.id));
     } else {
-      await call(() => stub.anonymize(g.id, userId));
+      await call(() => stub.anonymize(g.id, userId, g.nextOwner));
       if (g.ownerId === userId) {
         statements.push(env.DB.prepare("UPDATE guilds SET owner_id = ?1 WHERE id = ?2").bind(g.nextOwner, g.id));
       }

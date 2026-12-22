@@ -1,6 +1,7 @@
 import { env, runDurableObjectAlarm, runInDurableObject, SELF } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
-import { api, db, register, type Client } from "./helpers";
+import { api, db, type Client } from "./helpers";
+import { addToGuild, makeGuild, registerMember } from "./guild-helpers";
 
 const bucket = (env as unknown as { MEDIA: R2Bucket }).MEDIA;
 const ORIGIN = "https://relay.test";
@@ -15,10 +16,14 @@ beforeEach(async () => {
 });
 
 async function setup() {
-  const [owner, friend, stranger] = [await register("owner"), await register("friend"), await register("stranger")];
-  const guildId = (await api(owner, "POST", "/api/guilds", { name: "Media" })).body.guild.id as string;
-  await api(owner, "POST", `/api/guilds/${guildId}/members`, { username: "friend" });
-  return { owner, friend, stranger, guildId };
+  const [owner, friend, stranger] = [
+    await registerMember("owner"),
+    await registerMember("friend"),
+    await registerMember("stranger"),
+  ];
+  const g = await makeGuild(owner, "Media");
+  await addToGuild(owner, friend, g);
+  return { owner, friend, stranger, guildId: g.guildId };
 }
 
 async function put(c: Client, path: string, bytes: Uint8Array) {

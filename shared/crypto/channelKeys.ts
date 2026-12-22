@@ -123,3 +123,31 @@ export async function decryptMessage(epochKey: Uint8Array, wire: string, ctx: Me
   );
   return dec.decode(plain);
 }
+
+// ---------- Seal signatures ----------
+
+/** What an uploader signs: the whole seal and where it belongs. Verified by the server and again by every reader. */
+export const sealSigInput = (c: {
+  guildId: string;
+  channelId: string;
+  epoch: number;
+  recipientId: string;
+  sealed: string;
+}) => enc.encode(`relay/sealsig/v1|${c.guildId}|${c.channelId}|${c.epoch}|${c.recipientId}|${c.sealed}`);
+
+export async function signSeal(privateKey: CryptoKey, c: Parameters<typeof sealSigInput>[0]): Promise<string> {
+  return toB64url(new Uint8Array(await crypto.subtle.sign("Ed25519", privateKey, sealSigInput(c))));
+}
+
+export async function verifySeal(
+  uploaderPub: Uint8Array,
+  sig: string,
+  c: Parameters<typeof sealSigInput>[0],
+): Promise<boolean> {
+  try {
+    const key = await crypto.subtle.importKey("raw", uploaderPub as BufferSource, "Ed25519", false, ["verify"]);
+    return await crypto.subtle.verify("Ed25519", key, fromB64url(sig), sealSigInput(c));
+  } catch {
+    return false;
+  }
+}

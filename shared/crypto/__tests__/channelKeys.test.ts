@@ -102,3 +102,20 @@ describe("channel messages", () => {
     await expect(encryptMessage(newEpochKey(), "x".repeat(30_000), msg)).rejects.toThrow();
   });
 });
+
+describe("seal signatures", () => {
+  it("verify for the uploader's key and fail for any change", async () => {
+    const { signSeal, verifySeal } = await import("../channelKeys");
+    const kp = (await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"])) as CryptoKeyPair;
+    const pub = new Uint8Array((await crypto.subtle.exportKey("raw", kp.publicKey)) as ArrayBuffer);
+    const other = (await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"])) as CryptoKeyPair;
+    const otherPub = new Uint8Array((await crypto.subtle.exportKey("raw", other.publicKey)) as ArrayBuffer);
+    const c = { guildId: "g", channelId: "c", epoch: 1, recipientId: "u", sealed: "abc" };
+    const sig = await signSeal(kp.privateKey, c);
+    expect(await verifySeal(pub, sig, c)).toBe(true);
+    expect(await verifySeal(otherPub, sig, c)).toBe(false);
+    expect(await verifySeal(pub, sig, { ...c, epoch: 2 })).toBe(false);
+    expect(await verifySeal(pub, sig, { ...c, sealed: "abd" })).toBe(false);
+    expect(await verifySeal(pub, "!!", c)).toBe(false);
+  });
+});

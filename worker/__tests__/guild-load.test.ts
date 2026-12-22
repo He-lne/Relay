@@ -14,8 +14,17 @@ describe("guild write budget", () => {
     const users = 30;
     const perUser = 8;
     const result = await (runInDurableObject as any)(stub, async (instance: any) => {
-      await instance.init("load-test-guild", "general");
-      const channel = (await instance.listChannels("u0"))[0].id as string;
+      const channel = "00000000-0000-4000-8000-000000000001";
+      await instance.init("load-test-guild", "u0", {
+        id: channel,
+        name: "general",
+        type: "text",
+        categoryId: null,
+        topic: "",
+        isPrivate: false,
+        seals: [{ recipient: "u0", sealed: "s", uploader: "u0", sig: "g" }],
+      });
+      for (let u = 1; u < users; u++) await instance.addMember(`u${u}`);
       const cursors: { rowsWritten: number }[] = [];
       const real = instance.sql.exec.bind(instance.sql);
       instance.sql.exec = (...args: unknown[]) => {
@@ -26,7 +35,7 @@ describe("guild write budget", () => {
       let sent = 0;
       for (let u = 0; u < users; u++) {
         for (let i = 0; i < perUser; i++) {
-          await instance.send(`u${u}`, channel, cipher(sent), null);
+          await instance.send(`u${u}`, channel, { body: cipher(sent), epoch: 1, clientId: "abcdefgh", replyTo: null });
           sent++;
         }
       }

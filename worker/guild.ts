@@ -1,15 +1,79 @@
 import { DurableObject } from "cloudflare:workers";
 import { E2E_RE } from "../shared/types";
+import {
+  ALL,
+  can,
+  canEditRole,
+  compute,
+  outranks,
+  P,
+  type ChannelOverrides,
+  type MemberContext,
+  type PermissionName,
+} from "../shared/permissions";
+import {
+  channelPerms,
+  DEFAULT_EVERYONE_PERMS,
+  EVERYONE,
+  isMember,
+  memberContext,
+  metaGet,
+  overridesFor,
+  role,
+  serverPerms,
+  ensureStructureSchema,
+  viewers,
+} from "./guild-structure";
 import type { Env } from "./env";
 import { addUsage, exceeded } from "./usage";
 
-/** One instance per guild. Holds channels, ciphertext messages, reactions and read state in its own SQLite. */
+export const CHANNEL_TYPES = ["text", "announcement", "forum", "voice"] as const;
+export type ChannelType = (typeof CHANNEL_TYPES)[number];
+
 export interface ChannelInfo {
   id: string;
   name: string;
   position: number;
+  categoryId: string | null;
+  type: ChannelType;
+  topic: string;
+  isPrivate: boolean;
+  /** The channel key epoch messages must use right now. */
+  epoch: number;
   lastReadId: number;
   unread: number;
+}
+
+/** A channel key sealed to one member (built and signed in the sender's browser; the server never sees the key). */
+export interface SealInput {
+  recipient: string;
+  sealed: string;
+  uploader: string;
+  sig: string;
+}
+export interface SealRow {
+  epoch: number;
+  sealed: string;
+  uploader: string;
+  sig: string;
+}
+
+export interface NewChannel {
+  /** Chosen by the creator's browser, because the key seals are signed over it. */
+  id: string;
+  name: string;
+  type: ChannelType;
+  categoryId: string | null;
+  topic: string;
+  isPrivate: boolean;
+  seals: SealInput[];
+}
+
+export interface Structure {
+  me: { perms: number; roleIds: string[]; isOwner: boolean };
+  channels: ChannelInfo[];
+  categories: { id: string; name: string; position: number }[];
+  roles: { id: string; name: string; color: string | null; position: number; perms: number }[];
 }
 
 export interface GuildMessage {
@@ -21,10 +85,14 @@ export interface GuildMessage {
   createdAt: number;
   editedAt: number | null;
   reactions: Record<string, string[]>;
+  epoch: number;
+  clientId: string;
 }
 
 export const GUILD_LIMITS = { channels: 50, channelName: 40, reactionKinds: 20, page: 100, burst: 8 } as const;
 const REFILL_MS = 1000;
+const ROTATE_MIN_MS = 60_000;
+const MAX_SEALS = 100;
 const DAY_MS = 86_400_000;
 const ORPHAN_MS = 3_600_000;
 export const MEDIA_LIMITS = {
@@ -63,11 +131,14 @@ export class Guild extends DurableObject<Env> {
     ctx.blockConcurrencyWhile(async () => {
       this.sql.exec(`
         CREATE TABLE IF NOT EXISTS channels (
-          id TEXT PRIMARY KEY, name TEXT NOT NULL, position INTEGER NOT NULL, created_at INTEGER NOT NULL
+          id TEXT PRIMARY KEY, name TEXT NOT NULL, position INTEGER NOT NULL, created_at INTEGER NOT NULL,
+          category_id TEXT, type TEXT NOT NULL DEFAULT 'text', topic TEXT NOT NULL DEFAULT '',
+          private INTEGER NOT NULL DEFAULT 0, epoch INTEGER NOT NULL DEFAULT 1, rotated_at INTEGER NOT NULL DEFAULT 0
         );
         CREATE TABLE IF NOT EXISTS messages (
           id INTEGER PRIMARY KEY, channel_id TEXT NOT NULL, author INTEGER NOT NULL, body TEXT NOT NULL,
-          reply_to INTEGER, created_at INTEGER NOT NULL, edited_at INTEGER
+          reply_to INTEGER, created_at INTEGER NOT NULL, edited_at INTEGER,
+          epoch INTEGER NOT NULL DEFAULT 1, client_id TEXT NOT NULL DEFAULT ''
         );
         CREATE INDEX IF NOT EXISTS messages_channel ON messages(channel_id, id);
         CREATE TABLE IF NOT EXISTS authors (idx INTEGER PRIMARY KEY, user_id TEXT NOT NULL UNIQUE);
@@ -83,76 +154,497 @@ export class Guild extends DurableObject<Env> {
           PRIMARY KEY (user_id, channel_id)
         ) WITHOUT ROWID;
       `);
+      ensureStructureSchema(this.sql);
     });
   }
 
-  async init(guildId: string, firstChannel: string): Promise<void> {
-    this.sql.exec("INSERT OR IGNORE INTO meta (k, v) VALUES (?1, ?2)", "guild", guildId);
-    if (this.sql.exec("SELECT 1 FROM channels LIMIT 1").toArray().length) return;
-    this.createChannel(firstChannel);
+  // ---------- Setup and members ----------
+
+  /** Creates the guild: @everyone, the owner, and the first channel with its epoch-1 key seals. */
+  async init(guildId: string, ownerId: string, first: NewChannel): Promise<void> {
+    if (metaGet(this.sql, "guild")) return;
+    this.sql.exec("INSERT INTO meta (k, v) VALUES ('guild', ?1), ('owner', ?2)", guildId, ownerId);
+    this.sql.exec(
+      "INSERT INTO roles (id, name, color, position, perms) VALUES (?1, '@everyone', NULL, 0, ?2)",
+      EVERYONE,
+      DEFAULT_EVERYONE_PERMS,
+    );
+    this.sql.exec("INSERT INTO members (user_id, joined_at) VALUES (?1, ?2)", ownerId, Date.now());
+    this.insertChannel(first, first.seals);
   }
 
+  /** The owner hands the server to another member (who keeps their roles). */
+  setOwner(actor: string, newOwner: string): void {
+    if (metaGet(this.sql, "owner") !== actor) fail(403, "Only the server owner can do that.");
+    if (!isMember(this.sql, newOwner)) fail(404, "Not found.");
+    this.sql.exec("UPDATE meta SET v = ?1 WHERE k = 'owner'", newOwner);
+    this.broadcastAll({ type: "structure" });
+  }
+
+  addMember(userId: string): void {
+    this.sql.exec("INSERT OR IGNORE INTO members (user_id, joined_at) VALUES (?1, ?2)", userId, Date.now());
+    this.broadcastAll({ type: "member-join", userId });
+  }
+
+  /** The person left, was kicked or banned. Their roles, read state and sockets go; clients rotate channel keys. */
+  removeMember(userId: string): void {
+    if (metaGet(this.sql, "owner") === userId) fail(400, "The owner cannot leave. Hand the server over first.");
+    this.sql.exec("DELETE FROM members WHERE user_id = ?1", userId);
+    this.sql.exec("DELETE FROM member_roles WHERE user_id = ?1", userId);
+    this.sql.exec("DELETE FROM read_state WHERE user_id = ?1", userId);
+    this.closeSockets(userId);
+    this.broadcastAll({ type: "member-leave", userId });
+  }
+
+  /** Throws unless `actor` holds `need` at server level, and (when given) outranks `target`. */
+  authorize(actor: string, need: PermissionName, target?: string): void {
+    const ctx = this.member(actor);
+    if (!can(compute(ctx, []), P[need])) fail(403, "You don't have permission to do that.");
+    if (target) {
+      if (!isMember(this.sql, target)) fail(404, "Not found.");
+      const other = memberContext(this.sql, target);
+      if (!outranks(ctx, other)) fail(403, "You can't do that to someone with an equal or higher role.");
+    }
+  }
+
+  members(actor: string): { userId: string; joinedAt: number; roleIds: string[] }[] {
+    this.member(actor);
+    const roles = new Map<string, string[]>();
+    for (const r of this.sql.exec("SELECT user_id, role_id FROM member_roles").toArray()) {
+      const list = roles.get(r.user_id as string) ?? [];
+      list.push(r.role_id as string);
+      roles.set(r.user_id as string, list);
+    }
+    return this.sql
+      .exec("SELECT user_id, joined_at FROM members ORDER BY joined_at")
+      .toArray()
+      .map((r) => ({
+        userId: r.user_id as string,
+        joinedAt: r.joined_at as number,
+        roleIds: roles.get(r.user_id as string) ?? [],
+      }));
+  }
+
+  /** Everything the sidebar needs, filtered to what this person may see. */
+  async structure(actor: string): Promise<Structure> {
+    const ctx = this.member(actor);
+    return {
+      me: { perms: compute(ctx, []), roleIds: ctx.roles.map((r) => r.id), isOwner: ctx.isOwner },
+      channels: (await this.listChannels(actor)) as ChannelInfo[],
+      categories: this.sql
+        .exec("SELECT id, name, position FROM categories ORDER BY position, name")
+        .toArray()
+        .map((c) => ({ id: c.id as string, name: c.name as string, position: c.position as number })),
+      roles: this.sql
+        .exec("SELECT id, name, color, position, perms FROM roles ORDER BY position DESC")
+        .toArray()
+        .map((r) => ({
+          id: r.id as string,
+          name: r.name as string,
+          color: (r.color as string | null) ?? null,
+          position: r.position as number,
+          perms: r.perms as number,
+        })),
+    };
+  }
+
+  // ---------- Channels, categories ----------
+
   listChannels(userId: string): ChannelInfo[] {
+    this.member(userId);
     const rows = this.sql
       .exec(
-        `SELECT c.id, c.name, c.position,
-                COALESCE(r.last_read_id, 0) AS last_read,
-                (SELECT COUNT(*) FROM (SELECT 1 FROM messages m WHERE m.channel_id = c.id AND m.id > COALESCE(r.last_read_id, 0) LIMIT 100)) AS unread
+        `SELECT c.id, c.name, c.position, c.category_id, c.type, c.topic, c.private, c.epoch,
+                COALESCE(r.last_read_id, 0) AS last_read
            FROM channels c LEFT JOIN read_state r ON r.channel_id = c.id AND r.user_id = ?1
           ORDER BY c.position, c.created_at`,
         userId,
       )
       .toArray();
-    return rows.map((r) => ({
-      id: r.id as string,
-      name: r.name as string,
-      position: r.position as number,
-      lastReadId: r.last_read as number,
-      unread: r.unread as number,
-    }));
+    const out: ChannelInfo[] = [];
+    for (const r of rows) {
+      if (!can(channelPerms(this.sql, userId, r.id as string), P.view)) continue;
+      const unread = this.sql
+        .exec(
+          "SELECT COUNT(*) AS n FROM (SELECT 1 FROM messages WHERE channel_id = ?1 AND id > ?2 LIMIT 100)",
+          r.id,
+          r.last_read,
+        )
+        .one().n as number;
+      out.push({
+        id: r.id as string,
+        name: r.name as string,
+        position: r.position as number,
+        categoryId: (r.category_id as string | null) ?? null,
+        type: r.type as ChannelType,
+        topic: r.topic as string,
+        isPrivate: !!r.private,
+        epoch: r.epoch as number,
+        lastReadId: r.last_read as number,
+        unread,
+      });
+    }
+    return out;
   }
 
-  createChannel(name: string): { id: string; name: string } {
-    const clean = name.trim();
-    if (!clean || clean.length > GUILD_LIMITS.channelName) fail(400, "Invalid channel name.");
+  createChannel(actor: string, input: NewChannel): { id: string; name: string; epoch: number } {
+    this.member(actor);
+    if (!can(serverPerms(this.sql, actor), P.manageChannels)) fail(403, "You don't have permission to do that.");
+    if (
+      input.categoryId &&
+      !this.sql.exec("SELECT 1 FROM categories WHERE id = ?1", input.categoryId).toArray().length
+    ) {
+      fail(400, "Unknown category.");
+    }
+    return this.insertChannel(input, input.seals);
+  }
+
+  private insertChannel(input: NewChannel, seals: SealInput[]): { id: string; name: string; epoch: number } {
+    const name = input.name.trim();
+    if (!name || name.length > GUILD_LIMITS.channelName) fail(400, "Invalid channel name.");
+    if (!CHANNEL_TYPES.includes(input.type)) fail(400, "Unknown channel type.");
+    if (input.topic.length > 200) fail(400, "The topic is too long.");
     const count = this.sql.exec("SELECT COUNT(*) AS n FROM channels").one().n as number;
     if (count >= GUILD_LIMITS.channels) fail(400, "This server has the maximum number of channels.");
-    const id = crypto.randomUUID();
+    const id = input.id;
+    if (this.sql.exec("SELECT 1 FROM channels WHERE id = ?1", id).toArray().length)
+      fail(409, "That channel already exists.");
     this.sql.exec(
-      "INSERT INTO channels (id, name, position, created_at) VALUES (?1, ?2, ?3, ?4)",
+      `INSERT INTO channels (id, name, position, created_at, category_id, type, topic, private, epoch, rotated_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 1, ?4)`,
       id,
-      clean,
+      name,
       count,
       Date.now(),
+      input.categoryId,
+      input.type,
+      input.topic,
+      input.isPrivate ? 1 : 0,
     );
-    return { id, name: clean };
+    if (input.isPrivate) {
+      this.sql.exec(
+        "INSERT INTO overrides (channel_id, kind, target, allow, deny) VALUES (?1, 'role', ?2, 0, ?3)",
+        id,
+        EVERYONE,
+        P.view,
+      );
+    }
+    this.insertSeals(id, 1, seals, true);
+    this.broadcastAll({ type: "structure" });
+    return { id, name, epoch: 1 };
   }
 
-  async send(userId: string, channelId: string, body: string, replyTo: number | null): Promise<GuildMessage> {
+  editChannel(
+    actor: string,
+    channelId: string,
+    patch: { name?: string; topic?: string; categoryId?: string | null; position?: number },
+  ): void {
     this.assertChannel(channelId);
+    if (!can(channelPerms(this.sql, actor, channelId), P.manageChannels)) fail(404, "Not found.");
+    if (patch.name !== undefined) {
+      const n = patch.name.trim();
+      if (!n || n.length > GUILD_LIMITS.channelName) fail(400, "Invalid channel name.");
+      this.sql.exec("UPDATE channels SET name = ?2 WHERE id = ?1", channelId, n);
+    }
+    if (patch.topic !== undefined) {
+      if (patch.topic.length > 200) fail(400, "The topic is too long.");
+      this.sql.exec("UPDATE channels SET topic = ?2 WHERE id = ?1", channelId, patch.topic);
+    }
+    if (patch.categoryId !== undefined) {
+      if (
+        patch.categoryId &&
+        !this.sql.exec("SELECT 1 FROM categories WHERE id = ?1", patch.categoryId).toArray().length
+      ) {
+        fail(400, "Unknown category.");
+      }
+      this.sql.exec("UPDATE channels SET category_id = ?2 WHERE id = ?1", channelId, patch.categoryId);
+    }
+    if (patch.position !== undefined)
+      this.sql.exec("UPDATE channels SET position = ?2 WHERE id = ?1", channelId, patch.position);
+    this.broadcastAll({ type: "structure" });
+  }
+
+  deleteChannel(actor: string, channelId: string): void {
+    this.assertChannel(channelId);
+    if (!can(channelPerms(this.sql, actor, channelId), P.manageChannels)) fail(404, "Not found.");
+    if ((this.sql.exec("SELECT COUNT(*) AS n FROM channels").one().n as number) <= 1)
+      fail(400, "A server needs at least one channel.");
+    this.sql.exec(
+      "DELETE FROM reactions WHERE message_id IN (SELECT id FROM messages WHERE channel_id = ?1)",
+      channelId,
+    );
+    this.sql.exec("DELETE FROM messages WHERE channel_id = ?1", channelId);
+    this.sql.exec("DELETE FROM overrides WHERE channel_id = ?1", channelId);
+    this.sql.exec("DELETE FROM channel_keys WHERE channel_id = ?1", channelId);
+    this.sql.exec("DELETE FROM read_state WHERE channel_id = ?1", channelId);
+    this.sql.exec("DELETE FROM channels WHERE id = ?1", channelId);
+    this.broadcastAll({ type: "structure" });
+  }
+
+  createCategory(actor: string, name: string): { id: string } {
+    this.member(actor);
+    if (!can(serverPerms(this.sql, actor), P.manageChannels)) fail(403, "You don't have permission to do that.");
+    const n = name.trim();
+    if (!n || n.length > GUILD_LIMITS.channelName) fail(400, "Invalid category name.");
+    const count = this.sql.exec("SELECT COUNT(*) AS n FROM categories").one().n as number;
+    if (count >= 20) fail(400, "This server has the maximum number of categories.");
+    const id = crypto.randomUUID();
+    this.sql.exec("INSERT INTO categories (id, name, position) VALUES (?1, ?2, ?3)", id, n, count);
+    this.broadcastAll({ type: "structure" });
+    return { id };
+  }
+
+  // ---------- Roles and channel overrides ----------
+
+  createRole(actor: string, input: { name: string; color: string | null; perms: number }): { id: string } {
+    const ctx = this.member(actor);
+    const count = this.sql.exec("SELECT COUNT(*) AS n FROM roles").one().n as number;
+    if (count >= 50) fail(400, "This server has the maximum number of roles.");
+    const name = input.name.trim();
+    if (!name || name.length > 32) fail(400, "Invalid role name.");
+    if (input.color !== null && !/^#[0-9a-f]{6}$/i.test(input.color)) fail(400, "Invalid colour.");
+    const position = ctx.isOwner
+      ? (this.sql.exec("SELECT COALESCE(MAX(position), 0) + 1 AS n FROM roles").one().n as number)
+      : Math.max(1, Math.max(0, ...ctx.roles.map((r) => r.position)) - 1);
+    if (!canEditRole(ctx, { id: "new", position: 0, perms: 0 }, input.perms & ALL) || (!ctx.isOwner && position < 1)) {
+      fail(403, "You don't have permission to do that.");
+    }
+    const id = crypto.randomUUID();
+    this.sql.exec(
+      "INSERT INTO roles (id, name, color, position, perms) VALUES (?1, ?2, ?3, ?4, ?5)",
+      id,
+      name,
+      input.color,
+      position,
+      input.perms & ALL,
+    );
+    this.broadcastAll({ type: "structure" });
+    return { id };
+  }
+
+  editRole(actor: string, roleId: string, patch: { name?: string; color?: string | null; perms?: number }): void {
+    const ctx = this.member(actor);
+    const target = role(this.sql, roleId);
+    if (!target) fail(404, "Not found.");
+    const perms = patch.perms === undefined ? target!.perms : patch.perms & ALL;
+    const isEveryone = roleId === EVERYONE;
+    if (!(isEveryone ? this.canManageEveryone(ctx, perms) : canEditRole(ctx, target!, perms))) {
+      fail(403, "You don't have permission to do that.");
+    }
+    if (patch.name !== undefined && !isEveryone) {
+      const n = patch.name.trim();
+      if (!n || n.length > 32) fail(400, "Invalid role name.");
+      this.sql.exec("UPDATE roles SET name = ?2 WHERE id = ?1", roleId, n);
+    }
+    if (patch.color !== undefined) {
+      if (patch.color !== null && !/^#[0-9a-f]{6}$/i.test(patch.color)) fail(400, "Invalid colour.");
+      this.sql.exec("UPDATE roles SET color = ?2 WHERE id = ?1", roleId, patch.color);
+    }
+    if (patch.perms !== undefined) this.sql.exec("UPDATE roles SET perms = ?2 WHERE id = ?1", roleId, perms);
+    this.broadcastAll({ type: "structure" });
+  }
+
+  deleteRole(actor: string, roleId: string): void {
+    const ctx = this.member(actor);
+    const target = role(this.sql, roleId);
+    if (!target || roleId === EVERYONE) fail(404, "Not found.");
+    if (!canEditRole(ctx, target!, 0)) fail(403, "You don't have permission to do that.");
+    this.sql.exec("DELETE FROM member_roles WHERE role_id = ?1", roleId);
+    this.sql.exec("DELETE FROM overrides WHERE kind = 'role' AND target = ?1", roleId);
+    this.sql.exec("DELETE FROM roles WHERE id = ?1", roleId);
+    this.broadcastAll({ type: "structure" });
+  }
+
+  /** Gives or takes a role. Needs manageRoles, a role below your own, and a target who is below you. */
+  assignRole(actor: string, targetUser: string, roleId: string, add: boolean): { rotationNeeded: boolean } {
+    const ctx = this.member(actor);
+    const target = role(this.sql, roleId);
+    if (!target || roleId === EVERYONE || !isMember(this.sql, targetUser)) fail(404, "Not found.");
+    if (!canEditRole(ctx, target!, target!.perms)) fail(403, "You don't have permission to do that.");
+    if (targetUser !== actor && !outranks(ctx, memberContext(this.sql, targetUser)))
+      fail(403, "You can't change someone with an equal or higher role.");
+    const before = this.viewerMap();
+    if (add) this.sql.exec("INSERT OR IGNORE INTO member_roles (user_id, role_id) VALUES (?1, ?2)", targetUser, roleId);
+    else this.sql.exec("DELETE FROM member_roles WHERE user_id = ?1 AND role_id = ?2", targetUser, roleId);
+    this.broadcastAll({ type: "structure" });
+    return { rotationNeeded: this.lostView(before) };
+  }
+
+  /** Channel permission override for a role or a person. Returns whether anyone lost access (clients rotate). */
+  setOverride(
+    actor: string,
+    channelId: string,
+    o:
+      | { kind: "role" | "user"; target: string; allow: number; deny: number }
+      | { kind: "role" | "user"; target: string; clear: true },
+  ): { rotationNeeded: boolean } {
+    this.assertChannel(channelId);
+    if (!can(channelPerms(this.sql, actor, channelId), P.manageChannels)) fail(404, "Not found.");
+    if (o.kind === "role" ? !role(this.sql, o.target) : !isMember(this.sql, o.target)) fail(404, "Not found.");
+    const before = this.viewerMap();
+    if ("clear" in o) {
+      this.sql.exec(
+        "DELETE FROM overrides WHERE channel_id = ?1 AND kind = ?2 AND target = ?3",
+        channelId,
+        o.kind,
+        o.target,
+      );
+    } else {
+      const allow = o.allow & ALL;
+      const deny = o.deny & ALL & ~allow;
+      this.sql.exec(
+        `INSERT INTO overrides (channel_id, kind, target, allow, deny) VALUES (?1, ?2, ?3, ?4, ?5)
+         ON CONFLICT(channel_id, kind, target) DO UPDATE SET allow = ?4, deny = ?5`,
+        channelId,
+        o.kind,
+        o.target,
+        allow,
+        deny,
+      );
+    }
+    this.broadcastAll({ type: "structure" });
+    return { rotationNeeded: this.lostView(before) };
+  }
+
+  overrides(actor: string, channelId: string): ChannelOverrides {
+    this.assertChannel(channelId);
+    if (!can(channelPerms(this.sql, actor, channelId), P.manageChannels)) fail(404, "Not found.");
+    return overridesFor(this.sql, channelId);
+  }
+
+  // ---------- Channel keys (end-to-end) ----------
+
+  /** My sealed keys for this channel (every epoch I was given) and the current epoch. */
+  getKeys(userId: string, channelId: string): { epoch: number; keys: SealRow[] } {
+    this.viewChannel(userId, channelId);
+    const epoch = this.sql.exec("SELECT epoch FROM channels WHERE id = ?1", channelId).one().epoch as number;
+    const keys = this.sql
+      .exec(
+        "SELECT epoch, sealed, uploader, sig FROM channel_keys WHERE channel_id = ?1 AND recipient = ?2 ORDER BY epoch",
+        channelId,
+        userId,
+      )
+      .toArray()
+      .map((r) => ({
+        epoch: r.epoch as number,
+        sealed: r.sealed as string,
+        uploader: r.uploader as string,
+        sig: r.sig as string,
+      }));
+    return { epoch, keys };
+  }
+
+  /** People who can see the channel but hold no key for its current epoch yet (a member's client seals for them). */
+  keyless(userId: string, channelId: string): string[] {
+    this.viewChannel(userId, channelId);
+    const epoch = this.sql.exec("SELECT epoch FROM channels WHERE id = ?1", channelId).one().epoch as number;
+    const have = new Set(
+      this.sql
+        .exec("SELECT recipient FROM channel_keys WHERE channel_id = ?1 AND epoch = ?2", channelId, epoch)
+        .toArray()
+        .map((r) => r.recipient as string),
+    );
+    return viewers(this.sql, channelId).filter((u) => !have.has(u));
+  }
+
+  /** Insert-only: a member who holds the epoch key seals it for people who have none yet. */
+  putSeals(uploader: string, channelId: string, epoch: number, seals: SealInput[]): number {
+    this.viewChannel(uploader, channelId);
+    const current = this.sql.exec("SELECT epoch FROM channels WHERE id = ?1", channelId).one().epoch as number;
+    if (epoch !== current) fail(409, "That key epoch is not the current one.");
+    return this.insertSeals(channelId, epoch, seals, false);
+  }
+
+  /**
+   * Starts a new epoch. Compare-and-set on the epoch number, and every current viewer must get a seal in the same
+   * call, so nobody is left without a key and nobody removed gets one.
+   */
+  rotate(actor: string, channelId: string, expectedEpoch: number, seals: SealInput[]): { epoch: number } {
+    this.viewChannel(actor, channelId);
+    const row = this.sql.exec("SELECT epoch, rotated_at FROM channels WHERE id = ?1", channelId).one();
+    if (row.epoch !== expectedEpoch) fail(409, "The channel key changed. Reload and try again.");
+    if (Date.now() - (row.rotated_at as number) < ROTATE_MIN_MS)
+      fail(429, "This channel's key was changed a moment ago.");
+    const need = new Set(viewers(this.sql, channelId));
+    const got = new Set(seals.map((s) => s.recipient));
+    if (need.size !== got.size || [...need].some((u) => !got.has(u)))
+      fail(400, "Seal every current member exactly once.");
+    const next = expectedEpoch + 1;
+    this.insertSeals(channelId, next, seals, false);
+    this.sql.exec("UPDATE channels SET epoch = ?2, rotated_at = ?3 WHERE id = ?1", channelId, next, Date.now());
+    this.broadcastTo(channelId, { type: "rotated", channelId, epoch: next });
+    return { epoch: next };
+  }
+
+  private insertSeals(channelId: string, epoch: number, seals: SealInput[], creating: boolean): number {
+    if (seals.length > MAX_SEALS) fail(400, "Too many keys.");
+    const allowed = new Set(creating ? viewers(this.sql, channelId) : viewers(this.sql, channelId));
+    let inserted = 0;
+    for (const s of seals) {
+      if (!allowed.has(s.recipient)) fail(400, "A key was sealed for someone who cannot see this channel.");
+      const r = this.sql.exec(
+        "INSERT OR IGNORE INTO channel_keys (channel_id, epoch, recipient, sealed, uploader, sig) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        channelId,
+        epoch,
+        s.recipient,
+        s.sealed,
+        s.uploader,
+        s.sig,
+      );
+      inserted += r.rowsWritten > 0 ? 1 : 0;
+    }
+    if (creating && !seals.length) fail(400, "A new channel needs its first key.");
+    return inserted;
+  }
+
+  // ---------- Messages ----------
+
+  async send(
+    userId: string,
+    channelId: string,
+    msg: { body: string; epoch: number; clientId: string; replyTo: number | null },
+  ): Promise<GuildMessage> {
+    const { body, epoch, clientId, replyTo } = msg;
+    const perms = this.viewChannel(userId, channelId);
+    if (!can(perms, P.send)) fail(403, "You can't send messages in this channel.");
     if ((await this.overBudget()).messages) fail(429, "Relay has reached today's message limit. Try again tomorrow.");
     this.take(userId);
     if (!E2E_RE.test(body)) fail(400, "Messages must be encrypted.");
+    const current = this.sql.exec("SELECT epoch FROM channels WHERE id = ?1", channelId).one().epoch as number;
+    if (epoch !== current) fail(409, "The channel key changed. Reload and try again.");
     if (replyTo !== null && !this.messageRow(channelId, replyTo)) fail(400, "Reply target not found.");
     const now = Date.now();
     const id = this.sql
       .exec(
-        "INSERT INTO messages (channel_id, author, body, reply_to, created_at) VALUES (?1, ?2, ?3, ?4, ?5) RETURNING id",
+        "INSERT INTO messages (channel_id, author, body, reply_to, created_at, epoch, client_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) RETURNING id",
         channelId,
         this.authorIdx(userId),
         body,
         replyTo,
         now,
+        epoch,
+        clientId,
       )
       .one().id as number;
-    const message = { id, channelId, authorId: userId, body, replyTo, createdAt: now, editedAt: null, reactions: {} };
+    const message: GuildMessage = {
+      id,
+      channelId,
+      authorId: userId,
+      body,
+      replyTo,
+      createdAt: now,
+      editedAt: null,
+      reactions: {},
+      epoch,
+      clientId,
+    };
     this.countMessage();
-    this.broadcast({ type: "message", message });
+    this.broadcastTo(channelId, { type: "message", message });
     return message;
   }
 
-  list(channelId: string, before: number | null, limit: number): GuildMessage[] {
-    this.assertChannel(channelId);
+  list(userId: string, channelId: string, before: number | null, limit: number): GuildMessage[] {
+    this.viewChannel(userId, channelId);
     const n = Math.min(Math.max(1, limit), GUILD_LIMITS.page);
     const rows = this.sql
       .exec(
@@ -167,32 +659,48 @@ export class Guild extends DurableObject<Env> {
     return rows.map(toMessage);
   }
 
-  edit(userId: string, channelId: string, id: number, body: string): GuildMessage {
+  /** Re-encrypted under the channel's current epoch with a fresh nonce; the author only. */
+  edit(userId: string, channelId: string, id: number, edit: { body: string; epoch: number }): GuildMessage {
+    this.viewChannel(userId, channelId);
     this.take(userId);
     const row = this.ownMessage(userId, channelId, id);
-    if (!E2E_RE.test(body)) fail(400, "Messages must be encrypted.");
+    if (!E2E_RE.test(edit.body)) fail(400, "Messages must be encrypted.");
+    const current = this.sql.exec("SELECT epoch FROM channels WHERE id = ?1", channelId).one().epoch as number;
+    if (edit.epoch !== current) fail(409, "The channel key changed. Reload and try again.");
     const now = Date.now();
-    this.sql.exec("UPDATE messages SET body = ?1, edited_at = ?2 WHERE id = ?3", body, now, id);
+    this.sql.exec(
+      "UPDATE messages SET body = ?1, edited_at = ?2, epoch = ?3 WHERE id = ?4",
+      edit.body,
+      now,
+      edit.epoch,
+      id,
+    );
     const message = toMessage({
       ...row,
-      body,
+      body: edit.body,
       edited_at: now,
+      epoch: edit.epoch,
       reactions: this.sql.exec("SELECT data FROM reactions WHERE message_id = ?1", id).toArray()[0]?.data ?? null,
     });
-    this.broadcast({ type: "edit", message });
+    this.broadcastTo(channelId, { type: "edit", message });
     return message;
   }
 
+  /** The author, or anyone who can manage messages in the channel. */
   remove(userId: string, channelId: string, id: number): void {
+    const perms = this.viewChannel(userId, channelId);
     this.take(userId);
-    this.ownMessage(userId, channelId, id);
+    const row = this.messageRow(channelId, id);
+    if (!row) fail(404, "Not found.");
+    if (row!.author_id !== userId && !can(perms, P.manageMessages)) fail(403, "You can only delete your own messages.");
     this.sql.exec("DELETE FROM messages WHERE id = ?1", id);
     this.sql.exec("DELETE FROM reactions WHERE message_id = ?1", id);
-    this.broadcast({ type: "delete", channelId, id });
+    this.broadcastTo(channelId, { type: "delete", channelId, id });
   }
 
   /** Toggles the user's reaction. All of a message's reactions live in one JSON row. */
   react(userId: string, channelId: string, id: number, emoji: string): Record<string, string[]> {
+    if (!can(this.viewChannel(userId, channelId), P.react)) fail(403, "You can't react in this channel.");
     this.take(userId);
     if (!this.messageRow(channelId, id)) fail(404, "Not found.");
     const row = this.sql.exec("SELECT data FROM reactions WHERE message_id = ?1", id).toArray()[0];
@@ -214,13 +722,13 @@ export class Guild extends DurableObject<Env> {
         JSON.stringify(data),
       );
     } else this.sql.exec("DELETE FROM reactions WHERE message_id = ?1", id);
-    this.broadcast({ type: "reactions", channelId, id, reactions: data });
+    this.broadcastTo(channelId, { type: "reactions", channelId, id, reactions: data });
     return data;
   }
 
   /** Never moves backwards, and writes nothing when nothing changed. */
   markRead(userId: string, channelId: string, messageId: number): number {
-    this.assertChannel(channelId);
+    this.viewChannel(userId, channelId);
     this.sql.exec(
       `INSERT INTO read_state (user_id, channel_id, last_read_id) VALUES (?1, ?2, ?3)
        ON CONFLICT(user_id, channel_id) DO UPDATE SET last_read_id = ?3 WHERE last_read_id < ?3`,
@@ -380,6 +888,8 @@ export class Guild extends DurableObject<Env> {
         replyTo: (r.reply_to as number | null) ?? null,
         createdAt: r.created_at as number,
         editedAt: (r.edited_at as number | null) ?? null,
+        epoch: r.epoch as number,
+        clientId: r.client_id as string,
       })),
     };
   }
@@ -388,8 +898,13 @@ export class Guild extends DurableObject<Env> {
    * The person is gone: their messages stay (the conversation must still read) but point at "deleted:N", with one
    * write. Their reactions, read state and uploads are removed.
    */
-  async anonymize(guildId: string, userId: string): Promise<void> {
+  async anonymize(guildId: string, userId: string, nextOwner: string | null): Promise<void> {
     this.closeSockets(userId);
+    if (nextOwner && metaGet(this.sql, "owner") === userId) {
+      this.sql.exec("UPDATE meta SET v = ?1 WHERE k = 'owner'", nextOwner);
+    }
+    this.sql.exec("DELETE FROM members WHERE user_id = ?1", userId);
+    this.sql.exec("DELETE FROM member_roles WHERE user_id = ?1", userId);
     this.sql.exec("UPDATE authors SET user_id = 'deleted:' || idx WHERE user_id = ?1", userId);
     this.sql.exec("DELETE FROM read_state WHERE user_id = ?1", userId);
     for (const r of this.sql
@@ -466,7 +981,8 @@ export class Guild extends DurableObject<Env> {
     const now = Date.now();
     if (now - (this.typingAt.get(me) ?? 0) < 2000) return;
     this.typingAt.set(me, now);
-    this.broadcast({ type: "typing", channelId: data.channelId, userId: me }, me);
+    if (!can(channelPerms(this.sql, me, data.channelId), P.view)) return;
+    this.broadcastTo(data.channelId, { type: "typing", channelId: data.channelId, userId: me });
   }
 
   webSocketClose(ws: WebSocket, code: number): void {
@@ -510,6 +1026,64 @@ export class Guild extends DurableObject<Env> {
       this.pendingMsgs += messages;
       this.pendingPuts += r2Puts;
     });
+  }
+
+  /** The caller's context, or 404 when they are not in this guild. */
+  private member(userId: string): MemberContext {
+    if (!isMember(this.sql, userId)) fail(404, "Not found.");
+    return memberContext(this.sql, userId);
+  }
+
+  /** Channel exists and the caller can see it (404 otherwise, the same answer for both). Returns their permissions. */
+  private viewChannel(userId: string, channelId: string): number {
+    const perms = channelPerms(this.sql, userId, channelId);
+    if (!can(perms, P.view) || !this.sql.exec("SELECT 1 FROM channels WHERE id = ?1", channelId).toArray().length) {
+      fail(404, "Not found.");
+    }
+    return perms;
+  }
+
+  /** @everyone has no role above it, so only the owner or an admin may change it (and never past what they hold). */
+  private canManageEveryone(ctx: MemberContext, newPerms: number): boolean {
+    if (ctx.isOwner) return true;
+    const mine = compute(ctx, []);
+    return (mine & P.admin) !== 0 || ((mine & P.manageRoles) !== 0 && (newPerms & ~mine) === 0);
+  }
+
+  private viewerMap(): Map<string, Set<string>> {
+    const out = new Map<string, Set<string>>();
+    for (const c of this.sql.exec("SELECT id FROM channels").toArray()) {
+      out.set(c.id as string, new Set(viewers(this.sql, c.id as string)));
+    }
+    return out;
+  }
+
+  /** Did anyone lose access to a channel since `before`? Then clients must rotate that channel's key. */
+  private lostView(before: Map<string, Set<string>>): boolean {
+    const now = this.viewerMap();
+    for (const [channel, users] of before) {
+      const after = now.get(channel);
+      for (const u of users) if (!after?.has(u)) return true;
+    }
+    return false;
+  }
+
+  /** Sends only to sockets whose owner can see the channel right now (recomputed, never cached in the socket). */
+  private broadcastTo(channelId: string, event: object): void {
+    const text = JSON.stringify(event);
+    for (const ws of this.ctx.getWebSockets()) {
+      const u = (ws.deserializeAttachment() as { userId?: string } | null)?.userId;
+      if (!u || !can(channelPerms(this.sql, u, channelId), P.view)) continue;
+      try {
+        ws.send(text);
+      } catch {
+        /* closing */
+      }
+    }
+  }
+
+  private broadcastAll(event: object): void {
+    this.broadcast(event);
   }
 
   private assertChannel(channelId: string): void {
@@ -557,6 +1131,8 @@ function toMessage(r: Row): GuildMessage {
     createdAt: r.created_at as number,
     editedAt: (r.edited_at as number | null) ?? null,
     reactions: r.reactions ? JSON.parse(r.reactions as string) : {},
+    epoch: r.epoch as number,
+    clientId: r.client_id as string,
   };
 }
 
@@ -568,8 +1144,27 @@ function toMessage(r: Row): GuildMessage {
 export const GUILD_ERROR = "__guildError";
 const RPC_METHODS = [
   "init",
+  "addMember",
+  "setOwner",
+  "removeMember",
+  "authorize",
+  "members",
+  "structure",
   "listChannels",
   "createChannel",
+  "editChannel",
+  "deleteChannel",
+  "createCategory",
+  "createRole",
+  "editRole",
+  "deleteRole",
+  "assignRole",
+  "setOverride",
+  "overrides",
+  "getKeys",
+  "keyless",
+  "putSeals",
+  "rotate",
   "send",
   "list",
   "edit",
