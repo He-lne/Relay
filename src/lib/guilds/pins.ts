@@ -47,5 +47,3 @@ export function acceptChange(user: MemberUser): void {
   all[user.id] = { x25519: user.x25519, ed25519: user.ed25519 };
   write(all);
 }
-
-export const isPinned = (userId: string): boolean => userId in read();

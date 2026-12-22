@@ -36,7 +36,7 @@ export const togglePerm = (perms: number, name: PermissionName, on: boolean): nu
 const EVERYONE_FALLBACK: Role = { id: "@everyone", position: 0, perms: 0 };
 
 /** The @everyone role is the one at position 0. */
-export const everyoneOf = (roles: StructRole[]): StructRole | undefined => roles.find((r) => r.position === 0);
+const everyoneOf = (roles: StructRole[]): StructRole | undefined => roles.find((r) => r.position === 0);
 
 const asRole = (r: StructRole): Role => ({ id: r.id, position: r.position, perms: r.perms });
 
@@ -69,7 +69,7 @@ export function canActOnMember(
 export const canAssignRole = (ctx: MemberContext, role: StructRole): boolean =>
   role.position !== 0 && canEditRole(ctx, asRole(role), role.perms);
 
-export interface MemberGroup {
+interface MemberGroup {
   role: StructRole | null; // null: members with no role (@everyone only)
   members: MemberEntry[];
 }

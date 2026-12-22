@@ -40,7 +40,7 @@ import { addUsage, exceeded } from "./usage";
 export { CHANNEL_TYPES };
 export type { ChannelInfo, ChannelType, GuildMessage, NewChannel, SealInput, SealRow, Structure };
 
-export const GUILD_LIMITS = { channels: 50, channelName: 40, reactionKinds: 20, page: 100, burst: 8 } as const;
+const GUILD_LIMITS = { channels: 50, channelName: 40, reactionKinds: 20, page: 100, burst: 8 } as const;
 const REFILL_MS = 1000;
 const ROTATE_MIN_MS = 60_000;
 const MAX_SEALS = 100;
@@ -143,6 +143,8 @@ export class Guild extends DurableObject<Env> {
     this.sql.exec("DELETE FROM members WHERE user_id = ?1", userId);
     this.sql.exec("DELETE FROM member_roles WHERE user_id = ?1", userId);
     this.sql.exec("DELETE FROM read_state WHERE user_id = ?1", userId);
+    // Seals made for them stay out of reach if they come back: a returning member is a joiner (current epoch only).
+    this.sql.exec("DELETE FROM channel_keys WHERE recipient = ?1", userId);
     this.closeSockets(userId);
     this.broadcastAll({ type: "member-leave", userId });
   }
@@ -432,6 +434,7 @@ export class Guild extends DurableObject<Env> {
     this.assertChannel(channelId);
     if (!can(channelPerms(this.sql, actor, channelId), P.manageChannels)) fail(404, "Not found.");
     if (o.kind === "role" ? !role(this.sql, o.target) : !isMember(this.sql, o.target)) fail(404, "Not found.");
+    this.checkOverrideRank(actor, channelId, o);
     const before = this.viewerMap();
     if ("clear" in o) {
       this.sql.exec(
@@ -455,6 +458,30 @@ export class Guild extends DurableObject<Env> {
     }
     this.broadcastAll({ type: "structure" });
     return { rotationNeeded: this.lostView(before) };
+  }
+
+  /**
+   * Managing a channel is not a way past the role hierarchy: unless the actor is the owner or an admin, they may
+   * only touch the override of a role below their top role (or of @everyone) or of someone they outrank (or
+   * themselves), and only for permissions they hold in this channel.
+   */
+  private checkOverrideRank(
+    actor: string,
+    channelId: string,
+    o: { kind: "role" | "user"; target: string; allow?: number; deny?: number },
+  ): void {
+    const ctx = this.member(actor);
+    if (ctx.isOwner || can(compute(ctx, []), P.admin)) return;
+    const denied = () => fail(403, "You can't change permissions for someone or something above your rank.");
+    if (o.kind === "role") {
+      const target = role(this.sql, o.target);
+      if (o.target !== EVERYONE && (!target || target.position >= Math.max(0, ...ctx.roles.map((r) => r.position)))) {
+        denied();
+      }
+    } else if (o.target !== actor && !outranks(ctx, memberContext(this.sql, o.target))) denied();
+    const mine = channelPerms(this.sql, actor, channelId);
+    if ((((o.allow ?? 0) | (o.deny ?? 0)) & ALL & ~mine) !== 0)
+      fail(403, "You can only change permissions you hold yourself.");
   }
 
   overrides(actor: string, channelId: string): ChannelOverrides {
@@ -917,7 +944,7 @@ export class Guild extends DurableObject<Env> {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket")
       return new Response("Expected WebSocket", { status: 426 });
     const userId = request.headers.get("X-User-Id");
-    if (!userId) return new Response("Not found", { status: 404 });
+    if (!userId || !isMember(this.sql, userId)) return new Response("Not found", { status: 404 });
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment({ userId });

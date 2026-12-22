@@ -18,7 +18,7 @@ export interface ShownMessage extends GuildMessage {
   text: string | null;
 }
 
-export interface GuildState {
+interface GuildState {
   guilds: GuildSummary[];
   activeGuild: string | null;
   activeChannel: string | null;
@@ -57,7 +57,6 @@ const set = (patch: Partial<GuildState>) => {
   listeners.forEach((l) => l());
 };
 
-export const getGuildState = () => state;
 export const useGuilds = <T>(select: (s: GuildState) => T): T =>
   useSyncExternalStore(
     (cb) => (listeners.add(cb), () => listeners.delete(cb)),
@@ -68,6 +67,82 @@ let me: { id: string } | null = null;
 let ring: Keyring | null = null;
 let socket: ReturnType<typeof connectGuild> | null = null;
 let generation = 0; // bumps on every guild switch so late responses are dropped
+
+const MAX_LIVE_MESSAGES = 500;
+const TYPING_TTL = 5000;
+const SHARE_KEYS_EVERY = 60_000;
+const MARK_READ_EVERY = 3000;
+
+/** Runs `fn` once per burst of calls (after `wait` ms), never overlapping; a call during a run schedules one more. */
+function coalesced(fn: () => Promise<void>, wait = 300) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let running = false;
+  let again = false;
+  const run = async () => {
+    if (running) {
+      again = true;
+      return;
+    }
+    running = true;
+    try {
+      await fn();
+    } catch {
+      /* the next event or reconnect resyncs */
+    } finally {
+      running = false;
+      if (again) {
+        again = false;
+        schedule();
+      }
+    }
+  };
+  const schedule = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => void run(), wait);
+  };
+  return {
+    schedule,
+    cancel() {
+      clearTimeout(timer);
+      again = false;
+    },
+  };
+}
+
+const structureSync = coalesced(async () => {
+  const guildId = state.activeGuild;
+  if (!guildId) return;
+  const gen = generation;
+  const structure = await guildApi.structure(guildId);
+  if (gen === generation) set({ structure });
+});
+
+const rosterSync = coalesced(async () => {
+  const guildId = state.activeGuild;
+  if (!guildId) return;
+  const gen = generation;
+  const roster = await guildApi.members(guildId);
+  if (gen !== generation) return;
+  ring?.refreshMembers().catch(() => {});
+  set({ members: roster.members, users: Object.fromEntries(roster.users.map((u) => [u.id, u])) });
+  if (state.activeChannel) void shareKeys(state.activeChannel, true);
+});
+
+/** Per-channel state for read receipts and key sharing, so a busy channel is not one request per event. */
+const reads = new Map<string, { sent: number; latest: number; timer?: ReturnType<typeof setTimeout> }>();
+const sharedAt = new Map<string, number>();
+
+function dropBackgroundWork(): void {
+  structureSync.cancel();
+  rosterSync.cancel();
+  for (const r of reads.values()) clearTimeout(r.timer);
+  reads.clear();
+  sharedAt.clear();
+}
+
+const addKeyChanged = (userId: string) => {
+  if (!state.keyChanged.includes(userId)) set({ keyChanged: [...state.keyChanged, userId] });
+};
 
 const fail = (e: unknown) => set({ error: e instanceof Error ? e.message : "Something went wrong." });
 
@@ -80,8 +155,10 @@ export async function initGuilds(userId: string): Promise<void> {
   }
 }
 
+/** Called when the servers area closes: drops the socket, keys and every cached message. */
 export function resetGuilds(): void {
   generation++;
+  dropBackgroundWork();
   socket?.close();
   socket = null;
   ring = null;
@@ -89,14 +166,17 @@ export function resetGuilds(): void {
   set({ ...initial });
 }
 
-async function open(m: ShownMessage[] | GuildMessage[], channelId: string): Promise<ShownMessage[]> {
+async function open(m: GuildMessage[], channelId: string): Promise<ShownMessage[]> {
   const r = ring;
   return Promise.all(m.map(async (x) => ({ ...x, text: r ? await r.decrypt(channelId, x) : null })));
 }
 
 export async function openGuild(guildId: string): Promise<void> {
   const gen = ++generation;
+  dropBackgroundWork();
   socket?.close();
+  socket = null;
+  ring = null;
   set({
     activeGuild: guildId,
     activeChannel: null,
@@ -104,9 +184,11 @@ export async function openGuild(guildId: string): Promise<void> {
     members: [],
     messages: {},
     waitingForKeys: {},
+    typing: {},
     error: null,
   });
   const found = await loadIdentity();
+  if (gen !== generation) return;
   if (!found || !me) return fail(new Error("Unlock your account to open servers."));
   ring = new Keyring(guildId, { userId: me.id, identity: found.identity }, keyringApi);
   try {
@@ -119,37 +201,47 @@ export async function openGuild(guildId: string): Promise<void> {
     if (gen === generation) fail(e);
   }
   if (gen !== generation) return;
+  let first = true;
   socket = connectGuild(guildId, {
-    onEvent: (e) => void onEvent(guildId, e),
+    onEvent: (e) => void onEvent(guildId, e).catch(() => {}),
     onState: (online) => set({ online }),
-    onOpen: () => void resync(guildId),
+    // The first open follows a fresh load; only a reconnect can have missed events.
+    onOpen: () => {
+      if (first) first = false;
+      else void resync(guildId);
+    },
   });
 }
 
+/** After a reconnect: structure, roster, and the open channel's keys and messages may all have changed. */
 async function resync(guildId: string): Promise<void> {
   if (state.activeGuild !== guildId) return;
-  try {
-    set({ structure: await guildApi.structure(guildId) });
-    if (state.activeChannel) await loadMessages(state.activeChannel);
-  } catch (e) {
-    fail(e);
-  }
+  structureSync.schedule();
+  rosterSync.schedule();
+  if (state.activeChannel) await openChannel(state.activeChannel);
 }
 
 export async function openChannel(channelId: string): Promise<void> {
-  const guildId = state.activeGuild;
-  if (!guildId || !ring) return;
+  const r = ring;
+  if (!state.activeGuild || !r) return;
   const gen = generation;
-  set({ activeChannel: channelId });
+  // Only the open channel's messages stay in memory; the rest are fetched again when opened.
+  const kept = state.messages[channelId];
+  set({ activeChannel: channelId, messages: kept ? { [channelId]: kept } : {} });
   try {
-    await ring.load(channelId);
+    await r.load(channelId);
   } catch (e) {
-    if (e instanceof KeyChangedError) set({ keyChanged: [...state.keyChanged, e.userId] });
+    if (e instanceof KeyChangedError) addKeyChanged(e.userId);
   }
   if (gen !== generation) return;
-  set({ waitingForKeys: { ...state.waitingForKeys, [channelId]: !ring.hasCurrentKey(channelId) } });
-  await loadMessages(channelId);
-  void shareKeys(channelId);
+  set({ waitingForKeys: { ...state.waitingForKeys, [channelId]: !r.hasCurrentKey(channelId) } });
+  try {
+    await loadMessages(channelId);
+  } catch (e) {
+    if (gen === generation) fail(e);
+    return;
+  }
+  if (gen === generation && state.activeChannel === channelId) void shareKeys(channelId);
 }
 
 async function loadMessages(channelId: string): Promise<void> {
@@ -161,44 +253,65 @@ async function loadMessages(channelId: string): Promise<void> {
     [...raw].sort((a, b) => a.id - b.id),
     channelId,
   );
-  if (gen !== generation) return;
-  set({ messages: { ...state.messages, [channelId]: shown } });
-  const last = shown[shown.length - 1];
-  if (last && state.activeChannel === channelId) void markRead(channelId, last.id);
+  if (gen !== generation || state.activeChannel !== channelId) return;
+  // Keep anything the socket delivered while this request was in flight.
+  const newest = shown[shown.length - 1]?.id ?? 0;
+  const merged = [...shown, ...(state.messages[channelId] ?? []).filter((x) => x.id > newest)];
+  set({ messages: { ...state.messages, [channelId]: merged } });
+  const last = merged[merged.length - 1];
+  if (last) markRead(channelId, last.id);
 }
 
 export async function loadOlder(channelId: string): Promise<boolean> {
   const guildId = state.activeGuild;
   const have = state.messages[channelId] ?? [];
   if (!guildId || !have.length) return false;
+  const gen = generation;
   const raw = await guildApi.messages(guildId, channelId, have[0].id);
   if (!raw.length) return false;
   const older = await open(
     [...raw].sort((a, b) => a.id - b.id),
     channelId,
   );
-  set({ messages: { ...state.messages, [channelId]: [...older, ...have] } });
+  if (gen !== generation || state.activeChannel !== channelId) return false;
+  set({ messages: { ...state.messages, [channelId]: [...older, ...(state.messages[channelId] ?? have)] } });
   return true;
 }
 
-async function markRead(channelId: string, id: number): Promise<void> {
+/** Updates the badge at once, and tells the server at most every few seconds per channel (the latest id wins). */
+function markRead(channelId: string, id: number): void {
   const guildId = state.activeGuild;
-  if (!guildId || !state.structure) return;
-  set({
-    structure: {
-      ...state.structure,
-      channels: state.structure.channels.map((c) => (c.id === channelId ? { ...c, lastReadId: id, unread: 0 } : c)),
-    },
-  });
-  await guildApi.markRead(guildId, channelId, id).catch(() => {});
+  const cur = state.structure?.channels.find((c) => c.id === channelId);
+  if (!guildId || !state.structure || !cur) return;
+  if (cur.lastReadId !== id || cur.unread !== 0) {
+    set({
+      structure: {
+        ...state.structure,
+        channels: state.structure.channels.map((c) => (c.id === channelId ? { ...c, lastReadId: id, unread: 0 } : c)),
+      },
+    });
+  }
+  const entry = reads.get(channelId) ?? { sent: cur.lastReadId, latest: 0 };
+  reads.set(channelId, entry);
+  entry.latest = Math.max(entry.latest, id);
+  const flush = () => {
+    entry.timer = undefined;
+    if (entry.latest <= entry.sent || state.activeGuild !== guildId) return;
+    entry.sent = entry.latest;
+    entry.timer = setTimeout(flush, MARK_READ_EVERY);
+    void guildApi.markRead(guildId, channelId, entry.sent).catch(() => {});
+  };
+  if (!entry.timer) flush();
 }
 
 /** Seals the current key for anyone who can see the channel but has none. Only holders of the key can do this. */
-async function shareKeys(channelId: string): Promise<void> {
+async function shareKeys(channelId: string, force = false): Promise<void> {
+  if (!force && Date.now() - (sharedAt.get(channelId) ?? 0) < SHARE_KEYS_EVERY) return;
+  sharedAt.set(channelId, Date.now());
   try {
     await ring?.shareWithKeyless(channelId);
   } catch (e) {
-    if (e instanceof KeyChangedError) set({ keyChanged: [...state.keyChanged, e.userId] });
+    if (e instanceof KeyChangedError) addKeyChanged(e.userId);
   }
 }
 
@@ -206,61 +319,53 @@ async function onEvent(guildId: string, e: GuildEvent): Promise<void> {
   if (state.activeGuild !== guildId) return;
   switch (e.type) {
     case "structure":
-      return void guildApi.structure(guildId).then((structure) => set({ structure }), fail);
+      return structureSync.schedule();
     case "member-join":
-    case "member-leave": {
-      const roster = await guildApi.members(guildId).catch(() => null);
-      if (!roster) return;
-      ring?.refreshMembers().catch(() => {});
-      set({ members: roster.members, users: Object.fromEntries(roster.users.map((u) => [u.id, u])) });
-      if (e.type === "member-join" && state.activeChannel) void shareKeys(state.activeChannel);
-      return;
-    }
+    case "member-leave":
+      return rosterSync.schedule();
     case "rotated":
       if (e.channelId === state.activeChannel) await openChannel(e.channelId);
       return;
     case "message": {
-      const [shown] = await open([e.message], e.message.channelId);
-      const list = state.messages[e.message.channelId] ?? [];
+      const channelId = e.message.channelId;
+      // Channels that are not open only get a badge; their messages are fetched when opened.
+      if (channelId !== state.activeChannel) return bumpUnread(channelId);
+      const [shown] = await open([e.message], channelId);
+      if (state.activeChannel !== channelId || state.activeGuild !== guildId) return;
+      const list = state.messages[channelId] ?? [];
       if (list.some((x) => x.id === shown.id || x.clientId === shown.clientId)) return;
-      set({ messages: { ...state.messages, [e.message.channelId]: [...list, shown] } });
-      if (e.message.channelId === state.activeChannel) void markRead(e.message.channelId, shown.id);
-      else bumpUnread(e.message.channelId);
+      set({ messages: { ...state.messages, [channelId]: [...list, shown].slice(-MAX_LIVE_MESSAGES) } });
+      markRead(channelId, shown.id);
       return;
     }
     case "edit": {
+      if (!state.messages[e.message.channelId]) return;
       const [shown] = await open([e.message], e.message.channelId);
-      const list = state.messages[e.message.channelId] ?? [];
-      set({ messages: { ...state.messages, [e.message.channelId]: list.map((x) => (x.id === shown.id ? shown : x)) } });
+      patchMessages(e.message.channelId, (list) => list.map((x) => (x.id === shown.id ? shown : x)));
       return;
     }
     case "delete":
-      set({
-        messages: {
-          ...state.messages,
-          [e.channelId]: (state.messages[e.channelId] ?? []).filter((x) => x.id !== e.id),
-        },
-      });
-      return;
-    case "reactions": {
-      const list = state.messages[e.channelId] ?? [];
-      set({
-        messages: {
-          ...state.messages,
-          [e.channelId]: list.map((x) =>
-            x.id === e.id ? { ...x, reactions: e.reactions as GuildMessage["reactions"] } : x,
-          ),
-        },
-      });
-      return;
-    }
+      return patchMessages(e.channelId, (list) => list.filter((x) => x.id !== e.id));
+    case "reactions":
+      return patchMessages(e.channelId, (list) =>
+        list.map((x) => (x.id === e.id ? { ...x, reactions: e.reactions as GuildMessage["reactions"] } : x)),
+      );
     case "typing": {
       if (e.userId === me?.id) return;
       const now = Date.now();
-      set({ typing: { ...state.typing, [e.channelId]: { ...state.typing[e.channelId], [e.userId]: now } } });
+      const fresh = Object.fromEntries(
+        Object.entries(state.typing[e.channelId] ?? {}).filter(([, at]) => now - at < TYPING_TTL),
+      );
+      set({ typing: { [e.channelId]: { ...fresh, [e.userId]: now } } });
       return;
     }
   }
+}
+
+/** Changes a channel's loaded messages; does nothing for channels that are not loaded. */
+function patchMessages(channelId: string, fn: (list: ShownMessage[]) => ShownMessage[]): void {
+  const list = state.messages[channelId];
+  if (list) set({ messages: { ...state.messages, [channelId]: fn(list) } });
 }
 
 function bumpUnread(channelId: string): void {
@@ -280,11 +385,14 @@ function bumpUnread(channelId: string): void {
 export async function sendMessage(channelId: string, text: string, replyTo: number | null = null): Promise<void> {
   const guildId = state.activeGuild;
   if (!guildId || !ring) return;
+  const gen = generation;
   const { body, epoch, clientId } = await ring.encrypt(channelId, text);
   const sent = await guildApi.send(guildId, channelId, { body, epoch, clientId, replyTo });
   const [shown] = await open([sent], channelId);
+  if (gen !== generation) return;
   const list = state.messages[channelId] ?? [];
-  if (!list.some((x) => x.id === shown.id)) set({ messages: { ...state.messages, [channelId]: [...list, shown] } });
+  if (!list.some((x) => x.id === shown.id || x.clientId === shown.clientId))
+    set({ messages: { ...state.messages, [channelId]: [...list, shown].slice(-MAX_LIVE_MESSAGES) } });
 }
 
 export const sendTyping = (channelId: string) => socket?.sendTyping(channelId);
@@ -370,8 +478,11 @@ export async function leaveGuild(guildId: string): Promise<void> {
   await guildApi.leave(guildId);
   if (state.activeGuild === guildId) {
     generation++;
+    dropBackgroundWork();
     socket?.close();
-    set({ activeGuild: null, activeChannel: null, structure: null, messages: {} });
+    socket = null;
+    ring = null;
+    set({ activeGuild: null, activeChannel: null, structure: null, members: [], users: {}, messages: {}, typing: {} });
   }
   set({ guilds: state.guilds.filter((g) => g.id !== guildId) });
 }

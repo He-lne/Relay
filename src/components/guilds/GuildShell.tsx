@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useDynamicT } from "../../i18n/core";
-import { initGuilds, leaveGuild, openChannel, openGuild, useGuilds } from "../../lib/guilds/guildStore";
+import { initGuilds, leaveGuild, openChannel, openGuild, resetGuilds, useGuilds } from "../../lib/guilds/guildStore";
 import { ChannelTree } from "./ChannelTree";
 import { ChannelView } from "./ChannelView";
 import {
@@ -54,6 +54,7 @@ export function GuildShell({
     void initGuilds(me.id).then(() => live && setReady(true));
     return () => {
       live = false;
+      resetGuilds(); // closes the socket and forgets keys and messages when the servers area closes
     };
   }, [me.id]);
 

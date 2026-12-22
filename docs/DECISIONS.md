@@ -38,3 +38,7 @@
 
 - Fixed: chunk size bounded by the reservation, max `chunks + 2` PUTs per upload, post-put re-check (object deleted if the upload ended meanwhile), tombstones keep the daily quota after delete/sweep, R2 puts counted in the Guild and flushed in batches (no D1 write per chunk), daily budgets are a hard 429 stop (checked at most once a minute), every mutation is rate limited, sockets closed on removal, membership cache 15 s, guild creation rate limited and DO initialised first, unread counts capped at 100, one D1 batch on account deletion (max 12 servers per person).
 - Accepted for now: owner can add a member by username without consent (replaced by invites in Phase 3); typing events are unvalidated and not socket-capped; finished uploads have no expiry and are not linked to messages (the server only sees ciphertext; Phase 4 adds per-guild retention); the RPC error wrapper stays (keeps 4xx out of the DO error metrics).
+
+## Phase 3 review decisions
+- Deferred the seal-poisoning, rotation-trigger and invite-revoke-policy items to Phase 8 (moderation): they need product-level rules, and the exposure is limited to members the owner can already kick.
+- Splitting dialogs.tsx (55 kB of the 77 kB GuildShell chunk) into lazy chunks is deferred to Phase 10 bundle work; the main bundle is unaffected.

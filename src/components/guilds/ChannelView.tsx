@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { can, P } from "../../../shared/permissions";
 import { intlLocale, useDynamicT } from "../../i18n/core";
 import { loadOlder, sendMessage, sendTyping, useGuilds, type ShownMessage } from "../../lib/guilds/guildStore";
@@ -14,6 +14,51 @@ const dayKey = (t: number) => {
   const d = new Date(t);
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 };
+
+/** One message. Memoised so a new message or a typing tick does not re-render the whole list. */
+const MessageRow = memo(function MessageRow({
+  m,
+  name,
+  grouped,
+  timeFmt,
+  cantDecrypt,
+  edited,
+}: {
+  m: ShownMessage;
+  name: string;
+  grouped: boolean;
+  timeFmt: Intl.DateTimeFormat;
+  cantDecrypt: string;
+  edited: string;
+}) {
+  return (
+    <article
+      className={`flex gap-3 px-4 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 ${grouped ? "py-0.5" : "pt-2 pb-0.5"}`}
+    >
+      <div className="w-10 shrink-0">{!grouped && <Avatar name={name} seed={m.authorId} size="md" />}</div>
+      <div className="min-w-0 flex-1">
+        {!grouped && (
+          <header className="flex items-baseline gap-2">
+            <span className="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">{name}</span>
+            <time dateTime={new Date(m.createdAt).toISOString()} className="text-xs text-zinc-500 dark:text-zinc-400">
+              {timeFmt.format(m.createdAt)}
+            </time>
+          </header>
+        )}
+        {m.text === null ? (
+          <p className="text-sm italic text-zinc-500 dark:text-zinc-400" data-undecryptable>
+            {cantDecrypt}
+          </p>
+        ) : (
+          <p className="text-sm break-words whitespace-pre-wrap text-zinc-800 dark:text-zinc-200">
+            {m.text}
+            {m.editedAt !== null && <span className="ms-1 text-xs text-zinc-500 dark:text-zinc-400">{edited}</span>}
+          </p>
+        )}
+      </div>
+    </article>
+  );
+});
 
 /** Header, messages, composer and the "waiting for keys" state for the active channel. Reads guildStore. */
 export function ChannelView({ onBack }: { onBack: () => void }) {
@@ -69,6 +114,9 @@ export function ChannelView({ onBack }: { onBack: () => void }) {
     prevLast.current = messages?.[messages.length - 1]?.id ?? null;
   }, [messages, waiting]);
 
+  const locale = intlLocale();
+  const dayFmt = useMemo(() => new Intl.DateTimeFormat(locale, { dateStyle: "full" }), [locale]);
+  const timeFmt = useMemo(() => new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }), [locale]);
   const canSend = perms === null || can(perms, P.send);
   const bytes = useMemo(() => new TextEncoder().encode(text).length, [text]);
   const tooLong = bytes > MAX_BYTES;
@@ -154,8 +202,8 @@ export function ChannelView({ onBack }: { onBack: () => void }) {
     );
   }
 
-  const dayFmt = new Intl.DateTimeFormat(intlLocale(), { dateStyle: "full" });
-  const timeFmt = new Intl.DateTimeFormat(intlLocale(), { hour: "numeric", minute: "2-digit" });
+  const cantDecrypt = t("guild.chan.cantDecrypt");
+  const edited = t("guild.chan.edited");
   const todayKey = dayKey(Date.now());
   const yesterdayKey = dayKey(Date.now() - 86400000);
   const dayLabel = (ts: number) => {
@@ -182,36 +230,16 @@ export function ChannelView({ onBack }: { onBack: () => void }) {
       );
     }
     const grouped = !newDay && prev!.authorId === m.authorId && m.createdAt - prev!.createdAt < GROUP_GAP;
-    const name = nameOf(m.authorId);
     rows.push(
-      <article
+      <MessageRow
         key={m.id}
-        className={`flex gap-3 px-4 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 ${grouped ? "py-0.5" : "pt-2 pb-0.5"}`}
-      >
-        <div className="w-10 shrink-0">{!grouped && <Avatar name={name} seed={m.authorId} size="md" />}</div>
-        <div className="min-w-0 flex-1">
-          {!grouped && (
-            <header className="flex items-baseline gap-2">
-              <span className="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">{name}</span>
-              <time dateTime={new Date(m.createdAt).toISOString()} className="text-xs text-zinc-500 dark:text-zinc-400">
-                {timeFmt.format(m.createdAt)}
-              </time>
-            </header>
-          )}
-          {m.text === null ? (
-            <p className="text-sm italic text-zinc-500 dark:text-zinc-400" data-undecryptable>
-              {t("guild.chan.cantDecrypt")}
-            </p>
-          ) : (
-            <p className="text-sm break-words whitespace-pre-wrap text-zinc-800 dark:text-zinc-200">
-              {m.text}
-              {m.editedAt !== null && (
-                <span className="ms-1 text-xs text-zinc-500 dark:text-zinc-400">{t("guild.chan.edited")}</span>
-              )}
-            </p>
-          )}
-        </div>
-      </article>,
+        m={m}
+        name={nameOf(m.authorId)}
+        grouped={grouped}
+        timeFmt={timeFmt}
+        cantDecrypt={cantDecrypt}
+        edited={edited}
+      />,
     );
     prev = m;
   }

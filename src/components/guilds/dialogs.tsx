@@ -42,11 +42,11 @@ export const errorText = (e: unknown, fallback: string): string =>
 
 const field =
   "min-h-11 w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-accent focus:ring-4 focus:ring-accent/15 dark:border-zinc-700 dark:bg-zinc-800";
-export const btnPrimary =
+const btnPrimary =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-accent-ink transition hover:opacity-90 disabled:opacity-50";
-export const btnPlain =
+const btnPlain =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-zinc-100 px-4 text-sm font-medium text-zinc-800 transition hover:bg-zinc-200 disabled:opacity-50 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700";
-export const btnDanger =
+const btnDanger =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-red-600 px-4 text-sm font-semibold text-white transition hover:bg-red-500 disabled:opacity-50";
 
 export function ErrorLine({ message }: { message: string | null }) {
@@ -59,7 +59,7 @@ export function ErrorLine({ message }: { message: string | null }) {
 }
 
 /** Runs an async action with busy and error state. */
-export function useAction() {
+function useAction() {
   const t = useDynamicT();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

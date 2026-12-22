@@ -13,7 +13,7 @@ const dec = new TextDecoder();
 const SEAL_VERSION = 1;
 const SEAL_SALT = enc.encode("relay/epochkey/v1");
 /** Keeps the wire form (nonce.ciphertext in base64url) well inside the server's 32,000 character limit. */
-export const MAX_PLAINTEXT_BYTES = 16_000;
+const MAX_PLAINTEXT_BYTES = 16_000;
 
 export interface SealContext {
   guildId: string;
@@ -127,13 +127,8 @@ export async function decryptMessage(epochKey: Uint8Array, wire: string, ctx: Me
 // ---------- Seal signatures ----------
 
 /** What an uploader signs: the whole seal and where it belongs. Verified by the server and again by every reader. */
-export const sealSigInput = (c: {
-  guildId: string;
-  channelId: string;
-  epoch: number;
-  recipientId: string;
-  sealed: string;
-}) => enc.encode(`relay/sealsig/v1|${c.guildId}|${c.channelId}|${c.epoch}|${c.recipientId}|${c.sealed}`);
+const sealSigInput = (c: { guildId: string; channelId: string; epoch: number; recipientId: string; sealed: string }) =>
+  enc.encode(`relay/sealsig/v1|${c.guildId}|${c.channelId}|${c.epoch}|${c.recipientId}|${c.sealed}`);
 
 export async function signSeal(privateKey: CryptoKey, c: Parameters<typeof sealSigInput>[0]): Promise<string> {
   return toB64url(new Uint8Array(await crypto.subtle.sign("Ed25519", privateKey, sealSigInput(c))));

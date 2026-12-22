@@ -7,6 +7,7 @@ import { frag, joinFrags, sql } from "./sql";
 
 /** Invites, joining, leaving, kicking, banning, the member list, rules and ownership. */
 
+const MAX_LIVE_INVITES = 50;
 const INVITE_RE = /^\/api\/guilds\/invite\/([A-Za-z0-9]{10})(\/join)?$/;
 const GUILD_RE = new RegExp(`^/api/guilds/${ID}(/.*)?$`);
 const MEMBER_RE = new RegExp(`^/members/${ID}(?:/roles/${ID})?$`);
@@ -176,6 +177,11 @@ export async function routeMembers(request: Request, env: Env, url: URL, me: Ses
     await call(() => stub.authorize(me.id, "invite"));
     await rateLimit(env, `guild-invite-create:${me.id}`, 20, 60 * 60_000);
     const b = await readBody(request, inviteBody);
+    const live = await env.DB.prepare("SELECT COUNT(*) AS n FROM guild_invites WHERE guild_id = ?1 AND expires_at > ?2")
+      .bind(guildId, Date.now())
+      .first<{ n: number }>();
+    if ((live?.n ?? 0) >= MAX_LIVE_INVITES)
+      throw new HttpError(400, "This server has too many open invites. Revoke some first.");
     const code = newCode();
     const now = Date.now();
     const maxUses = b.maxUses ?? 25;
@@ -234,9 +240,19 @@ async function join(
       .bind(inv.code, Date.now())
       .run();
     if (used.meta.changes !== 1) throw new HttpError(404, "This invite is not valid any more.");
-    await env.DB.prepare("INSERT OR IGNORE INTO guild_members (guild_id, user_id, joined_at) VALUES (?1, ?2, ?3)")
-      .bind(inv.guildId, me.id, Date.now())
+    // The size check and the insert are one statement, so concurrent joins cannot pass the cap together.
+    const added = await env.DB.prepare(
+      `INSERT OR IGNORE INTO guild_members (guild_id, user_id, joined_at)
+       SELECT ?1, ?2, ?3 WHERE (SELECT COUNT(*) FROM guild_members WHERE guild_id = ?1) < ?4`,
+    )
+      .bind(inv.guildId, me.id, Date.now(), MAX_MEMBERS)
       .run();
+    if (added.meta.changes !== 1) {
+      await env.DB.prepare("UPDATE guild_invites SET uses = uses - 1 WHERE code = ?1 AND uses > 0")
+        .bind(inv.code)
+        .run();
+      throw new HttpError(400, "This server is full.");
+    }
   }
   await call(() => guildStub(env, inv.guildId).addMember(me.id));
   forgetMember(inv.guildId, me.id);

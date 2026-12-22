@@ -9,7 +9,7 @@ export function guildInitials(name: string): string {
   return letters.join("").toUpperCase();
 }
 
-export interface ChannelSection {
+interface ChannelSection {
   /** null for channels that sit outside every category. */
   id: string | null;
   name: string | null;
