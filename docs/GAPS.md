@@ -42,7 +42,7 @@ Status: **Build** = you asked for it. **Maybe** = cheap, worth doing. **Hard** =
 | Server discovery, vanity URLs, boosts, community onboarding screens | Maybe (onboarding), Skip (boosts)      |
 | Events / scheduled server events                                    | Maybe                                  |
 | Server templates                                                    | Maybe                                  |
-| Role icons, server banner, per-server profiles beyond nickname      | Maybe                                  |
+| Role icons, server banner, per-server profiles beyond nickname      | Maybe (profile look, links, name styles are done; per-server avatar/banner/bio are not) |
 | Wallpapers per server, custom fonts, scheduled themes               | Maybe                                  |
 
 ## Apps and platform
@@ -55,4 +55,4 @@ Status: **Build** = you asked for it. **Maybe** = cheap, worth doing. **Hard** =
 | Premium / payments                       | Skip (no money spent)                                |
 | Phone number sign-up, contact sync       | Skip (privacy)                                       |
 | Folders / chat filters                   | check README, probably present                       |
-| Shortcut editor, animated avatars        | Maybe                                                |
+| Shortcut editor, animated avatars        | Maybe (avatar frames and shapes are done; animation needs a new upload path) |

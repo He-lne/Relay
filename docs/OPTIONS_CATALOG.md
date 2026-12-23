@@ -14,7 +14,7 @@ Companion to `MASTER_PLAN.md`. Goal: the maximum set of options for users, moder
 
 ## 1. Personal account (every user)
 
-**Identity:** username (change with cooldown), display name, global nickname, pronouns, bio (markdown subset), status text and emoji, custom status expiry (30 min, 1 h, 4 h, today, never), activity line, avatar (static or animated, crop/zoom/filters), banner (image, GIF, colour, gradient), profile accent colours (two), profile theme preset, badge display order, connected links (up to 8), time zone shown on profile, birthday (hide/show year), location text, languages, profile card layout (compact/full), per-server profile (nickname, avatar, banner, bio) with "same as global" toggle.
+**Identity (profile look, shipped 2026-12-23: name font/colour/effect, avatar frame and shape, card layout and tint, up to 4 links, share code; stored on the account, see DECISIONS):** username (change with cooldown), display name, global nickname, pronouns, bio (markdown subset), status text and emoji, custom status expiry (30 min, 1 h, 4 h, today, never), activity line, avatar (static or animated, crop/zoom/filters), banner (image, GIF, colour, gradient), profile accent colours (two), profile theme preset, badge display order, connected links (up to 8), time zone shown on profile, birthday (hide/show year), location text, languages, profile card layout (compact/full), per-server profile (nickname, avatar, banner, bio) with "same as global" toggle.
 
 **Presence:** online, idle, do-not-disturb, invisible; auto-idle after N minutes (1–60); show last seen to everyone / friends / nobody; show typing; show read receipts; show current voice channel; show "playing/doing" line; schedule DND (days, hours); per-server presence override.
 

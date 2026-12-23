@@ -58,3 +58,10 @@ two devices, one on Wi-Fi and one on mobile data, `npx wrangler tail` open in a 
 ## Export and delete drill
 
 - [ ] Export your data; delete the account; confirm the export contents and that your messages show as removed.
+
+## Profile look (2026-12-23)
+
+- Settings > Profile: tap a quick look, open "More options", pick frame, shape, font, gradient name colour, card colour, add a link. The preview must change before saving. Save, reload, the same look is selected.
+- Copy a look code on one device, paste it in the other account: banner, accent and look apply; links do not.
+- On a real phone in Arabic: the gradient name and the frame look right, `@username` reads left to right.
+- Open someone else's profile card and the server member list: their name style and avatar frame show.

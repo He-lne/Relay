@@ -13,6 +13,7 @@ Docs: [ARCHITECTURE](docs/ARCHITECTURE.md) · [SECURITY](docs/SECURITY.md) · [D
 - Markdown, mentions (@user, @role, @everyone), replies, pins, reactions, slash commands, slow mode, unread and mention badges
 - **Photos and GIFs** (sealed on your device before upload), **48 built-in animated stickers** in 4 packs plus your own stickers and a personal GIF library (kept on your device), **polls** (votes are encrypted reactions), **disappearing messages** (the server deletes them on a timer) and **view once** messages and pictures
 - **Live profile banners** (10 animated gradients, or your own two colours with flow, pulse or shimmer) and **personal wallpapers** for chats and servers (your own picture or a live gradient, with blur and readability controls; stays on your device)
+- **Profile look**: name font, colour or gradient and effect (glow, shadow, shimmer), avatar frame (ring, neon, gold, rainbow, dashed, double, pulse) and shape (circle, squircle, rounded, hexagon), card layout and tint, up to four links, six one-tap presets and a short share code. Shown on the profile card, the member list and next to messages.
 - **Voice, video and screenshare** through the Cloudflare Realtime SFU (up to 10 in a voice channel), with a per-day egress meter that cuts video before the free quota runs out. Voice is encrypted in transit, not end to end
 - **Moderation:** audit log, reports, automod (word, link, mention-spam, raid rules), bulk delete, timeouts, bans
 - **Webhooks and bots** (plaintext posts, clearly marked): [docs/BOT_API.md](docs/BOT_API.md)

@@ -101,7 +101,7 @@ function Chips<T extends string>({
             type="button"
             aria-pressed={value === o}
             onClick={() => onChange(o)}
-            className={`min-h-11 rounded-xl px-3 text-sm font-medium ring-1 transition active:scale-95 ${
+            className={`min-h-11 min-w-11 rounded-xl px-3 text-sm font-medium ring-1 transition active:scale-95 ${
               value === o
                 ? "bg-accent/15 text-accent-fg ring-2 ring-accent"
                 : "ring-zinc-200 hover:bg-zinc-100 dark:ring-zinc-700 dark:hover:bg-zinc-800"
@@ -172,7 +172,7 @@ export default function LookEditor({
               key={p.id}
               type="button"
               onClick={() => onChange({ ...EMPTY_LOOK, ...p.look, links: look.links })}
-              className="min-h-11 rounded-xl bg-white px-3 text-sm font-medium ring-1 ring-zinc-200 transition hover:ring-accent active:scale-95 dark:bg-zinc-900 dark:ring-zinc-700"
+              className="min-h-11 min-w-11 rounded-xl bg-white px-3 text-sm font-medium ring-1 ring-zinc-200 transition hover:ring-accent active:scale-95 dark:bg-zinc-900 dark:ring-zinc-700"
             >
               {t(`look.preset.${p.id}`)}
             </button>

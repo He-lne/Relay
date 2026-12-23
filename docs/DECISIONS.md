@@ -229,3 +229,13 @@
 - **Banners** are a short validated string in `banner_color` (shared/banner.ts), so no CSS can be injected. **Wallpapers** are local to the device (a picture is never uploaded).
 - **Appearance** shows mode, one colour palette (sets the app and bubble colour together) and wallpapers by default; the old light and dark styles, bubble gradients, shapes and tools sit under "More options".
 - Initial JS budget raised from 520 to 524 kB raw and 155.5 to 157.5 kB gzip (target is still 180 kB gzip).
+
+## 2026-12-23: design and logic pass
+
+- **Profile look is a public profile field, not a registry setting.** Like the banner and accent, it is shown to other people, so it lives on the account (`users.profile_look`, migration 0022, additive, nullable) and is validated by `shared/profileLook.ts`. The registry holds private preferences. This deviates from "everything through the settings registry"; the look still has en/ar/fr strings and tests (shared, worker, client).
+- **Only allowlisted values are stored or drawn** (fonts, effects, frames, shapes, layouts, hex colours, https links, max 4). The API takes an object and the Worker rebuilds the canonical string; the share code `RLK1-...` carries banner, accent and look, never links.
+- **Not built this session:** animated/GIF avatars and uploaded banner pictures (the avatar pipeline re-encodes; banner images need new storage), per-server profile avatar/banner/bio, badges, folders/swipe menus/voice-note UI redesign, command palette, full phone and RTL screenshot coverage (see UI_REVIEW.md). Logged in GAPS.md.
+- **Design kit** (`src/components/kit.tsx`, tokens in `src/index.css`): Button, IconButton, Badge, Skeleton, EmptyState, Tabs. Not yet adopted screen by screen; the server shell now uses the accent colour instead of hard-coded sky blue.
+- **App.tsx loads the settings store lazily** (`forgetSettings`) because the registry is ~35 kB of the initial bundle. Budget unchanged (524 kB / 157.5 kB).
+- **Reaction keys use a null-prototype object** (any string is allowed because polls ride on reactions).
+- **/members binds the ids as one JSON parameter** (D1 allows 100 bound parameters; a full server has 100 members). Not provable locally: miniflare's SQLite does not enforce the 100 limit, so there is no failing test for it.
