@@ -65,3 +65,7 @@ Local/custom fonts by name, scheduled themes, per-channel wallpapers, custom ser
 - **F2 items documented instead of fixed:** legacy epoch seal poisoning (no legacy channels after the first-deploy wipe), limiters that reset on Durable Object sleep, display-name change vs nickname across servers (needs a fan-out to every server).
 - **Not run:** trufflehog, knip/depcheck, a CSP report-only soak.
 - Supply chain: dev-tool licences LGPL (sharp-libvips) and MPL-2.0 (lightningcss) are not distributed.
+
+## 2026-12-23: known e2e flake (pre-existing)
+
+`e2e/offline.spec.ts:59` ("read saved ciphertext, queue a send...") fails when run alone and with 2 workers, and passed once in a single-worker full run. It fails the same way on the commit before this session (69822fc): the "msgs" store in IndexedDB is still empty 10 s after the first online send. Not investigated further. Full e2e this session: desktop-light + phone-dark, 91 passed, 1 failed (this one), 10 skipped; the desktop-dark project was not run.
