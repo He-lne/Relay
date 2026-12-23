@@ -5,7 +5,7 @@ import { MonitorIcon, VideoIcon, XIcon } from "../ui";
 import { SpeakerIcon } from "./VoiceIcons";
 
 const btn =
-  "inline-flex size-11 shrink-0 items-center justify-center rounded-xl bg-zinc-900/70 text-white transition hover:bg-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 aria-pressed:bg-red-600";
+  "inline-flex size-11 shrink-0 items-center justify-center rounded-xl bg-zinc-900/70 text-white transition hover:bg-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent aria-pressed:bg-red-600";
 
 export interface VideoTileProps {
   /** Who and what: "Ann, screen". */
@@ -113,7 +113,7 @@ export function VideoTile(p: VideoTileProps) {
           aria-label={
             p.focused ? t("guild.video.unfocus", { name: p.label }) : t("guild.video.focus", { name: p.label })
           }
-          className="absolute inset-0 cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-sky-400"
+          className="absolute inset-0 cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-accent"
         />
       )}
       <span className="pointer-events-none absolute start-2 top-2 flex max-w-[70%] items-center gap-1 rounded-lg bg-zinc-900/70 px-2 py-1 text-xs text-white">

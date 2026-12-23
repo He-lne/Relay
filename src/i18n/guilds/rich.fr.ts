@@ -31,6 +31,7 @@ export default {
   "guild.rich.packs": "Packs de stickers",
   "guild.rich.photo": "Photo",
   "guild.rich.pollClosed": "Terminé",
+  "guild.rich.pollFailed": "Votre vote n'a pas pu être enregistré. Vérifiez votre connexion et réessayez.",
   "guild.rich.pollFooter": "{count} ont voté",
   "guild.rich.pollHelp":
     "Les votes sont comptés à partir des réactions chiffrées de bout en bout : le serveur ne sait jamais qui a voté quoi.",

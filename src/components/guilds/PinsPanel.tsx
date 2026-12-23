@@ -3,7 +3,7 @@ import { useDynamicT } from "../../i18n/core";
 import { loadPins, useGuilds } from "../../lib/guilds/guildStore";
 import { MessageContent } from "./MessageContent";
 
-const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500";
+const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
 /** Drawer listing a channel's pinned messages. Esc closes; focus moves in on open. */
 export function PinsPanel({
@@ -66,7 +66,7 @@ export function PinsPanel({
                 <button
                   type="button"
                   onClick={() => onJump(m.id)}
-                  className={`min-h-11 rounded-lg px-3 text-sm text-sky-800 hover:bg-zinc-100 dark:text-sky-300 dark:hover:bg-zinc-800 ${FOCUS}`}
+                  className={`min-h-11 rounded-lg px-3 text-sm text-accent-fg hover:bg-zinc-100 dark:hover:bg-zinc-800 ${FOCUS}`}
                 >
                   {t("guild.chan.jump")}
                 </button>

@@ -90,6 +90,7 @@ export class SettingsStore {
   private listeners = new Set<() => void>();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private saving: Promise<void> | null = null;
+  private disposed = false;
 
   constructor(
     private transport: Transport = httpTransport,
@@ -100,6 +101,7 @@ export class SettingsStore {
   }
 
   dispose() {
+    this.disposed = true;
     if (typeof window !== "undefined") window.removeEventListener("storage", this.onStorage);
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
@@ -215,7 +217,7 @@ export class SettingsStore {
     }
     const doc = theirs;
     this.state = { ...this.state, doc, version: remote.version };
-    writeLocal(CACHE_KEY, { text: serializeBlob(doc), version: remote.version, dirty: false });
+    if (!this.disposed) writeLocal(CACHE_KEY, { text: serializeBlob(doc), version: remote.version, dirty: false });
     this.emit();
   }
 
@@ -244,7 +246,8 @@ export class SettingsStore {
       if (res.ok) {
         const unchanged = this.state.doc === sent;
         this.state = { ...this.state, version: res.version, dirty: !unchanged, tooLarge: false };
-        writeLocal(CACHE_KEY, { text: serializeBlob(this.state.doc), version: res.version, dirty: !unchanged });
+        if (!this.disposed)
+          writeLocal(CACHE_KEY, { text: serializeBlob(this.state.doc), version: res.version, dirty: !unchanged });
         if (!unchanged) this.schedule();
         return;
       }
@@ -336,3 +339,15 @@ function mergeDocs(theirs: UserBlob, ours: UserBlob): UserBlob {
 
 let shared: SettingsStore | null = null;
 export const settingsStore = () => (shared ??= new SettingsStore());
+
+/** Sign-out (or a revoked session): cancel unsent writes and erase this device's cached copy, so the next account starts clean. */
+export function forgetSettings(): void {
+  shared?.dispose();
+  shared = null;
+  try {
+    localStorage.removeItem(CACHE_KEY);
+    localStorage.removeItem(DEVICE_KEY);
+  } catch {
+    /* storage blocked: nothing was cached */
+  }
+}

@@ -143,7 +143,7 @@ export function ChatInfo(props: Props) {
             )}
             {peer && isDm && (
               <p className="text-sm text-muted">
-                <bdi>@{peer.username}</bdi>
+                <bdi dir="ltr">@{peer.username}</bdi>
               </p>
             )}
             <p

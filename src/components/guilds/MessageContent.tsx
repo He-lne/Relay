@@ -5,7 +5,7 @@ import { parseMarkdown, safeHref, type Block, type Inline } from "../../lib/guil
 import { shownName } from "../../lib/guilds/names";
 import { settingsStore } from "../../lib/settingsStore";
 
-const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500";
+const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 const CHIP = "rounded px-1 font-medium";
 
 function Spoiler({ children }: { children: ReactNode }) {
@@ -183,4 +183,4 @@ export function MessageContent({ text, plainMentions = false }: { text: string; 
 }
 
 const MINE = "mention-hl text-amber-950 dark:text-amber-100";
-const OTHER = "bg-sky-100 text-sky-900 dark:bg-sky-500/20 dark:text-sky-100";
+const OTHER = "bg-accent/15 text-accent-fg";

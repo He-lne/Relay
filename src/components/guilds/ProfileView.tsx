@@ -136,7 +136,7 @@ export function ProfileView(p: ProfileViewProps) {
             ))}
           </ul>
         )}
-        {p.joined && <p className="mt-3 text-xs text-zinc-600 dark:text-zinc-300">{p.joined}</p>}
+        {p.joined && <p className="mt-3 text-xs text-current opacity-75">{p.joined}</p>}
       </div>
     </div>
   );

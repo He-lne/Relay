@@ -85,7 +85,7 @@ export function Members({ room, me, rooms, onRoomsChanged }: Props) {
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium">{m.id === me.id ? "You" : m.displayName}</span>
                 <span className="block truncate text-xs text-muted">
-                  <bdi>@{m.username}</bdi>
+                  <bdi dir="ltr">@{m.username}</bdi>
                 </span>
               </span>
               {m.groupRole === "admin" && (

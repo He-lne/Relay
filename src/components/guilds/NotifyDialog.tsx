@@ -15,7 +15,7 @@ const MUTES: { choice: MuteChoice; key: string }[] = [
   { choice: "forever", key: "social.notify.muteForever" },
 ];
 const btn =
-  "min-h-11 rounded-xl px-3 text-sm font-medium ring-1 ring-zinc-300 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:ring-zinc-600 dark:hover:bg-zinc-800";
+  "min-h-11 rounded-xl px-3 text-sm font-medium ring-1 ring-zinc-300 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent dark:ring-zinc-600 dark:hover:bg-zinc-800";
 
 /** Notification settings for one server (channelId omitted) or one channel. Everything goes through the debounced settings store. */
 export function NotifyDialog({

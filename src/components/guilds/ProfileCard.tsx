@@ -123,7 +123,7 @@ function Card({
           type="button"
           onClick={closeProfileCard}
           aria-label={t("social.card.close")}
-          className="absolute end-1 top-1 z-10 flex size-11 items-center justify-center rounded-full bg-black/40 text-white hover:bg-black/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500"
+          className="absolute end-1 top-1 z-10 flex size-11 items-center justify-center rounded-full bg-black/40 text-white hover:bg-black/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
           <XIcon className="size-5" />
         </button>

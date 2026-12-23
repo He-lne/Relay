@@ -33,7 +33,7 @@ const ReportQueue = lazy(() => import("./mod/ReportQueue").then((m) => ({ defaul
 const SafetyNumberDialog = lazy(() => import("../SafetyNumberDialog").then((m) => ({ default: m.SafetyNumberDialog })));
 
 const modBtn =
-  "inline-flex min-h-11 items-center rounded-xl bg-zinc-100 px-3 text-sm font-medium hover:bg-zinc-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:bg-zinc-800 dark:hover:bg-zinc-700";
+  "inline-flex min-h-11 items-center rounded-xl bg-zinc-100 px-3 text-sm font-medium hover:bg-zinc-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent dark:bg-zinc-800 dark:hover:bg-zinc-700";
 
 const hasBit = (perms: number, bit: number) => (perms & bit) === bit;
 
@@ -268,7 +268,7 @@ export function MemberPanel({ onClose }: { onClose?: () => void }) {
                       type="button"
                       aria-haspopup="dialog"
                       onClick={(e) => openProfileCard(m.userId, e.currentTarget)}
-                      className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500"
+                      className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                     >
                       <StyledAvatar look={users[m.userId]?.profileLook}>
                         <Avatar name={name} seed={m.userId} size="sm" />

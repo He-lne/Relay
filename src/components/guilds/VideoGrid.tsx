@@ -29,7 +29,7 @@ export interface StageTile {
 }
 
 const action =
-  "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-medium ring-1 ring-zinc-300 transition hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:ring-zinc-600 dark:hover:bg-zinc-800";
+  "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-medium ring-1 ring-zinc-300 transition hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent dark:ring-zinc-600 dark:hover:bg-zinc-800";
 
 /** Someone else's stream that I am not watching: who and what, no picture, one Watch button (egress is only paid when watched). */
 export function WatchCard({ tile, onWatch }: { tile: StageTile; onWatch: () => void }) {

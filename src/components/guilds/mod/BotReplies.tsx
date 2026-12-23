@@ -22,7 +22,7 @@ export function BotReplies({ channelId }: { channelId: string }) {
             type="button"
             onClick={clearBotNotice}
             aria-label={t("guild.mod.slash.dismiss")}
-            className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-sky-500 dark:hover:bg-zinc-800"
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-accent dark:hover:bg-zinc-800"
           >
             <XIcon className="size-4" />
           </button>
@@ -44,7 +44,7 @@ export function BotReplies({ channelId }: { channelId: string }) {
             type="button"
             onClick={() => dismissBotReply(r.id)}
             aria-label={t("guild.mod.slash.dismiss")}
-            className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg hover:bg-zinc-200 focus-visible:outline-2 focus-visible:outline-sky-500 dark:hover:bg-zinc-700"
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg hover:bg-zinc-200 focus-visible:outline-2 focus-visible:outline-accent dark:hover:bg-zinc-700"
           >
             <XIcon className="size-4" />
           </button>

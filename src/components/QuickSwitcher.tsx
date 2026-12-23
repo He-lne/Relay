@@ -107,7 +107,7 @@ export function QuickSwitcher({
                   <span className="block truncate text-sm font-medium">{roomTitle(r)}</span>
                   {r.peer && !r.saved && (
                     <span className="block truncate text-xs text-muted">
-                      <bdi>@{r.peer.username}</bdi>
+                      <bdi dir="ltr">@{r.peer.username}</bdi>
                     </span>
                   )}
                 </span>

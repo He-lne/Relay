@@ -76,7 +76,7 @@ export function OfflineBanner() {
 }
 
 const btn =
-  "min-h-11 min-w-11 rounded-lg px-3 text-xs font-semibold hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:hover:bg-zinc-800";
+  "min-h-11 min-w-11 rounded-lg px-3 text-xs font-semibold hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent dark:hover:bg-zinc-800";
 
 /**
  * The "Not sent yet" line under a queued message, with Retry and Delete (or the refusal for a failed one). Delete asks

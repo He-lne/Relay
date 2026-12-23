@@ -3,12 +3,13 @@ import { useDynamicT } from "../../../i18n/core";
 import { loadPicture } from "../../../lib/guilds/attachments";
 import { toggleReaction, useGuilds, type ShownMessage } from "../../../lib/guilds/guildStore";
 import { decodeRich, pollEmoji, tallyPoll, type Rich } from "../../../lib/guilds/rich";
+import { castVote } from "../../../lib/guilds/pollVote";
 import { stickerById } from "../../../lib/guilds/stickers";
 import { markOpened, openedOnce } from "../../../lib/guilds/viewOnce";
 import { MessageContent } from "../MessageContent";
 import { StickerView } from "./StickerView";
 
-const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500";
+const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
 function Picture({ m, f, large }: { m: ShownMessage; f: Extract<Rich, { t: "file" }>; large: boolean }) {
   const t = useDynamicT();
@@ -51,7 +52,14 @@ function Picture({ m, f, large }: { m: ShownMessage; f: Extract<Rich, { t: "file
 function Poll({ m, r }: { m: ShownMessage; r: Extract<Rich, { t: "poll" }> }) {
   const t = useDynamicT();
   const [busy, setBusy] = useState(false);
-  const [now] = useState(() => Date.now());
+  const [failed, setFailed] = useState(false);
+  // A poll that ends while it is on screen closes on screen (one timer to the end time).
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (r.end === null || r.end <= now) return;
+    const id = setTimeout(() => setNow(Date.now()), Math.min(r.end - now + 50, 2 ** 31 - 1));
+    return () => clearTimeout(id);
+  }, [r.end, now]);
   const me = useGuilds((st) => st.meId) ?? "";
   const tally = tallyPoll(m.reactions ?? {}, r.o.length, me);
   const closed = r.end !== null && r.end <= now;
@@ -59,17 +67,15 @@ function Poll({ m, r }: { m: ShownMessage; r: Extract<Rich, { t: "poll" }> }) {
     const emoji = pollEmoji(i);
     if (!emoji || busy || closed) return;
     setBusy(true);
+    setFailed(false);
     try {
-      // One answer: take back the old vote first, so a change of mind is a single tap.
-      if (!r.multi && !tally.mine.includes(i)) {
-        for (const j of tally.mine) {
-          const old = pollEmoji(j);
-          if (old) await toggleReaction(m.channelId, m.id, old);
-        }
-      }
-      await toggleReaction(m.channelId, m.id, emoji);
+      await castVote((e) => toggleReaction(m.channelId, m.id, e), {
+        multi: r.multi,
+        mine: tally.mine.map((j) => pollEmoji(j)).filter((e): e is string => !!e),
+        pick: emoji,
+      });
     } catch {
-      /* the reaction row shows nothing new; the user can tap again */
+      setFailed(true);
     } finally {
       setBusy(false);
     }
@@ -94,15 +100,14 @@ function Poll({ m, r }: { m: ShownMessage; r: Extract<Rich, { t: "poll" }> }) {
                 aria-pressed={mine}
                 className={
                   "relative flex min-h-11 w-full items-center gap-2 overflow-hidden rounded-lg border px-3 text-start text-sm " +
-                  (mine ? "border-sky-600 " : "border-zinc-300 dark:border-zinc-600 ") +
+                  (mine ? "border-accent " : "border-zinc-300 dark:border-zinc-600 ") +
                   FOCUS
                 }
               >
                 <span
                   aria-hidden="true"
                   className={
-                    "absolute inset-y-0 start-0 " +
-                    (mine ? "bg-sky-200 dark:bg-sky-500/30" : "bg-zinc-100 dark:bg-zinc-700/60")
+                    "absolute inset-y-0 start-0 " + (mine ? "bg-accent/25" : "bg-zinc-100 dark:bg-zinc-700/60")
                   }
                   style={{ width: `${pct}%` }}
                 />
@@ -120,6 +125,11 @@ function Poll({ m, r }: { m: ShownMessage; r: Extract<Rich, { t: "poll" }> }) {
         {r.multi ? ` · ${t("guild.rich.pollMulti")}` : ""}
         {closed ? ` · ${t("guild.rich.pollClosed")}` : ""}
       </p>
+      {failed && (
+        <p role="alert" className="mt-1 text-xs text-red-700 dark:text-red-300">
+          {t("guild.rich.pollFailed")}
+        </p>
+      )}
     </div>
   );
 }
@@ -154,7 +164,7 @@ export function RichMessage({ m, guildId, text }: { m: ShownMessage; guildId: st
             <button
               type="button"
               onClick={() => setShowing(true)}
-              className={"min-h-11 rounded-lg bg-sky-700 px-4 text-sm text-white hover:bg-sky-800 " + FOCUS}
+              className={"min-h-11 rounded-lg bg-accent px-4 text-sm text-accent-ink hover:brightness-110 " + FOCUS}
             >
               {t("guild.rich.onceView")}
             </button>

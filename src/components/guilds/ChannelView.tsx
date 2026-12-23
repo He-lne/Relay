@@ -64,7 +64,7 @@ const MAX_BYTES = 16000;
 const TYPING_TTL = 5000;
 const TYPING_THROTTLE = 3000;
 const GROUP_GAP = 7 * 60 * 1000;
-const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500";
+const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
 const escapeRe = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const MENTION_TRIGGER = /(^|\s)([@#])([^\s@#]{0,32})$/;
@@ -189,7 +189,7 @@ function EditBox({
         <button
           type="button"
           onClick={() => void save()}
-          className={"min-h-11 rounded-lg bg-sky-700 px-4 text-sm text-white hover:bg-sky-800 " + FOCUS}
+          className={"min-h-11 rounded-lg bg-accent px-4 text-sm text-accent-ink hover:brightness-110 " + FOCUS}
         >
           {t("guild.chan.save")}
         </button>
@@ -229,7 +229,7 @@ const MessageRow = memo(function MessageRow(p: RowProps) {
       id={"msg-" + m.id}
       tabIndex={-1}
       className={
-        "group relative flex px-4 hover:bg-zinc-50 focus:bg-sky-50 dark:hover:bg-zinc-800/50 dark:focus:bg-sky-950/30 " +
+        "group relative flex px-4 hover:bg-zinc-50 focus:bg-accent/10 dark:hover:bg-zinc-800/50 " +
         (compact ? "gap-2 " : "gap-3 ") +
         (p.grouped ? "py-0.5" : compact ? "pt-1 pb-0" : "pt-2 pb-0.5")
       }
@@ -344,7 +344,7 @@ const MessageRow = memo(function MessageRow(p: RowProps) {
                   className={
                     "inline-flex min-h-11 items-center gap-1 rounded-full border px-3 text-sm " +
                     (mine
-                      ? "border-sky-600 bg-sky-100 dark:bg-sky-500/25 "
+                      ? "border-accent bg-accent/15 "
                       : "border-zinc-300 hover:bg-zinc-100 dark:border-zinc-600 dark:hover:bg-zinc-800 ") +
                     FOCUS
                   }
@@ -1025,7 +1025,7 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
             <button
               type="button"
               onClick={() => void submit(true)}
-              className={`min-h-11 rounded-lg bg-sky-700 px-4 text-white hover:bg-sky-800 ${FOCUS}`}
+              className={`min-h-11 rounded-lg bg-accent px-4 text-accent-ink hover:brightness-110 ${FOCUS}`}
             >
               {t("guild.chan.sendAnyway")}
             </button>
@@ -1162,7 +1162,7 @@ export function ChannelView({ onBack, onSearch }: { onBack: () => void; onSearch
             type="submit"
             disabled={blocked || !text.trim() || tooLong}
             aria-label={t("guild.chan.send")}
-            className={`inline-flex size-11 shrink-0 items-center justify-center rounded-lg bg-sky-700 text-white hover:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS}`}
+            className={`inline-flex size-11 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-ink hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS}`}
           >
             <svg viewBox="0 0 24 24" className="size-5 rtl:-scale-x-100" fill="currentColor" aria-hidden="true">
               <path d="M3 20.5v-6.8l9-1.7-9-1.7V3.5L21.5 12 3 20.5z" />

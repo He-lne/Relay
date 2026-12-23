@@ -34,7 +34,7 @@ export function SlashPicker({
               onPick(m);
             }}
             className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-3 text-sm ${
-              i === active ? "bg-sky-100 dark:bg-sky-500/25" : "hover:bg-zinc-100 dark:hover:bg-zinc-700"
+              i === active ? "bg-accent/15" : "hover:bg-zinc-100 dark:hover:bg-zinc-700"
             }`}
           >
             <span className="max-w-[55%] min-w-0 shrink-0 truncate font-medium" dir="ltr">

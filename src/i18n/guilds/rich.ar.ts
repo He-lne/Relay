@@ -29,6 +29,7 @@ export default {
   "guild.rich.packs": "حزم الملصقات",
   "guild.rich.photo": "صورة",
   "guild.rich.pollClosed": "انتهى",
+  "guild.rich.pollFailed": "تعذّر حفظ صوتك. تحقق من اتصالك وحاول مجدداً.",
   "guild.rich.pollFooter": "صوّت {count}",
   "guild.rich.pollHelp": "تُحتسب الأصوات من التفاعلات المشفّرة من طرف إلى طرف، فلا يعرف الخادم من صوّت لماذا.",
   "guild.rich.pollMulti": "إجابات متعددة",

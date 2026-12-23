@@ -26,7 +26,7 @@ export function modRights(me: Structure["me"] | undefined): ModRights {
 }
 
 const btn =
-  "flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-start text-sm transition hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 aria-pressed:bg-accent/15 aria-pressed:text-accent-fg dark:hover:bg-zinc-800";
+  "flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-start text-sm transition hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent aria-pressed:bg-accent/15 aria-pressed:text-accent-fg dark:hover:bg-zinc-800";
 
 /** The people in one voice channel: speaking ring, status icons, per-person volume and (with rights) moderation. */
 export function VoiceParticipantList({
@@ -125,7 +125,7 @@ export function VoiceParticipantList({
                   aria-label={t("guild.voice.options", { name })}
                   title={t("guild.voice.options", { name })}
                   onClick={() => setOpen(isOpen ? null : p.userId)}
-                  className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-sky-500 md:size-9 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                  className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-accent md:size-9 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
                 >
                   <MoreIcon className="size-4" />
                 </button>

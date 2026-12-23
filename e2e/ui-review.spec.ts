@@ -77,41 +77,48 @@ for (const locale of ["en", "ar"]) {
     }
     await page.keyboard.press("Escape");
 
-    // server
-    await clickBack(page);
-    await page
-      .getByRole("button", { name: /servers|الخوادم|serveurs/i })
-      .first()
-      .click();
-    await page
-      .getByRole("button", { name: /add a server|إضافة|ajouter/i })
-      .first()
-      .click()
-      .catch(() => {});
-    await page
-      .getByLabel(/name|الاسم|nom/i)
-      .first()
-      .fill("Test Server");
-    await page
-      .getByRole("button", { name: /create|إنشاء|créer/i })
-      .last()
-      .click();
-    const sc = page.locator("textarea").last();
-    await page.waitForTimeout(1500);
-    if (!(await sc.isVisible()))
-      await page
-        .getByRole("button", { name: /general/ })
-        .first()
-        .click()
-        .catch(() => {});
-    await shot("server-channel-list-or-view");
-    if (await sc.isVisible()) {
-      for (const m of ["first message **bold**", "second `code` message", "@everyone hi"]) {
-        await sc.fill(m);
-        await sc.press("Enter");
+    // server (best effort: a failure here must not lose the screenshots above)
+    if (locale === "en") {
+      page.setDefaultTimeout(8_000);
+      try {
+        await clickBack(page);
+        await page
+          .getByRole("button", { name: /servers|الخوادم|serveurs/i })
+          .first()
+          .click();
+        await page
+          .getByRole("button", { name: /add a server|إضافة|ajouter/i })
+          .first()
+          .click()
+          .catch(() => {});
+        await page
+          .getByLabel(/name|الاسم|nom/i)
+          .first()
+          .fill("Test Server");
+        await page
+          .getByRole("button", { name: /create|إنشاء|créer/i })
+          .last()
+          .click();
+        const sc = page.locator("textarea").last();
+        await page.waitForTimeout(1500);
+        if (!(await sc.isVisible()))
+          await page
+            .getByRole("button", { name: /general/ })
+            .first()
+            .click()
+            .catch(() => {});
+        await shot("server-channel-list-or-view");
+        if (await sc.isVisible()) {
+          for (const m of ["first message **bold**", "second `code` message", "@everyone hi"]) {
+            await sc.fill(m);
+            await sc.press("Enter");
+          }
+          await page.waitForTimeout(600);
+          await shot("server-channel");
+        }
+      } catch {
+        await shot("server-flow-failed");
       }
-      await page.waitForTimeout(600);
-      await shot("server-channel");
     }
     await other.dispose();
   });

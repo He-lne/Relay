@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { clearAttachmentCache } from "./pictureCache";
 import type {
   ChannelInfo,
   GuildMessage,
@@ -249,6 +250,11 @@ export async function initGuilds(userId: string): Promise<void> {
 }
 
 /** Called when the servers area closes: drops the socket, keys and every cached message. */
+/** Decrypted pictures belong to the signed-in account and the open server: free them (and their memory) when either goes. */
+function freePictures(): void {
+  clearAttachmentCache();
+}
+
 export function resetGuilds(): void {
   window.removeEventListener("online", onBackOnline);
   closing(state.activeGuild);
@@ -258,8 +264,16 @@ export function resetGuilds(): void {
   socket = null;
   ring = null;
   me = null;
+  freePictures();
   forgetAutomod();
   set({ ...initial });
+}
+
+/** Puts a sent message where its id belongs (decryptions finish in any order); "not sent yet" ones stay at the end. */
+function insertById(list: ShownMessage[], shown: ShownMessage): ShownMessage[] {
+  const at = list.findIndex((x) => !x.pending && x.id > shown.id);
+  if (at === -1) return [...list, shown];
+  return [...list.slice(0, at), shown, ...list.slice(at)];
 }
 
 async function open(m: GuildMessage[], channelId: string): Promise<ShownMessage[]> {
@@ -274,6 +288,7 @@ export async function openGuild(guildId: string): Promise<void> {
   socket?.close();
   socket = null;
   ring = null;
+  if (state.activeGuild !== guildId) freePictures();
   set({
     activeGuild: guildId,
     activeChannel: null,
@@ -646,7 +661,7 @@ async function onEvent(guildId: string, e: GuildEvent): Promise<void> {
         void outboxFor(me.id)
           .remove(shown.clientId)
           .catch(() => {});
-      set({ messages: { ...state.messages, [channelId]: [...list, shown].slice(-MAX_LIVE_MESSAGES) } });
+      set({ messages: { ...state.messages, [channelId]: insertById(list, shown).slice(-MAX_LIVE_MESSAGES) } });
       markRead(channelId, shown.id);
       if (me)
         void offlineStore(me.id)

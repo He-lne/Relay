@@ -6,6 +6,7 @@ import { blobCipherSize, decryptBlob, encryptBlob } from "../../../shared/crypto
 import { request } from "../api";
 import { withRing } from "./guildStore";
 import type { Keyring } from "./keyring";
+import { clearAttachmentCache, pictureCache } from "./pictureCache";
 
 const PART = 4 * 1024 * 1024;
 const m = (id: string) => `/api/guilds/${id}/media`;
@@ -19,7 +20,7 @@ const guildApi = {
   mediaDelete: (id: string, uploadId: string) => request<{ ok: true }>(`${m(id)}/${uploadId}`, { method: "DELETE" }),
   mediaGet: async (id: string, uploadId: string, part: number): Promise<Uint8Array> => {
     const res = await fetch(`${m(id)}/${uploadId}/${part}`, { credentials: "same-origin" });
-    if (!res.ok) throw new Error("Could not load the file.");
+    if (!res.ok) throw Object.assign(new Error("Could not load the file."), { status: res.status });
     return new Uint8Array(await res.arrayBuffer());
   },
 };
@@ -85,7 +86,8 @@ export async function uploadSealed(
   return { uploadId, epoch };
 }
 
-const cache = new Map<string, Promise<string>>();
+const cache = pictureCache;
+export { clearAttachmentCache };
 
 /** A blob: URL for an attachment (cached for the session), or rejects when this person lacks the key. */
 export function openAttachment(
@@ -107,8 +109,10 @@ export function openAttachment(
       for (let i = 1; i < 3; i++) {
         try {
           parts.push(await guildApi.mediaGet(guildId, f.u, i));
-        } catch {
-          break;
+        } catch (e) {
+          // Only "no such part" ends the file; a network failure must not become a truncated picture.
+          if ((e as { status?: number }).status === 404) break;
+          throw e;
         }
       }
     }

@@ -9,6 +9,7 @@ import {
   useState,
   type DragEvent,
 } from "react";
+import { useT } from "../../i18n";
 import {
   bubbleLook,
   disappearLabel,
@@ -116,6 +117,7 @@ export function ChatPane({
   onOpenRoom,
   initialJump,
 }: Props) {
+  const t = useT();
   const callMinimized = useCallMinimized();
   const secret = useSecret(room, me.id);
   const { readable, decryptAll } = secret;
@@ -887,7 +889,7 @@ export function ChatPane({
               : peerPresence?.lastSeenAt
                 ? `Last seen ${formatRelative(peerPresence.lastSeenAt)}`
                 : peer
-                  ? `@${peer.username}`
+                  ? `\u2066@${peer.username}\u2069`
                   : "";
 
   // What's on screen: decrypted (secret chats), without anything that has disappeared.
@@ -1176,7 +1178,7 @@ export function ChatPane({
         {status !== "open" && !loading && (
           <div className="flex items-center justify-center gap-2 bg-amber-50 py-1.5 text-xs font-medium text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
             <Spinner className="size-3" />
-            {status === "connecting" ? "Connecting…" : "Reconnecting…"}
+            {status === "connecting" ? t("chat.connecting") : t("chat.reconnecting")}
           </div>
         )}
 
@@ -1188,9 +1190,9 @@ export function ChatPane({
             </div>
           ) : loadError && messages.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center gap-3 text-sm text-zinc-500">
-              Couldn't load messages.
+              {t("chat.loadFailed")}
               <button onClick={() => loadLatest()} className="font-medium text-accent-fg hover:underline">
-                Try again
+                {t("chat.tryAgain")}
               </button>
             </div>
           ) : view.length === 0 ? (
@@ -1199,7 +1201,7 @@ export function ChatPane({
               <p className="mt-3 font-medium">{title}</p>
               {peer && !room.saved && (
                 <p className="text-sm text-muted">
-                  <bdi>@{peer.username}</bdi>
+                  <bdi dir="ltr">@{peer.username}</bdi>
                 </p>
               )}
               {room.secret ? (
@@ -1207,14 +1209,14 @@ export function ChatPane({
               ) : (
                 <p className="mt-2 max-w-xs text-sm text-muted">
                   {room.saved
-                    ? "Keep notes, links, photos and files here. Only you can see them, on all your devices."
+                    ? t("chat.intro.saved")
                     : room.type === "group"
-                      ? "Your group is ready. Say hi 👋"
+                      ? t("chat.intro.group")
                       : accepted
-                        ? "Say hi 👋 — this is the start of your chat."
+                        ? t("chat.intro.dm")
                         : incomingRequest
-                          ? "Accept to start chatting."
-                          : "Waiting for them to accept your request."}
+                          ? t("chat.intro.accept")
+                          : t("chat.intro.waiting")}
                 </p>
               )}
             </div>

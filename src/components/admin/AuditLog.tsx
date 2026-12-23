@@ -75,12 +75,12 @@ export function AuditLog() {
                 <div className="min-w-0 flex-1 text-sm">
                   <p>
                     <span className="font-medium">
-                      <bdi>@{e.adminUsername}</bdi>
+                      <bdi dir="ltr">@{e.adminUsername}</bdi>
                     </span>{" "}
                     <span className="text-zinc-600 dark:text-zinc-400">{ACTION_LABELS[e.action] ?? e.action}</span>{" "}
                     {e.targetUsername && (
                       <span className="font-medium">
-                        <bdi>@{e.targetUsername}</bdi>
+                        <bdi dir="ltr">@{e.targetUsername}</bdi>
                       </span>
                     )}
                   </p>

@@ -48,3 +48,16 @@ describe("voice-self over the guild socket", () => {
     expect(seen).toEqual([{ type: "voice-ended", channelId: "c1" }]);
   });
 });
+
+describe("a closed socket never reports state", () => {
+  it("close() then a late onclose must not flip the online flag of whoever replaced it", () => {
+    const states: boolean[] = [];
+    const c = connectGuild("g1", { onEvent: () => {}, onState: (v) => states.push(v) });
+    const ws = FakeWs.instances[0];
+    ws.onopen?.();
+    c.close();
+    states.length = 0;
+    ws.onclose?.(); // the browser fires this after close(), possibly after a new guild's socket opened
+    expect(states).toEqual([]);
+  });
+});

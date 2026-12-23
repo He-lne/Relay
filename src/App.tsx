@@ -22,6 +22,9 @@ initDeepLinks();
 // Shared text older than 10 minutes never lingers: purge expired items at boot (the one in the address bar is kept).
 void import("./lib/share").then((m) => m.purgeShares({ expiredOnly: true })).catch(() => {});
 
+/** The settings registry is big: keep it out of the first load; it only matters if it was ever loaded. */
+const forgetSettingsLazily = () => import("./lib/settingsStore").then((m) => m.forgetSettings());
+
 export default function App() {
   const [ready, setReady] = useState(false);
   const [meId, setMeId] = useState<string | null>(null);
@@ -85,6 +88,7 @@ function AppShell({ onReady, onMe }: { onReady: (ready: boolean) => void; onMe: 
       // Like logout(): forget the seal key and this device's push subscription (best effort).
       void import("./lib/offline/seal").then((m) => m.dropSealKey()).catch(() => {});
       void disablePush().catch(() => {});
+      void forgetSettingsLazily();
       setMe(null);
     };
     window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
@@ -136,6 +140,7 @@ function AppShell({ onReady, onMe }: { onReady: (ready: boolean) => void; onMe: 
     await wipeOffline();
     await api.logout().catch(() => {});
     await forgetIdentity().catch(() => {});
+    await forgetSettingsLazily();
     setLocked(false);
     setMe(null);
   }, []);

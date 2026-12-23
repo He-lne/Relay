@@ -111,8 +111,9 @@ export function connectGuild(
       }
     };
     ws.onclose = () => {
-      handlers.onState?.(false);
+      // After close() this event can arrive late, even after another guild's socket reported online: say nothing.
       if (closed) return;
+      handlers.onState?.(false);
       const delay = Math.min(30_000, 500 * 2 ** tries++) * (0.5 + Math.random() / 2);
       timer = setTimeout(open, delay);
     };

@@ -113,7 +113,7 @@ export const RoomItem = memo(function RoomItem({
             >
               {draft && !active && room.status === "accepted" ? (
                 <>
-                  <span className="font-medium text-red-600 dark:text-red-400">Draft: </span>
+                  <span className="font-medium text-red-600 dark:text-red-400">{t("sidebar.draft")} </span>
                   {draft.replace(/\s+/g, " ")}
                 </>
               ) : (

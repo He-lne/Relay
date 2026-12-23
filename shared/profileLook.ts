@@ -78,7 +78,11 @@ function cleanColor(v: unknown): NameColor {
 }
 
 const colorToString = (c: NameColor): string | undefined =>
-  c.kind === "solid" ? c.color : c.kind === "gradient" ? `g:${c.colors.join(":")}` : undefined;
+  c.kind === "solid" && typeof c.color === "string"
+    ? c.color
+    : c.kind === "gradient" && Array.isArray(c.colors) && c.colors.every((x) => typeof x === "string")
+      ? `g:${c.colors.join(":")}`
+      : undefined;
 
 /** A link the profile may show: https, a real host, no credentials, no control characters. */
 export function cleanLinkUrl(raw: unknown): string | null {
@@ -107,7 +111,9 @@ export function cleanLook(raw: unknown): Look {
       // eslint-disable-next-line no-control-regex
       const label =
         typeof r?.label === "string"
-          ? r.label.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim()
+          ? r.label
+              .replace(/[\u0000-\u001f\u007f-\u009f\u034f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, "")
+              .trim()
           : "";
       if (url && label && [...label].length <= LINK_LABEL_MAX) links.push({ label, url });
     }

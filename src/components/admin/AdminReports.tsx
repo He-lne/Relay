@@ -96,7 +96,7 @@ export function AdminReports({ onToast, onCount }: { onToast: (t: string) => voi
                       {r.target ? r.target.displayName : "Deleted account"}
                       {r.target && (
                         <span className="ms-1.5 text-sm font-normal text-muted">
-                          <bdi>@{r.target.username}</bdi>
+                          <bdi dir="ltr">@{r.target.username}</bdi>
                         </span>
                       )}
                       {r.target?.suspended && (
@@ -136,7 +136,7 @@ export function AdminReports({ onToast, onCount }: { onToast: (t: string) => voi
                   </ActionButton>
                   {r.target && !r.target.suspended && (
                     <ActionButton onClick={() => act(r, "suspend")} busy={busy === `${r.id}:suspend`} tone="red">
-                      Suspend <bdi>@{r.target.username}</bdi>
+                      Suspend <bdi dir="ltr">@{r.target.username}</bdi>
                     </ActionButton>
                   )}
                 </div>

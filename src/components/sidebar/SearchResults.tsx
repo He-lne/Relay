@@ -38,7 +38,7 @@ export function SearchResults({
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{u.displayName}</p>
                   <p className="truncate text-sm text-muted">
-                    <bdi>@{u.username}</bdi>
+                    <bdi dir="ltr">@{u.username}</bdi>
                   </p>
                 </div>
                 {opening === u.id && <Spinner className="size-4 text-muted" />}

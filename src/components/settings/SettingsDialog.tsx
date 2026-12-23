@@ -193,7 +193,7 @@ export function SettingsDialog({
               <span className="min-w-0">
                 <span className="block truncate font-semibold">{me.displayName}</span>
                 <span className="block truncate text-sm text-muted">
-                  <bdi>@{me.username}</bdi>
+                  <bdi dir="ltr">@{me.username}</bdi>
                 </span>
               </span>
             </button>

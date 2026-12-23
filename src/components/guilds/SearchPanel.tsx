@@ -98,7 +98,7 @@ export function SearchPanel({ onClose, onPicked }: { onClose: () => void; onPick
             aria-label={t("guild.search.placeholder")}
             placeholder={t("guild.search.placeholder")}
             aria-describedby="gs-search-hint"
-            className="min-h-14 w-full bg-transparent ps-12 pe-4 text-base outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-500 placeholder:text-zinc-500 dark:placeholder:text-zinc-400"
+            className="min-h-14 w-full bg-transparent ps-12 pe-4 text-base outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent placeholder:text-zinc-500 dark:placeholder:text-zinc-400"
           />
         </div>
         <p id="gs-search-hint" className="px-5 pt-2 text-xs text-muted">
@@ -125,7 +125,7 @@ export function SearchPanel({ onClose, onPicked }: { onClose: () => void; onPick
                     <button
                       type="button"
                       onClick={() => pick(m)}
-                      className="flex min-h-11 w-full flex-col gap-0.5 px-5 py-2 text-start hover:bg-zinc-100 focus-visible:bg-zinc-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sky-500 dark:hover:bg-zinc-800 dark:focus-visible:bg-zinc-800"
+                      className="flex min-h-11 w-full flex-col gap-0.5 px-5 py-2 text-start hover:bg-zinc-100 focus-visible:bg-zinc-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent dark:hover:bg-zinc-800 dark:focus-visible:bg-zinc-800"
                     >
                       <span className="flex flex-wrap items-baseline gap-x-2 text-xs text-muted">
                         <span className="font-semibold text-zinc-800 dark:text-zinc-100">

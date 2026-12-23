@@ -134,7 +134,8 @@ describe("slash command picker", () => {
   it("opens on a slash, filters as you type, and says the command goes unencrypted", async () => {
     await mount(base());
     await type(area(), "/");
-    expect(host.querySelector('[role="listbox"]')?.getAttribute("aria-label")).toBe("Commands");
+    // The command strings load as lazy chunks: wait for them instead of guessing a delay.
+    await vi.waitFor(() => expect(host.querySelector('[role="listbox"]')?.getAttribute("aria-label")).toBe("Commands"));
     expect(options().map((o) => o.textContent)).toEqual([
       expect.stringContaining("/roll"),
       expect.stringContaining("/ping"),

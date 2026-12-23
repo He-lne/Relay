@@ -270,8 +270,8 @@ export function UserDialog({
             <div className="rounded-xl bg-red-50 p-4 ring-1 ring-red-600/10 dark:bg-red-950/30 dark:ring-red-400/10">
               <p className="text-sm font-medium text-red-800 dark:text-red-300">Delete account</p>
               <p className="mt-0.5 text-xs text-red-700/80 dark:text-red-300/70">
-                Permanently deletes <bdi>@{user.username}</bdi>, their direct-message conversations and all their
-                messages. This can't be undone.
+                Permanently deletes <bdi dir="ltr">@{user.username}</bdi>, their direct-message conversations and all
+                their messages. This can't be undone.
               </p>
               <input
                 className={`${inputClass} mt-3`}

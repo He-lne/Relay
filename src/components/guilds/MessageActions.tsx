@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useDynamicT } from "../../i18n/core";
 import { MoreIcon, ReplyIcon, SmileIcon } from "../ui";
 
-const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500";
+const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 const BTN = `inline-flex size-11 items-center justify-center rounded-lg text-base hover:bg-zinc-200 dark:hover:bg-zinc-700 ${FOCUS}`;
 export const EMOJI = [
   "👍",

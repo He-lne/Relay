@@ -199,7 +199,7 @@ export function ProfileTab({ me, onMeUpdated }: { me: Me; onMeUpdated: (me: Me) 
         <div className="space-y-2">
           <p className="font-medium">{me.displayName}</p>
           <p className="text-sm text-muted">
-            <bdi>@{me.username}</bdi>
+            <bdi dir="ltr">@{me.username}</bdi>
             {me.superAdmin ? ` · ${t("common.owner")}` : me.role === "admin" ? ` · ${t("common.admin")}` : ""}
           </p>
           <div className="flex justify-center gap-2 sm:justify-start">

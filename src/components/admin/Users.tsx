@@ -166,7 +166,7 @@ export function Users({ me, onToast }: { me: Me; onToast: (msg: string) => void 
                       {u.suspendedAt && <Badge tone="red">Suspended</Badge>}
                     </p>
                     <p className="truncate text-xs text-muted">
-                      <bdi>@{u.username}</bdi>
+                      <bdi dir="ltr">@{u.username}</bdi>
                       {u.online && <span className="text-emerald-600 dark:text-emerald-400"> · online</span>}
                     </p>
                   </div>

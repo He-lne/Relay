@@ -61,6 +61,14 @@ describe("profile look: only allowlisted values survive", () => {
     expect(cleanLook(once)).toEqual(once);
     expect(cleanLook({ color: { kind: "solid", color: "url(x)" } }).color).toEqual({ kind: "none" });
   });
+  it("a malformed colour object is dropped, never a crash (the Worker must answer 400/200, not 500)", () => {
+    expect(cleanLook({ color: { kind: "gradient" } }).color).toEqual({ kind: "none" });
+    expect(cleanLook({ color: { kind: "gradient", colors: null } }).color).toEqual({ kind: "none" });
+    expect(cleanLook({ color: { kind: "solid", color: 5 } }).color).toEqual({ kind: "none" });
+  });
+  it("a link label of only invisible characters is refused", () => {
+    expect(cleanLook({ links: [{ label: "\u2060\ufeff", url: "https://a.example" }] }).links).toEqual([]);
+  });
   it("parseLook of garbage or oversized input is the empty look", () => {
     expect(parseLook("not json")).toEqual(EMPTY_LOOK);
     expect(parseLook(null)).toEqual(EMPTY_LOOK);

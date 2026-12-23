@@ -31,6 +31,7 @@ export default {
   "guild.rich.packs": "Sticker packs",
   "guild.rich.photo": "Photo",
   "guild.rich.pollClosed": "Closed",
+  "guild.rich.pollFailed": "Your vote could not be saved. Check your connection and try again.",
   "guild.rich.pollFooter": "{count} voted",
   "guild.rich.pollHelp":
     "Votes are counted from the end-to-end encrypted reactions, so the server never learns who voted for what.",

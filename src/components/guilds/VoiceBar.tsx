@@ -34,7 +34,7 @@ import { CameraPanel, Confirm4kDialog, ShareSettingsPanel } from "./CameraPanel"
 import { HeadphonesIcon, HeadphonesOffIcon } from "./VoiceIcons";
 
 const round =
-  "inline-flex size-11 shrink-0 items-center justify-center rounded-xl transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500";
+  "inline-flex size-11 shrink-0 items-center justify-center rounded-xl transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 const idle = "bg-zinc-100 text-zinc-700 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700";
 const on = "bg-red-600 text-white hover:bg-red-700";
 
@@ -136,7 +136,7 @@ export function VoiceBar() {
               type="button"
               aria-expanded={videoPanel}
               onClick={() => setVideoPanel((v) => !v)}
-              className="inline-flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-sm text-zinc-600 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:text-zinc-300 dark:hover:bg-zinc-800"
+              className="inline-flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-sm text-zinc-600 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent dark:text-zinc-300 dark:hover:bg-zinc-800"
             >
               <CameraIcon className="size-4" />
               {t("guild.video.testCamera")}

@@ -1141,3 +1141,30 @@ html[data-wall] .chat-wall {
     animation: none !important;
   }
 }
+
+/* ---------- Design tokens: motion, elevation (used by src/components/kit.tsx) ---------- */
+:root {
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --dur-slow: 320ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --shadow-pop: 0 8px 30px -8px rgb(0 0 0 / 0.25), 0 2px 8px -2px rgb(0 0 0 / 0.12);
+}
+.skeleton {
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
+}
+@keyframes skeleton-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+  :root {
+    --dur-fast: 1ms;
+    --dur-base: 1ms;
+    --dur-slow: 1ms;
+  }
+}

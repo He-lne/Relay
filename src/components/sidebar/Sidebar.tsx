@@ -653,7 +653,7 @@ export function Sidebar({
                     ? t("sidebar.status.dnd")
                     : s.presence === "invisible"
                       ? t("sidebar.status.invisible")
-                      : `@${me.username}`)}
+                      : `\u2066@${me.username}\u2069`)}
               </span>
             </p>
           </div>

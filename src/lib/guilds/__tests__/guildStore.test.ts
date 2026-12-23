@@ -112,6 +112,22 @@ describe("guildStore network behaviour", () => {
     expect(h.api.markRead).toHaveBeenLastCalledWith("g1", "a", 12);
   });
 
+  it("keeps messages in id order when their decryptions finish out of order", async () => {
+    await openGuild("g1");
+    await vi.advanceTimersByTimeAsync(0);
+    const slow: { release: () => void } = { release: () => {} };
+    h.ring.decrypt.mockImplementation(async (_c: string, x: { id?: number; body: string }) => {
+      if (x.id === 5) await new Promise<void>((r) => (slow.release = r)); // message 5 decrypts last
+      return x.body;
+    });
+    h.sock.handlers!.onEvent({ type: "message", message: m(5, "a") });
+    h.sock.handlers!.onEvent({ type: "message", message: m(6, "a") });
+    await flush();
+    slow.release();
+    await flush();
+    expect(guildSnapshot().messages.a!.map((x) => x.id)).toEqual([1, 2, 5, 6]);
+  });
+
   it("shares keys once per minute per channel, not on every open", async () => {
     await openGuild("g1");
     await openChannel("a");

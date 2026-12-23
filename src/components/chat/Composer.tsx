@@ -625,7 +625,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(
                         <Avatar name={u.displayName} seed={u.id} user={u} size="xs" />
                         <span className="min-w-0 flex-1 truncate text-sm font-medium">{u.displayName}</span>
                         <span className="shrink-0 truncate text-xs text-muted">
-                          <bdi>@{u.username}</bdi>
+                          <bdi dir="ltr">@{u.username}</bdi>
                         </span>
                       </button>
                     </li>
