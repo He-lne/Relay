@@ -40,8 +40,5 @@
   // Every 15 minutes: remove disappearing messages whose timer ran out (free on Workers).
   "triggers": { "crons": ["*/15 * * * *"] },
 
-  // Encrypted media chunks (ciphertext only). Free: 10 GB storage, 1M writes and 10M reads a month.
-  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "relay-media" }],
-
   "observability": { "enabled": true },
 }
