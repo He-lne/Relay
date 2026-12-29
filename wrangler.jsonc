@@ -2,7 +2,7 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "relay-chat",
   "main": "worker/index.ts",
-  "compatibility_date": "2025-10-01",
+  "compatibility_date": "2026-12-29",
 
   // The React app is served as static assets. Only /api/* runs the Worker.
   "assets": {
@@ -15,7 +15,7 @@
     {
       "binding": "DB",
       "database_name": "relay-chat-db",
-      "database_id": "bc411bcd-6dd3-4e92-800e-ae19f45e263a",
+      "database_id": "beefa826-dcc3-4ab9-8ecb-064d16c09457",
       "migrations_dir": "migrations",
     },
   ],
