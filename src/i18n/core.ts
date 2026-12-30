@@ -1,12 +1,12 @@
 import { useSyncExternalStore } from "react";
 import { en, type BaseKey } from "./en";
 
-export const LOCALES = ["en", "ar", "fr"] as const;
+export const LOCALES = ["en", "ar", "fr", "zh"] as const;
 export type Locale = (typeof LOCALES)[number];
 export type Direction = "ltr" | "rtl";
 
 /** Each language's own name; shown as-is in the picker so people can always find theirs. */
-export const LOCALE_NAMES: Record<Locale, string> = { en: "English", ar: "العربية", fr: "Français" };
+export const LOCALE_NAMES: Record<Locale, string> = { en: "English", ar: "العربية", fr: "Français", zh: "简体中文" };
 const STORAGE_KEY = "relay.locale";
 const DIGITS_KEY = "relay.arabicDigits";
 
@@ -17,10 +17,13 @@ type Params = Record<string, string | number>;
 const loaders: Record<Exclude<Locale, "en">, () => Promise<{ default: Dict }>> = {
   ar: () => import("./ar"),
   fr: () => import("./fr"),
+  zh: () => import("./zh"),
 };
 
 /** Extra string packs (such as the generated Settings page) that load on demand, one chunk per language. */
-export type PackLoaders = Record<Locale, () => Promise<{ default: Dict }>>;
+export type PackLoaders = {
+  en: () => Promise<{ default: Dict }>;
+} & Partial<Record<Exclude<Locale, "en">, () => Promise<{ default: Dict }>>>;
 const packs: PackLoaders[] = [];
 let extra: Dict = {};
 let extraEn: Dict = {};
@@ -31,7 +34,7 @@ async function buildExtra(l: Locale) {
   for (;;) {
     const list = packs.slice();
     const [mine, base] = await Promise.all([
-      Promise.all(list.map((p) => p[l]())),
+      Promise.all(list.map((p) => (p[l] ?? p.en)())),
       l === "en" ? null : Promise.all(list.map((p) => p.en())),
     ]);
     if (list.length !== packs.length) continue;
