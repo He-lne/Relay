@@ -4,6 +4,10 @@
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-29",
 
+  "vars": {
+    "MAIL_DOMAIN": "hchat.cc.cd"
+  },
+  
   // The React app is served as static assets. Only /api/* runs the Worker.
   "assets": {
     "not_found_handling": "single-page-application",
