@@ -524,6 +524,11 @@ export class ChatRoom extends DurableObject<Env> {
     this.broadcast({ type: "delete", messageId, deletedAt });
   }
 
+    /** Called by the email bridge when a reply arrives. */
+  async notifyIncoming(message: Message): Promise<void> {
+    this.broadcast({ type: "message", message });
+  }
+
   /** Called when the whole conversation is deleted. */
   async wipeMedia(): Promise<void> {
     this.state = null;
@@ -828,6 +833,17 @@ export class ChatRoom extends DurableObject<Env> {
     };
 
     this.broadcast({ type: "message", message: { ...message, clientId } });
+        if (kind === "text" && body) {
+      this.ctx.waitUntil(
+        (async () => {
+          try {
+            await sendMailForRoom(this.env, att.roomId, body, att.userId);
+          } catch (err) {
+            console.error("mail bridge send failed", err instanceof Error ? err.name : "error");
+          }
+        })(),
+      );
+    }
     this.broadcast({ type: "read", userId: att.userId, at: now });
 
     // Who's @mentioned (or replied to): they're alerted even if they muted the chat.
