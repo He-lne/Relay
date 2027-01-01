@@ -182,6 +182,15 @@ export function ChatPane({
 
   const title = roomTitle(room);
   const peer = room.peer;
+  const isMailRoom = !!peer?.username?.startsWith("mail_");
+
+  const safeStartCall = useCallback(
+    (video: boolean) => {
+      if (isMailRoom) return;
+      onStartCall(video);
+    },
+    [isMailRoom, onStartCall],
+  );
 
   useEffect(() => {
     hasNewerRef.current = hasNewer;
@@ -689,9 +698,9 @@ export function ChatPane({
   };
 
   // ---- Bubble actions (stable callback so bubbles don't re-render) ----
-  const stateRef = useRef({ send, deliver, jumpTo, onStartCall });
+  const stateRef = useRef({ send, deliver, jumpTo, onStartCall: safeStartCall });
   useEffect(() => {
-    stateRef.current = { send, deliver, jumpTo, onStartCall };
+    stateRef.current = { send, deliver, jumpTo, onStartCall: safeStartCall };
   });
 
   const react = useCallback(
@@ -761,7 +770,7 @@ export function ChatPane({
           stateRef.current.jumpTo(a.messageId);
           break;
         case "call-back":
-          stateRef.current.onStartCall(a.video);
+          if (!isMailRoom) stateRef.current.onStartCall(a.video);
           break;
         case "select":
           setSelected((s) => {
@@ -787,7 +796,7 @@ export function ChatPane({
         }
       }
     },
-    [me.id, openViewOnce, patch, react],
+    [isMailRoom, me.id, openViewOnce, patch, react],
   );
 
   const onMenuAction = (action: MenuAction) => {
@@ -1091,10 +1100,10 @@ export function ChatPane({
             <CallPill peer={callPeer} />
           ) : (
             <div className="flex shrink-0 items-center">
-              {peer && canChat && (
+              {peer && canChat && !isMailRoom && (
                 <>
                   <button
-                    onClick={() => onStartCall(true)}
+                    onClick={() => safeStartCall(true)}
                     className={`${headerButton} max-[380px]:hidden`}
                     aria-label="Video call"
                     title="Video call"
@@ -1102,7 +1111,7 @@ export function ChatPane({
                     <VideoIcon className="size-5" />
                   </button>
                   <button
-                    onClick={() => onStartCall(false)}
+                    onClick={() => safeStartCall(false)}
                     className={headerButton}
                     aria-label="Voice call"
                     title="Voice call"
@@ -1517,7 +1526,7 @@ export function ChatPane({
             jumpTo(id);
           }}
           onOpenImage={(src, caption) => setViewer({ src, caption })}
-          onCall={onStartCall}
+          onCall={safeStartCall}
           onBlock={onBlock}
           onUnblock={onUnblock}
           rooms={rooms}
