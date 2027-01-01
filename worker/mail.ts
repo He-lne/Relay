@@ -11,6 +11,7 @@ export interface InboundEmailMessage {
   readonly from: string;
   readonly to: string;
   readonly raw: ReadableStream;
+  readonly headers?: Headers;
   setReject(reason: string): void;
 }
 
@@ -58,6 +59,7 @@ async function sendBrevoEmail(
   fromName: string,
   toEmail: string,
   replyTo: string,
+  messageId: string,
   text: string,
 ): Promise<Response> {
   return fetch("https://api.brevo.com/v3/smtp/email", {
@@ -72,6 +74,10 @@ async function sendBrevoEmail(
       replyTo: { email: replyTo },
       subject: "Relay chat",
       textContent: text,
+      headers: {
+        "Message-ID": messageId,
+        "Reply-To": replyTo,
+      },
     }),
   });
 }
@@ -236,10 +242,20 @@ export async function sendMailForRoom(
   const fromEmail: string = `${local}@${domain}`;
   const replyTo: string = `r-${token}@${domain}`;
 
-  let res = await sendBrevoEmail(apiKey, fromEmail, displayName, peerEmail, replyTo, text);
+  const outboundMessageId = `<${crypto.randomUUID()}@${domain}>`;
+  const now = Date.now();
+
+  await env.DB.prepare(
+    `INSERT OR REPLACE INTO mail_messages (message_id, room_id, created_at)
+     VALUES (?1, ?2, ?3)`,
+  )
+    .bind(outboundMessageId, roomId, now)
+    .run();
+
+  let res = await sendBrevoEmail(apiKey, fromEmail, displayName, peerEmail, replyTo, outboundMessageId, text);
 
   if (!res.ok && fromEmail.toLowerCase() !== fallbackFrom.toLowerCase()) {
-    res = await sendBrevoEmail(apiKey, fallbackFrom, displayName, peerEmail, replyTo, text);
+    res = await sendBrevoEmail(apiKey, fallbackFrom, displayName, peerEmail, replyTo, outboundMessageId, text);
   }
 
   if (!res.ok) {
@@ -253,6 +269,16 @@ export async function sendMailForRoom(
 function extractEmail(value: string): string {
   const m = value.match(/<([^>]+)>/);
   return (m ? m[1] : value).trim().toLowerCase();
+}
+
+function extractIds(value: string | null | undefined): string[] {
+  if (!value) return [];
+  const out: string[] = [];
+  const re = /<([^>]+)>/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(value))) out.push(`<${m[1]}>`);
+  if (!out.length && value.trim()) out.push(value.trim());
+  return out;
 }
 
 function decodeQuotedPrintable(input: string): string {
@@ -340,44 +366,85 @@ export async function handleInboundEmail(
   env: Env,
 ): Promise<void> {
   const local = message.to.split("@")[0].toLowerCase();
-  if (!local.startsWith("r-")) {
+  const token = local.startsWith("r-") ? local.slice(2) : "";
+
+  let roomId: string | undefined;
+  let virtualUserId: string | undefined;
+  let ownerUserId: string | undefined;
+  let peerEmail: string | undefined;
+
+  if (token) {
+    const contact = await env.DB.prepare(
+      `SELECT mc.room_id,
+              mc.virtual_user_id,
+              mc.peer_email,
+              mc.owner_user_id
+         FROM mail_contacts mc
+        WHERE mc.token = ?1
+        LIMIT 1`,
+    )
+      .bind(token)
+      .first<{
+        room_id: string;
+        virtual_user_id: string;
+        peer_email: string;
+        owner_user_id: string;
+      }>();
+
+    if (contact) {
+      roomId = contact.room_id;
+      virtualUserId = contact.virtual_user_id;
+      ownerUserId = contact.owner_user_id;
+      peerEmail = contact.peer_email;
+    }
+  }
+
+  if (!roomId) {
+    const ids = [
+      ...extractIds(message.headers?.get("in-reply-to")),
+      ...extractIds(message.headers?.get("references")),
+    ];
+
+    for (const id of ids) {
+      const row = await env.DB.prepare(
+        `SELECT room_id FROM mail_messages WHERE message_id = ?1 LIMIT 1`,
+      )
+        .bind(id)
+        .first<{ room_id: string }>();
+
+      if (row?.room_id) {
+        const contact = await env.DB.prepare(
+          `SELECT mc.room_id,
+                  mc.virtual_user_id,
+                  mc.peer_email,
+                  mc.owner_user_id
+             FROM mail_contacts mc
+            WHERE mc.room_id = ?1
+            LIMIT 1`,
+        )
+          .bind(row.room_id)
+          .first<{
+            room_id: string;
+            virtual_user_id: string;
+            peer_email: string;
+            owner_user_id: string;
+          }>();
+
+        if (contact) {
+          roomId = contact.room_id;
+          virtualUserId = contact.virtual_user_id;
+          ownerUserId = contact.owner_user_id;
+          peerEmail = contact.peer_email;
+          break;
+        }
+      }
+    }
+  }
+
+  if (!roomId || !virtualUserId || !ownerUserId || !peerEmail) {
     message.setReject("Unknown relay address.");
     return;
   }
-
-  const token = local.slice(2);
-
-  const contact = await env.DB.prepare(
-    `SELECT mc.room_id,
-            mc.virtual_user_id,
-            mc.peer_email,
-            mc.owner_user_id,
-            u.username,
-            u.display_name
-       FROM mail_contacts mc
-       JOIN users u ON u.id = mc.virtual_user_id
-      WHERE mc.token = ?1
-      LIMIT 1`,
-  )
-    .bind(token)
-    .first<{
-      room_id: string;
-      virtual_user_id: string;
-      peer_email: string;
-      owner_user_id: string;
-      username: string;
-      display_name: string | null;
-    }>();
-
-  if (!contact) {
-    message.setReject("Unknown relay address.");
-    return;
-  }
-
-  const roomId: string = contact.room_id;
-  const virtualUserId: string = contact.virtual_user_id;
-  const ownerUserId: string = contact.owner_user_id;
-  const peerEmail: string = contact.peer_email;
 
   const from = extractEmail(message.from);
   if (from !== peerEmail.toLowerCase()) {
@@ -388,6 +455,12 @@ export async function handleInboundEmail(
   const raw = await new Response(message.raw).text();
   const text = extractReadableText(raw);
   if (!text) return;
+
+  const virtualRow = await env.DB.prepare(
+    `SELECT username, display_name FROM users WHERE id = ?1 LIMIT 1`,
+  )
+    .bind(virtualUserId)
+    .first<{ username: string; display_name: string | null }>();
 
   const messageId = newId();
   const now = Date.now();
@@ -403,8 +476,8 @@ export async function handleInboundEmail(
     id: messageId,
     roomId,
     userId: virtualUserId,
-    username: contact.username || virtualUsernameFor(peerEmail),
-    displayName: contact.display_name || peerEmail,
+    username: virtualRow?.username || virtualUsernameFor(peerEmail),
+    displayName: virtualRow?.display_name || peerEmail,
     kind: "text",
     body: text,
     mediaId: null,
