@@ -1,3 +1,4 @@
+import { sendMailForRoom } from "./mail";
 import { DurableObject } from "cloudflare:workers";
 import {
   E2E_RE,
