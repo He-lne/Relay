@@ -1,5 +1,5 @@
 import { lobby, type Env } from "./env";
-import type { Message } from "../shared/types";
+import type { Message, MessageKind } from "../shared/types";
 
 type MailEnv = Env & {
   BREVO_API_KEY?: string;
@@ -13,6 +13,24 @@ export interface InboundEmailMessage {
   readonly raw: ReadableStream;
   readonly headers?: Headers;
   setReject(reason: string): void;
+}
+
+interface MailAttachment {
+  name: string;
+  mime: string;
+  base64: string;
+}
+
+interface RawAttachment {
+  name: string;
+  mime: string;
+  bytes: Uint8Array;
+}
+
+interface ParsedPart {
+  headers: Record<string, string>;
+  body: string;
+  children?: ParsedPart[];
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -53,6 +71,10 @@ function virtualUsernameFor(email: string): string {
   return `mail_${cleaned}`;
 }
 
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 async function sendBrevoEmail(
   apiKey: string,
   fromEmail: string,
@@ -61,24 +83,36 @@ async function sendBrevoEmail(
   replyTo: string,
   messageId: string,
   text: string,
+  attachment?: MailAttachment,
 ): Promise<Response> {
+  const payload: Record<string, unknown> = {
+    sender: { email: fromEmail, name: fromName },
+    to: [{ email: toEmail }],
+    replyTo: { email: replyTo },
+    subject: "Relay chat",
+    textContent: text || "(attachment)",
+    headers: {
+      "Message-ID": messageId,
+      "Reply-To": replyTo,
+    },
+  };
+
+  if (attachment) {
+    payload.attachment = [
+      {
+        name: attachment.name,
+        content: attachment.base64,
+      },
+    ];
+  }
+
   return fetch("https://api.brevo.com/v3/smtp/email", {
     method: "POST",
     headers: {
       "api-key": apiKey,
       "content-type": "application/json",
     },
-    body: JSON.stringify({
-      sender: { email: fromEmail, name: fromName },
-      to: [{ email: toEmail }],
-      replyTo: { email: replyTo },
-      subject: "Relay chat",
-      textContent: text,
-      headers: {
-        "Message-ID": messageId,
-        "Reply-To": replyTo,
-      },
-    }),
+    body: JSON.stringify(payload),
   });
 }
 
@@ -203,6 +237,7 @@ export async function sendMailForRoom(
   roomId: string,
   text: string,
   senderUserId?: string,
+  attachment?: MailAttachment,
 ): Promise<boolean> {
   const e = env as MailEnv;
   const rawKey = e.BREVO_API_KEY;
@@ -252,10 +287,28 @@ export async function sendMailForRoom(
     .bind(outboundMessageId, roomId, now)
     .run();
 
-  let res = await sendBrevoEmail(apiKey, fromEmail, displayName, peerEmail, replyTo, outboundMessageId, text);
+  let res = await sendBrevoEmail(
+    apiKey,
+    fromEmail,
+    displayName,
+    peerEmail,
+    replyTo,
+    outboundMessageId,
+    text,
+    attachment,
+  );
 
   if (!res.ok && fromEmail.toLowerCase() !== fallbackFrom.toLowerCase()) {
-    res = await sendBrevoEmail(apiKey, fallbackFrom, displayName, peerEmail, replyTo, outboundMessageId, text);
+    res = await sendBrevoEmail(
+      apiKey,
+      fallbackFrom,
+      displayName,
+      peerEmail,
+      replyTo,
+      outboundMessageId,
+      text,
+      attachment,
+    );
   }
 
   if (!res.ok) {
@@ -281,19 +334,125 @@ function extractIds(value: string | null | undefined): string[] {
   return out;
 }
 
-function decodeQuotedPrintable(input: string): string {
-  const s = input.replace(/=\r?\n/g, "");
-  const bytes: number[] = [];
-  for (let i = 0; i < s.length; i++) {
-    const ch = s[i];
-    if (ch === "=" && /^[0-9A-Fa-f]{2}$/.test(s.slice(i + 1, i + 3))) {
-      bytes.push(parseInt(s.slice(i + 1, i + 3), 16));
-      i += 2;
-    } else {
-      bytes.push(ch.charCodeAt(0));
+function parseHeaderBlock(block: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  const unfolded = block.replace(/\r?\n[ \t]+/g, " ");
+  for (const line of unfolded.split(/\r?\n/)) {
+    const idx = line.indexOf(":");
+    if (idx > 0) {
+      const k = line.slice(0, idx).trim().toLowerCase();
+      const v = line.slice(idx + 1).trim();
+      out[k] = v;
     }
   }
-  return new TextDecoder().decode(new Uint8Array(bytes));
+  return out;
+}
+
+function splitByBoundary(body: string, boundary: string): string[] {
+  const lines = body.replace(/\r\n/g, "\n").split("\n");
+  const marker = `--${boundary}`;
+  const parts: string[] = [];
+  let current: string[] = [];
+  let inPart = false;
+
+  for (const line of lines) {
+    if (line === marker || line === `${marker}--` || line.startsWith(`${marker} `)) {
+      if (inPart && current.length) parts.push(current.join("\n"));
+      current = [];
+      if (line === `${marker}--`) {
+        inPart = false;
+        break;
+      }
+      inPart = true;
+    } else if (inPart) {
+      current.push(line);
+    }
+  }
+
+  if (inPart && current.length) parts.push(current.join("\n"));
+  return parts;
+}
+
+function parseMime(raw: string, inheritedContentType = ""): ParsedPart {
+  const normalized = raw.replace(/\r\n/g, "\n");
+  const idx = normalized.indexOf("\n\n");
+  const headerBlock = idx >= 0 ? normalized.slice(0, idx) : "";
+  const body = idx >= 0 ? normalized.slice(idx + 2) : normalized;
+  const headers = parseHeaderBlock(headerBlock);
+  const ct = headers["content-type"] || inheritedContentType;
+  const bm = ct.match(/boundary=(?:"([^"]+)"|([^;\s]+))/i);
+
+  if (/^multipart\//i.test(ct) && bm) {
+    const boundary = bm[1] || bm[2];
+    const parts = splitByBoundary(body, boundary);
+    return {
+      headers,
+      body: "",
+      children: parts.map((p) => parseMime(p)),
+    };
+  }
+
+  return { headers, body };
+}
+
+function getCharset(contentType: string | undefined): string {
+  const m = contentType?.match(/charset=["']?([^;"'\s]+)/i);
+  return m?.[1] || "utf-8";
+}
+
+function decodeBody(body: string, encoding: string | undefined): Uint8Array {
+  const enc = (encoding || "").toLowerCase().trim();
+
+  if (enc === "base64") {
+    const cleaned = body.replace(/[^A-Za-z0-9+/=]/g, "");
+    const bin = atob(cleaned);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  if (enc === "quoted-printable") {
+    const s = body.replace(/=\r?\n/g, "");
+    const bytes: number[] = [];
+    for (let i = 0; i < s.length; i++) {
+      if (s[i] === "=" && /^[0-9A-Fa-f]{2}$/.test(s.slice(i + 1, i + 3))) {
+        bytes.push(parseInt(s.slice(i + 1, i + 3), 16));
+        i += 2;
+      } else {
+        bytes.push(s.charCodeAt(i));
+      }
+    }
+    return new Uint8Array(bytes);
+  }
+
+  return new TextEncoder().encode(body);
+}
+
+function decodeBytes(bytes: Uint8Array, charset: string): string {
+  try {
+    return new TextDecoder(charset).decode(bytes);
+  } catch {
+    return new TextDecoder("utf-8").decode(bytes);
+  }
+}
+
+function extractFilename(headers: Record<string, string>): string {
+  const cd = headers["content-disposition"] || "";
+  const ct = headers["content-type"] || "";
+  const nameStar = cd.match(/filename\*=([^;]+)/i);
+  if (nameStar) {
+    try {
+      const v = decodeURIComponent(nameStar[1].replace(/^[^']*'[^']*'/, ""));
+      if (v) return v;
+    } catch {
+      // ignore
+    }
+  }
+  const cdName = cd.match(/filename="?([^";]+)"?/i);
+  if (cdName?.[1]) return cdName[1].trim();
+  const ctName = ct.match(/name="?([^";]+)"?/i);
+  if (ctName?.[1]) return ctName[1].trim();
+  return "";
 }
 
 function stripHtml(html: string): string {
@@ -311,54 +470,125 @@ function stripHtml(html: string): string {
     .replace(/&quot;/g, '"');
 }
 
-function extractReadableText(raw: string): string {
-  const normalized = raw.replace(/\r\n/g, "\n");
+function cleanReplyText(text: string): string {
+  let t = text.replace(/\r\n/g, "\n").replace(/\u200b/g, "").trim();
+
+  const quotePatterns = [
+    /\nOn .+ wrote:\s*\n/i,
+    /\n.+ 写道：\s*\n/,
+    /\n-{2,}\s*Original Message\s*-{2,}/i,
+    /\nFrom: .+\nSent: /i,
+  ];
+
+  for (const re of quotePatterns) {
+    const m = t.search(re);
+    if (m > 0) t = t.slice(0, m).trim();
+  }
+
+  const lines = t.split("\n");
+  const nonQuoted = lines.filter((l) => !/^\s*>/.test(l));
+  const candidate = nonQuoted.join("\n").trim();
+  if (candidate) t = candidate;
+
+  t = t
+    .replace(/^--[A-Za-z0-9_-]+$/gm, "")
+    .replace(/^(Content-Type|Content-Transfer-Encoding|Content-Disposition):.*$/gim, "")
+    .trim();
+
+  return t.slice(0, 4000);
+}
+
+function extractFromPart(part: ParsedPart): { text: string; html: string; attachments: RawAttachment[] } {
+  if (part.children) {
+    let text = "";
+    let html = "";
+    const attachments: RawAttachment[] = [];
+
+    for (const child of part.children) {
+      const res = extractFromPart(child);
+      if (res.text && !text) text = res.text;
+      if (res.html && !html) html = res.html;
+      attachments.push(...res.attachments);
+    }
+
+    return { text, html, attachments };
+  }
+
+  const ct = (part.headers["content-type"] || "text/plain").toLowerCase();
+  const cte = part.headers["content-transfer-encoding"];
+  const disp = part.headers["content-disposition"] || "";
+  const filename = extractFilename(part.headers);
+  const bytes = decodeBody(part.body, cte);
+  const charset = getCharset(part.headers["content-type"]);
+  const mime = ct.split(";")[0].trim() || "application/octet-stream";
+
+  const isAttachment = /attachment/i.test(disp) || (!!filename && !/^text\//i.test(mime));
+
+  if (isAttachment) {
+    return {
+      text: "",
+      html: "",
+      attachments: [{ name: filename || "attachment", mime, bytes }],
+    };
+  }
+
+  if (ct.startsWith("text/plain")) {
+    return { text: decodeBytes(bytes, charset), html: "", attachments: [] };
+  }
+
+  if (ct.startsWith("text/html")) {
+    return { text: "", html: decodeBytes(bytes, charset), attachments: [] };
+  }
+
+  if (bytes.byteLength > 0) {
+    return {
+      text: "",
+      html: "",
+      attachments: [{ name: filename || "attachment", mime, bytes }],
+    };
+  }
+
+  return { text: "", html: "", attachments: [] };
+}
+
+function parseRawEmail(raw: string): ParsedPart {
+  let normalized = raw.replace(/\r\n/g, "\n");
   const sep = normalized.indexOf("\n\n");
-  const headers = sep >= 0 ? normalized.slice(0, sep) : "";
-  let body = sep >= 0 ? normalized.slice(sep + 2) : normalized;
 
-  const boundaryMatch = headers.match(/boundary="?([^"\n;]+)"?/i);
-  if (boundaryMatch) {
-    const boundary = `--${boundaryMatch[1]}`;
-    const parts = body.split(boundary);
-
-    for (const part of parts) {
-      if (/content-type:\s*text\/plain/i.test(part)) {
-        body = part;
-        break;
-      }
-    }
-
-    if (!/content-type:\s*text\/plain/i.test(body)) {
-      for (const part of parts) {
-        if (/content-type:\s*text\/html/i.test(part)) {
-          body = part;
-          break;
-        }
-      }
+  if (sep < 0 && normalized.trimStart().startsWith("--")) {
+    const m = normalized.match(/^--([^\n]+)/m);
+    if (m) {
+      normalized = `Content-Type: multipart/mixed; boundary="${m[1]}"\n\n${normalized}`;
     }
   }
 
-  const partSep = body.indexOf("\n\n");
-  let content = partSep >= 0 ? body.slice(partSep + 2) : body;
+  return parseMime(normalized);
+}
 
-  if (/content-transfer-encoding:\s*quoted-printable/i.test(body)) {
-    content = decodeQuotedPrintable(content);
-  } else if (/content-transfer-encoding:\s*base64/i.test(body)) {
-    try {
-      const bin = atob(content.replace(/\s+/g, ""));
-      const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
-      content = new TextDecoder().decode(bytes);
-    } catch {
-      // ignore decode errors
-    }
+function extractReadableEmail(raw: string): { text: string; attachments: RawAttachment[] } {
+  const parsed = parseRawEmail(raw);
+  const extracted = extractFromPart(parsed);
+  const textPart = cleanReplyText(extracted.text || "");
+  const htmlPart = cleanReplyText(extracted.html ? stripHtml(extracted.html) : "");
+  const text = textPart || htmlPart;
+  return { text, attachments: extracted.attachments };
+}
+
+function kindForMime(mime: string): MessageKind {
+  const m = mime.toLowerCase();
+  if (m.startsWith("image/")) return "image";
+  if (m.startsWith("audio/")) return "voice";
+  if (m.startsWith("video/")) return "video";
+  return "file";
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  const chunk = 0x2000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
   }
-
-  if (/<html|<body|<div|<p/i.test(content)) {
-    content = stripHtml(content);
-  }
-
-  return content.trim().slice(0, 4000);
+  return btoa(binary);
 }
 
 export async function handleInboundEmail(
@@ -453,8 +683,9 @@ export async function handleInboundEmail(
   }
 
   const raw = await new Response(message.raw).text();
-  const text = extractReadableText(raw);
-  if (!text) return;
+  const { text, attachments } = extractReadableEmail(raw);
+
+  if (!text && attachments.length === 0) return;
 
   const virtualRow = await env.DB.prepare(
     `SELECT username, display_name FROM users WHERE id = ?1 LIMIT 1`,
@@ -462,43 +693,111 @@ export async function handleInboundEmail(
     .bind(virtualUserId)
     .first<{ username: string; display_name: string | null }>();
 
-  const messageId = newId();
+  const username = virtualRow?.username || virtualUsernameFor(peerEmail);
+  const displayName = virtualRow?.display_name || peerEmail;
   const now = Date.now();
 
-  await env.DB.prepare(
-    `INSERT INTO messages (id, room_id, user_id, body, created_at, kind)
-     VALUES (?1, ?2, ?3, ?4, ?5, 'text')`,
-  )
-    .bind(messageId, roomId, virtualUserId, text, now)
-    .run();
-
-  const msg: Message = {
-    id: messageId,
-    roomId,
-    userId: virtualUserId,
-    username: virtualRow?.username || virtualUsernameFor(peerEmail),
-    displayName: virtualRow?.display_name || peerEmail,
-    kind: "text",
-    body: text,
-    mediaId: null,
-    meta: null,
-    replyTo: null,
-    reactions: {},
-    viewedBy: [],
-    editedAt: null,
-    deletedAt: null,
-    createdAt: now,
-    pinnedAt: null,
-    expiresAt: null,
-  };
-
   const ns = (env as unknown as { CHAT_ROOM?: DurableObjectNamespace }).CHAT_ROOM;
-  if (ns) {
+
+  async function broadcastMessage(msg: Message): Promise<void> {
+    if (!ns || !roomId) return;
     try {
-      const stub = ns.get(ns.idFromName(roomId));
-      await (stub as unknown as { notifyIncoming(msg: Message): Promise<void> }).notifyIncoming(msg);
+      const stub = ns.get(ns.idFromName(roomId)) as unknown as {
+        notifyIncoming(msg: Message): Promise<void>;
+      };
+      await stub.notifyIncoming(msg);
     } catch (err) {
       console.error("mail notify failed", err instanceof Error ? err.name : "error");
+    }
+  }
+
+  // 文本部分
+  if (text) {
+    const messageId = newId();
+    await env.DB.prepare(
+      `INSERT INTO messages (id, room_id, user_id, body, created_at, kind)
+       VALUES (?1, ?2, ?3, ?4, ?5, 'text')`,
+    )
+      .bind(messageId, roomId, virtualUserId, text, now)
+      .run();
+
+    await broadcastMessage({
+      id: messageId,
+      roomId,
+      userId: virtualUserId,
+      username,
+      displayName,
+      kind: "text",
+      body: text,
+      mediaId: null,
+      meta: null,
+      replyTo: null,
+      reactions: {},
+      viewedBy: [],
+      editedAt: null,
+      deletedAt: null,
+      createdAt: now,
+      pinnedAt: null,
+      expiresAt: null,
+    });
+  }
+
+  // 邮件附件
+  for (let i = 0; i < Math.min(attachments.length, 4); i++) {
+    const att = attachments[i];
+    if (att.bytes.byteLength > 10 * 1024 * 1024) {
+      console.warn("mail attachment too large, skipped");
+      continue;
+    }
+
+    const kind = kindForMime(att.mime);
+    const mediaId = newId();
+    const messageId = newId();
+    const size = att.bytes.byteLength;
+    const meta = { mime: att.mime, size, name: att.name };
+
+    await env.DB.prepare(
+      `INSERT INTO messages (id, room_id, user_id, body, created_at, kind, media_id, meta)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`,
+    )
+      .bind(messageId, roomId, virtualUserId, "", now + i, kind, mediaId, JSON.stringify(meta))
+      .run();
+
+    if (ns) {
+      try {
+        const stub = ns.get(ns.idFromName(roomId)) as unknown as {
+          putInboundMedia(
+            mediaId: string,
+            uploaderId: string,
+            mime: string,
+            bytes: Uint8Array,
+            name: string | null,
+          ): Promise<void>;
+          notifyIncoming(msg: Message): Promise<void>;
+        };
+        await stub.putInboundMedia(mediaId, virtualUserId, att.mime, att.bytes, att.name);
+        await stub.notifyIncoming({
+          id: messageId,
+          roomId,
+          userId: virtualUserId,
+          username,
+          displayName,
+          kind,
+          body: "",
+          mediaId,
+          meta,
+          replyTo: null,
+          reactions: {},
+          viewedBy: [],
+          editedAt: null,
+          deletedAt: null,
+          createdAt: now + i,
+          pinnedAt: null,
+          expiresAt: null,
+        });
+      } catch (err) {
+        console.error("mail attachment notify failed", err instanceof Error ? err.name : "error");
+      }
     }
   }
 
@@ -507,8 +806,8 @@ export async function handleInboundEmail(
       type: "activity",
       roomId,
       fromUserId: virtualUserId,
-      fromName: msg.displayName,
-      lastMessage: { preview: text.slice(0, 120), createdAt: now, userId: virtualUserId },
+      fromName: displayName,
+      lastMessage: { preview: text.slice(0, 120) || "📎 附件", createdAt: now, userId: virtualUserId },
     });
   } catch (err) {
     console.error("lobby notify failed", err instanceof Error ? err.name : "error");
