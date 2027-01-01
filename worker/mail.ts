@@ -6,12 +6,12 @@ type MailEnv = Env & {
   MAIL_FROM?: string;
 };
 
-export type InboundEmailMessage = {
-  from: string;
-  to: string;
-  raw: ReadableStream;
-  setReject: (reason: string) => void;
-};
+export interface InboundEmailMessage {
+  readonly from: string;
+  readonly to: string;
+  readonly raw: ReadableStream;
+  setReject(reason: string): void;
+}
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -32,11 +32,30 @@ function newToken(): string {
   return out;
 }
 
+function sanitizeMailLocalPart(input: string): string {
+  const s = input
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, "_")
+    .replace(/^[._-]+|[._-]+$/g, "")
+    .slice(0, 64);
+  return s || "relay";
+}
+
+function virtualUsernameFor(email: string): string {
+  const cleaned = email
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, "_")
+    .slice(0, 48);
+  return `mail_${cleaned}`;
+}
+
 export async function startMailChat(
   env: Env,
   ownerUserId: string,
   rawEmail: string,
-): Promise<{ roomId: string; email: string; token: string }> {
+): Promise<{ roomId: string; email: string; token: string; virtualUserId: string }> {
   const email = rawEmail.trim().toLowerCase();
   if (!isEmail(email)) throw new Error("Invalid email address.");
 
@@ -44,23 +63,30 @@ export async function startMailChat(
 
   const existing = await db
     .prepare(
-      `SELECT room_id, token FROM mail_contacts
-        WHERE owner_user_id = ?1 AND lower(peer_email) = ?2
+      `SELECT room_id, token, virtual_user_id
+         FROM mail_contacts
+        WHERE owner_user_id = ?1
+          AND lower(peer_email) = ?2
         LIMIT 1`,
     )
     .bind(ownerUserId, email)
-    .first<{ room_id: string; token: string }>();
+    .first<{ room_id: string; token: string; virtual_user_id: string }>();
 
   if (existing) {
-    return { roomId: existing.room_id, email, token: existing.token };
+    return {
+      roomId: existing.room_id,
+      email,
+      token: existing.token,
+      virtualUserId: existing.virtual_user_id,
+    };
   }
 
-  const virtualUsername = `mail_${email}`;
+  const username = virtualUsernameFor(email);
   let virtualUserId: string | undefined;
 
   const existingUser = await db
-    .prepare(`SELECT id FROM users WHERE username = ?1 LIMIT 1`)
-    .bind(virtualUsername)
+    .prepare(`SELECT id FROM users WHERE lower(username) = ?1 LIMIT 1`)
+    .bind(username.toLowerCase())
     .first<{ id: string }>();
 
   const now = Date.now();
@@ -74,41 +100,59 @@ export async function startMailChat(
         `INSERT INTO users (id, username, display_name, created_at)
          VALUES (?1, ?2, ?3, ?4)`,
       )
-      .bind(virtualUserId, virtualUsername, email, now)
+      .bind(virtualUserId, username, email, now)
       .run();
   }
 
-  const roomId = newId();
   const dmKey = [ownerUserId, virtualUserId].sort().join(":");
-  const token = newToken();
+
+  let roomId: string | undefined;
+  const existingRoom = await db
+    .prepare(`SELECT id FROM rooms WHERE dm_key = ?1 LIMIT 1`)
+    .bind(dmKey)
+    .first<{ id: string }>();
+
+  if (existingRoom) {
+    roomId = existingRoom.id;
+  } else {
+    roomId = newId();
+    await db
+      .prepare(
+        `INSERT INTO rooms (id, type, name, dm_key, created_at, created_by)
+         VALUES (?1, 'dm', NULL, ?2, ?3, ?4)`,
+      )
+      .bind(roomId, dmKey, now, ownerUserId)
+      .run();
+  }
 
   await db
     .prepare(
-      `INSERT INTO rooms (id, type, name, dm_key, created_at, created_by)
-       VALUES (?1, 'dm', NULL, ?2, ?3, ?4)`,
+      `INSERT OR IGNORE INTO room_members (room_id, user_id, joined_at)
+       VALUES (?1, ?2, ?3)`,
     )
-    .bind(roomId, dmKey, now, ownerUserId)
-    .run();
-
-  await db
-    .prepare(`INSERT OR IGNORE INTO room_members (room_id, user_id, joined_at) VALUES (?1, ?2, ?3)`)
     .bind(roomId, ownerUserId, now)
     .run();
 
   await db
-    .prepare(`INSERT OR IGNORE INTO room_members (room_id, user_id, joined_at) VALUES (?1, ?2, ?3)`)
+    .prepare(
+      `INSERT OR IGNORE INTO room_members (room_id, user_id, joined_at)
+       VALUES (?1, ?2, ?3)`,
+    )
     .bind(roomId, virtualUserId, now)
     .run();
 
+  const token = newToken();
+
   await db
     .prepare(
-      `INSERT INTO mail_contacts (room_id, owner_user_id, peer_email, virtual_user_id, token, created_at)
+      `INSERT OR REPLACE INTO mail_contacts
+        (room_id, owner_user_id, peer_email, virtual_user_id, token, created_at)
        VALUES (?1, ?2, ?3, ?4, ?5, ?6)`,
     )
     .bind(roomId, ownerUserId, email, virtualUserId, token, now)
     .run();
 
-  return { roomId, email, token };
+  return { roomId, email, token, virtualUserId };
 }
 
 export async function sendMailForRoom(env: Env, roomId: string, text: string): Promise<boolean> {
@@ -116,31 +160,56 @@ export async function sendMailForRoom(env: Env, roomId: string, text: string): P
   if (!e.BREVO_API_KEY) return false;
 
   const contact = await env.DB.prepare(
-    `SELECT peer_email, token FROM mail_contacts WHERE room_id = ?1 LIMIT 1`,
+    `SELECT mc.peer_email,
+            mc.token,
+            u.username,
+            u.display_name
+       FROM mail_contacts mc
+       JOIN users u ON u.id = mc.owner_user_id
+      WHERE mc.room_id = ?1
+      LIMIT 1`,
   )
     .bind(roomId)
-    .first<{ peer_email: string; token: string }>();
+    .first<{
+      peer_email: string;
+      token: string;
+      username: string;
+      display_name: string | null;
+    }>();
 
   if (!contact) return false;
 
-  const domain = e.MAIL_DOMAIN || "hchat.cc.cd";
-  const from = e.MAIL_FROM || `relay@${domain}`;
+  const domain = (e.MAIL_DOMAIN || "hchat.cc.cd").trim();
+  const fallbackFrom = (e.MAIL_FROM || `relay@${domain}`).trim();
+
+  const local = sanitizeMailLocalPart(contact.username || "relay");
+  const fromEmail = `${local}@${domain}`;
+  const displayName = (contact.display_name || contact.username || "Relay").trim() || "Relay";
   const replyTo = `r-${contact.token}@${domain}`;
 
-  const res = await fetch("https://api.brevo.com/v3/smtp/email", {
-    method: "POST",
-    headers: {
-      "api-key": e.BREVO_API_KEY,
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({
-      sender: { email: from, name: "Relay" },
-      to: [{ email: contact.peer_email }],
-      replyTo: { email: replyTo },
-      subject: "Relay chat",
-      textContent: text,
-    }),
-  });
+  async function send(from: string): Promise<Response> {
+    return fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: {
+        "api-key": e.BREVO_API_KEY!,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        sender: { email: from, name: displayName },
+        to: [{ email: contact.peer_email }],
+        replyTo: { email: replyTo },
+        subject: "Relay chat",
+        textContent: text,
+      }),
+    });
+  }
+
+  let res = await send(fromEmail);
+
+  // 如果 Brevo 拒绝了用户名发件人，自动回退到 MAIL_FROM，避免消息完全发不出去
+  if (!res.ok && fromEmail.toLowerCase() !== fallbackFrom.toLowerCase()) {
+    res = await send(fallbackFrom);
+  }
 
   if (!res.ok) {
     console.error("Brevo send failed", res.status);
@@ -190,19 +259,24 @@ function extractReadableText(raw: string): string {
   const headers = sep >= 0 ? normalized.slice(0, sep) : "";
   let body = sep >= 0 ? normalized.slice(sep + 2) : normalized;
 
-  // Multipart: prefer text/plain part
   const boundaryMatch = headers.match(/boundary="?([^"\n;]+)"?/i);
   if (boundaryMatch) {
     const boundary = `--${boundaryMatch[1]}`;
     const parts = body.split(boundary);
+
     for (const part of parts) {
       if (/content-type:\s*text\/plain/i.test(part)) {
         body = part;
         break;
       }
-      if (/content-type:\s*text\/html/i.test(part)) {
-        body = part;
-        break;
+    }
+
+    if (!/content-type:\s*text\/plain/i.test(body)) {
+      for (const part of parts) {
+        if (/content-type:\s*text\/html/i.test(part)) {
+          body = part;
+          break;
+        }
       }
     }
   }
@@ -218,7 +292,7 @@ function extractReadableText(raw: string): string {
       const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
       content = new TextDecoder().decode(bytes);
     } catch {
-      // keep as is
+      // ignore decode errors
     }
   }
 
@@ -229,7 +303,10 @@ function extractReadableText(raw: string): string {
   return content.trim().slice(0, 4000);
 }
 
-export async function handleInboundEmail(message: InboundEmailMessage, env: Env): Promise<void> {
+export async function handleInboundEmail(
+  message: InboundEmailMessage,
+  env: Env,
+): Promise<void> {
   const local = message.to.split("@")[0].toLowerCase();
   if (!local.startsWith("r-")) {
     message.setReject("Unknown relay address.");
@@ -237,6 +314,7 @@ export async function handleInboundEmail(message: InboundEmailMessage, env: Env)
   }
 
   const token = local.slice(2);
+
   const contact = await env.DB.prepare(
     `SELECT room_id, virtual_user_id, peer_email
        FROM mail_contacts
@@ -244,7 +322,11 @@ export async function handleInboundEmail(message: InboundEmailMessage, env: Env)
       LIMIT 1`,
   )
     .bind(token)
-    .first<{ room_id: string; virtual_user_id: string; peer_email: string }>();
+    .first<{
+      room_id: string;
+      virtual_user_id: string;
+      peer_email: string;
+    }>();
 
   if (!contact) {
     message.setReject("Unknown relay address.");
