@@ -50,6 +50,7 @@ import { routeSettings } from "./settings";
 import { acceptSecret, deleteChat, getSecretInfo, openSaved, startSecret, updatePrefs } from "./secret";
 import { createReport, getGroupPhoto, listBans, searchEverywhere, setGroupPhoto, unban } from "./moderation";
 import { verifyLogin } from "./security";
+import { handleInboundEmail, startMailChat } from "./mail";
 
 export { ChatRoom } from "./room";
 export { Lobby } from "./lobby";
@@ -80,7 +81,9 @@ export default {
     if (at.getUTCHours() === 3 && at.getUTCMinutes() < 15)
       ctx.waitUntil(prunePush(env).then((n) => void (n && console.warn("[cron] pruned push devices:", n))));
   },
-
+  async email(message, env): Promise<void> {
+   await handleInboundEmail(message, env);
+  },
   async fetch(request, env): Promise<Response> {
     const url = new URL(request.url);
     try {
@@ -140,6 +143,13 @@ async function route(request: Request, env: Env, url: URL): Promise<Response> {
   if (p.startsWith("/api/admin/")) return routeAdmin(request, env, url);
   if (p === "/api/lobby" && m === "GET") return connectLobby(request, env, url);
   if (p === "/api/calls/ice" && m === "GET") return iceServers(request, env);
+  if (p === "/api/mail/start" && m === "POST") {
+    const user = await requireUser(request, env);
+    const body = (await request.json().catch(() => ({}))) as { email?: string };
+    if (!body.email) throw new HttpError(400, "Email is required.");
+    const result = await startMailChat(env, user.id, body.email);
+    return json(result);
+  }
 
   // Users
   if (p === "/api/users/search" && m === "GET") return searchUsers(request, env, url);
