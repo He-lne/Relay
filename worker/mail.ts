@@ -1,0 +1,270 @@
+import type { Env } from "./env";
+
+type MailEnv = Env & {
+  BREVO_API_KEY?: string;
+  MAIL_DOMAIN?: string;
+  MAIL_FROM?: string;
+};
+
+export type InboundEmailMessage = {
+  from: string;
+  to: string;
+  raw: ReadableStream;
+  setReject: (reason: string) => void;
+};
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function isEmail(s: string): boolean {
+  return EMAIL_RE.test(s.trim());
+}
+
+function newId(): string {
+  return crypto.randomUUID();
+}
+
+function newToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(12));
+  let out = "";
+  for (let i = 0; i < bytes.length; i++) {
+    out += bytes[i].toString(16).padStart(2, "0");
+  }
+  return out;
+}
+
+export async function startMailChat(
+  env: Env,
+  ownerUserId: string,
+  rawEmail: string,
+): Promise<{ roomId: string; email: string; token: string }> {
+  const email = rawEmail.trim().toLowerCase();
+  if (!isEmail(email)) throw new Error("Invalid email address.");
+
+  const db = env.DB;
+
+  const existing = await db
+    .prepare(
+      `SELECT room_id, token FROM mail_contacts
+        WHERE owner_user_id = ?1 AND lower(peer_email) = ?2
+        LIMIT 1`,
+    )
+    .bind(ownerUserId, email)
+    .first<{ room_id: string; token: string }>();
+
+  if (existing) {
+    return { roomId: existing.room_id, email, token: existing.token };
+  }
+
+  const virtualUsername = `mail_${email}`;
+  let virtualUserId: string | undefined;
+
+  const existingUser = await db
+    .prepare(`SELECT id FROM users WHERE username = ?1 LIMIT 1`)
+    .bind(virtualUsername)
+    .first<{ id: string }>();
+
+  const now = Date.now();
+
+  if (existingUser) {
+    virtualUserId = existingUser.id;
+  } else {
+    virtualUserId = newId();
+    await db
+      .prepare(
+        `INSERT INTO users (id, username, display_name, created_at)
+         VALUES (?1, ?2, ?3, ?4)`,
+      )
+      .bind(virtualUserId, virtualUsername, email, now)
+      .run();
+  }
+
+  const roomId = newId();
+  const dmKey = [ownerUserId, virtualUserId].sort().join(":");
+  const token = newToken();
+
+  await db
+    .prepare(
+      `INSERT INTO rooms (id, type, name, dm_key, created_at, created_by)
+       VALUES (?1, 'dm', NULL, ?2, ?3, ?4)`,
+    )
+    .bind(roomId, dmKey, now, ownerUserId)
+    .run();
+
+  await db
+    .prepare(`INSERT OR IGNORE INTO room_members (room_id, user_id, joined_at) VALUES (?1, ?2, ?3)`)
+    .bind(roomId, ownerUserId, now)
+    .run();
+
+  await db
+    .prepare(`INSERT OR IGNORE INTO room_members (room_id, user_id, joined_at) VALUES (?1, ?2, ?3)`)
+    .bind(roomId, virtualUserId, now)
+    .run();
+
+  await db
+    .prepare(
+      `INSERT INTO mail_contacts (room_id, owner_user_id, peer_email, virtual_user_id, token, created_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6)`,
+    )
+    .bind(roomId, ownerUserId, email, virtualUserId, token, now)
+    .run();
+
+  return { roomId, email, token };
+}
+
+export async function sendMailForRoom(env: Env, roomId: string, text: string): Promise<boolean> {
+  const e = env as MailEnv;
+  if (!e.BREVO_API_KEY) return false;
+
+  const contact = await env.DB.prepare(
+    `SELECT peer_email, token FROM mail_contacts WHERE room_id = ?1 LIMIT 1`,
+  )
+    .bind(roomId)
+    .first<{ peer_email: string; token: string }>();
+
+  if (!contact) return false;
+
+  const domain = e.MAIL_DOMAIN || "hchat.cc.cd";
+  const from = e.MAIL_FROM || `relay@${domain}`;
+  const replyTo = `r-${contact.token}@${domain}`;
+
+  const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+    method: "POST",
+    headers: {
+      "api-key": e.BREVO_API_KEY,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      sender: { email: from, name: "Relay" },
+      to: [{ email: contact.peer_email }],
+      replyTo: { email: replyTo },
+      subject: "Relay chat",
+      textContent: text,
+    }),
+  });
+
+  if (!res.ok) {
+    console.error("Brevo send failed", res.status);
+    return false;
+  }
+  return true;
+}
+
+function extractEmail(value: string): string {
+  const m = value.match(/<([^>]+)>/);
+  return (m ? m[1] : value).trim().toLowerCase();
+}
+
+function decodeQuotedPrintable(input: string): string {
+  const s = input.replace(/=\r?\n/g, "");
+  const bytes: number[] = [];
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (ch === "=" && /^[0-9A-Fa-f]{2}$/.test(s.slice(i + 1, i + 3))) {
+      bytes.push(parseInt(s.slice(i + 1, i + 3), 16));
+      i += 2;
+    } else {
+      bytes.push(ch.charCodeAt(0));
+    }
+  }
+  return new TextDecoder().decode(new Uint8Array(bytes));
+}
+
+function stripHtml(html: string): string {
+  return html
+    .replace(/<style[\s\S]*?<\/style>/gi, "")
+    .replace(/<script[\s\S]*?<\/script>/gi, "")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/p>/gi, "\n")
+    .replace(/<\/div>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"');
+}
+
+function extractReadableText(raw: string): string {
+  const normalized = raw.replace(/\r\n/g, "\n");
+  const sep = normalized.indexOf("\n\n");
+  const headers = sep >= 0 ? normalized.slice(0, sep) : "";
+  let body = sep >= 0 ? normalized.slice(sep + 2) : normalized;
+
+  // Multipart: prefer text/plain part
+  const boundaryMatch = headers.match(/boundary="?([^"\n;]+)"?/i);
+  if (boundaryMatch) {
+    const boundary = `--${boundaryMatch[1]}`;
+    const parts = body.split(boundary);
+    for (const part of parts) {
+      if (/content-type:\s*text\/plain/i.test(part)) {
+        body = part;
+        break;
+      }
+      if (/content-type:\s*text\/html/i.test(part)) {
+        body = part;
+        break;
+      }
+    }
+  }
+
+  const partSep = body.indexOf("\n\n");
+  let content = partSep >= 0 ? body.slice(partSep + 2) : body;
+
+  if (/content-transfer-encoding:\s*quoted-printable/i.test(body)) {
+    content = decodeQuotedPrintable(content);
+  } else if (/content-transfer-encoding:\s*base64/i.test(body)) {
+    try {
+      const bin = atob(content.replace(/\s+/g, ""));
+      const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+      content = new TextDecoder().decode(bytes);
+    } catch {
+      // keep as is
+    }
+  }
+
+  if (/<html|<body|<div|<p/i.test(content)) {
+    content = stripHtml(content);
+  }
+
+  return content.trim().slice(0, 4000);
+}
+
+export async function handleInboundEmail(message: InboundEmailMessage, env: Env): Promise<void> {
+  const local = message.to.split("@")[0].toLowerCase();
+  if (!local.startsWith("r-")) {
+    message.setReject("Unknown relay address.");
+    return;
+  }
+
+  const token = local.slice(2);
+  const contact = await env.DB.prepare(
+    `SELECT room_id, virtual_user_id, peer_email
+       FROM mail_contacts
+      WHERE token = ?1
+      LIMIT 1`,
+  )
+    .bind(token)
+    .first<{ room_id: string; virtual_user_id: string; peer_email: string }>();
+
+  if (!contact) {
+    message.setReject("Unknown relay address.");
+    return;
+  }
+
+  const from = extractEmail(message.from);
+  if (from !== contact.peer_email.toLowerCase()) {
+    message.setReject("Sender does not match this conversation.");
+    return;
+  }
+
+  const raw = await new Response(message.raw).text();
+  const text = extractReadableText(raw);
+  if (!text) return;
+
+  await env.DB.prepare(
+    `INSERT INTO messages (id, room_id, user_id, body, created_at)
+     VALUES (?1, ?2, ?3, ?4, ?5)`,
+  )
+    .bind(newId(), contact.room_id, contact.virtual_user_id, text, Date.now())
+    .run();
+}
