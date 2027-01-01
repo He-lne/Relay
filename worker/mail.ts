@@ -1,4 +1,4 @@
-import type { Env } from "./env";
+import { lobby, type Env } from "./env";
 import type { Message } from "../shared/types";
 
 type MailEnv = Env & {
@@ -177,6 +177,18 @@ export async function startMailChat(
     .bind(roomId, ownerUserId, email, virtualUserId, token, now)
     .run();
 
+  try {
+    await lobby(env).notify([ownerUserId], {
+      type: "activity",
+      roomId,
+      fromUserId: ownerUserId,
+      fromName: email,
+      lastMessage: { preview: `📧 ${email}`, createdAt: now, userId: ownerUserId },
+    });
+  } catch (err) {
+    console.error("lobby notify failed", err instanceof Error ? err.name : "error");
+  }
+
   return { roomId, email, token, virtualUserId };
 }
 
@@ -339,6 +351,7 @@ export async function handleInboundEmail(
     `SELECT mc.room_id,
             mc.virtual_user_id,
             mc.peer_email,
+            mc.owner_user_id,
             u.username,
             u.display_name
        FROM mail_contacts mc
@@ -351,6 +364,7 @@ export async function handleInboundEmail(
       room_id: string;
       virtual_user_id: string;
       peer_email: string;
+      owner_user_id: string;
       username: string;
       display_name: string | null;
     }>();
@@ -362,6 +376,7 @@ export async function handleInboundEmail(
 
   const roomId: string = contact.room_id;
   const virtualUserId: string = contact.virtual_user_id;
+  const ownerUserId: string = contact.owner_user_id;
   const peerEmail: string = contact.peer_email;
 
   const from = extractEmail(message.from);
@@ -412,5 +427,17 @@ export async function handleInboundEmail(
     } catch (err) {
       console.error("mail notify failed", err instanceof Error ? err.name : "error");
     }
+  }
+
+  try {
+    await lobby(env).notify([ownerUserId], {
+      type: "activity",
+      roomId,
+      fromUserId: virtualUserId,
+      fromName: msg.displayName,
+      lastMessage: { preview: text.slice(0, 120), createdAt: now, userId: virtualUserId },
+    });
+  } catch (err) {
+    console.error("lobby notify failed", err instanceof Error ? err.name : "error");
   }
 }
