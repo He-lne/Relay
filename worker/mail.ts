@@ -51,6 +51,30 @@ function virtualUsernameFor(email: string): string {
   return `mail_${cleaned}`;
 }
 
+async function sendBrevoEmail(
+  apiKey: string,
+  fromEmail: string,
+  fromName: string,
+  toEmail: string,
+  replyTo: string,
+  text: string,
+): Promise<Response> {
+  return fetch("https://api.brevo.com/v3/smtp/email", {
+    method: "POST",
+    headers: {
+      "api-key": apiKey,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      sender: { email: fromEmail, name: fromName },
+      to: [{ email: toEmail }],
+      replyTo: { email: replyTo },
+      subject: "Relay chat",
+      textContent: text,
+    }),
+  });
+}
+
 export async function startMailChat(
   env: Env,
   ownerUserId: string,
@@ -157,8 +181,9 @@ export async function startMailChat(
 
 export async function sendMailForRoom(env: Env, roomId: string, text: string): Promise<boolean> {
   const e = env as MailEnv;
-  const apiKey = e.BREVO_API_KEY;
-  if (!apiKey) return false;
+  const rawKey = e.BREVO_API_KEY;
+  if (!rawKey) return false;
+  const apiKey: string = rawKey;
 
   const contact = await env.DB.prepare(
     `SELECT mc.peer_email,
@@ -180,38 +205,20 @@ export async function sendMailForRoom(env: Env, roomId: string, text: string): P
 
   if (!contact) return false;
 
-  const peerEmail = contact.peer_email;
-  const token = contact.token;
-  const username = contact.username || "relay";
-  const displayName = (contact.display_name || username || "Relay").trim() || "Relay";
-  const domain = (e.MAIL_DOMAIN || "hchat.cc.cd").trim();
-  const fallbackFrom = (e.MAIL_FROM || `relay@${domain}`).trim();
+  const peerEmail: string = contact.peer_email;
+  const token: string = contact.token;
+  const username: string = contact.username || "relay";
+  const displayName: string = (contact.display_name || username || "Relay").trim() || "Relay";
+  const domain: string = (e.MAIL_DOMAIN || "hchat.cc.cd").trim();
+  const fallbackFrom: string = (e.MAIL_FROM || `relay@${domain}`).trim();
   const local = sanitizeMailLocalPart(username);
-  const fromEmail = `${local}@${domain}`;
-  const replyTo = `r-${token}@${domain}`;
+  const fromEmail: string = `${local}@${domain}`;
+  const replyTo: string = `r-${token}@${domain}`;
 
-  async function send(from: string): Promise<Response> {
-    return fetch("https://api.brevo.com/v3/smtp/email", {
-      method: "POST",
-      headers: {
-        "api-key": apiKey,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
-        sender: { email: from, name: displayName },
-        to: [{ email: peerEmail }],
-        replyTo: { email: replyTo },
-        subject: "Relay chat",
-        textContent: text,
-      }),
-    });
-  }
+  let res = await sendBrevoEmail(apiKey, fromEmail, displayName, peerEmail, replyTo, text);
 
-  let res = await send(fromEmail);
-
-  // 如果 Brevo 拒绝用户名发件人，自动回退到 MAIL_FROM
   if (!res.ok && fromEmail.toLowerCase() !== fallbackFrom.toLowerCase()) {
-    res = await send(fallbackFrom);
+    res = await sendBrevoEmail(apiKey, fallbackFrom, displayName, peerEmail, replyTo, text);
   }
 
   if (!res.ok) {
@@ -337,9 +344,9 @@ export async function handleInboundEmail(
     return;
   }
 
-  const roomId = contact.room_id;
-  const virtualUserId = contact.virtual_user_id;
-  const peerEmail = contact.peer_email;
+  const roomId: string = contact.room_id;
+  const virtualUserId: string = contact.virtual_user_id;
+  const peerEmail: string = contact.peer_email;
 
   const from = extractEmail(message.from);
   if (from !== peerEmail.toLowerCase()) {
