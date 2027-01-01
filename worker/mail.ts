@@ -157,7 +157,8 @@ export async function startMailChat(
 
 export async function sendMailForRoom(env: Env, roomId: string, text: string): Promise<boolean> {
   const e = env as MailEnv;
-  if (!e.BREVO_API_KEY) return false;
+  const apiKey = e.BREVO_API_KEY;
+  if (!apiKey) return false;
 
   const contact = await env.DB.prepare(
     `SELECT mc.peer_email,
@@ -179,24 +180,26 @@ export async function sendMailForRoom(env: Env, roomId: string, text: string): P
 
   if (!contact) return false;
 
+  const peerEmail = contact.peer_email;
+  const token = contact.token;
+  const username = contact.username || "relay";
+  const displayName = (contact.display_name || username || "Relay").trim() || "Relay";
   const domain = (e.MAIL_DOMAIN || "hchat.cc.cd").trim();
   const fallbackFrom = (e.MAIL_FROM || `relay@${domain}`).trim();
-
-  const local = sanitizeMailLocalPart(contact.username || "relay");
+  const local = sanitizeMailLocalPart(username);
   const fromEmail = `${local}@${domain}`;
-  const displayName = (contact.display_name || contact.username || "Relay").trim() || "Relay";
-  const replyTo = `r-${contact.token}@${domain}`;
+  const replyTo = `r-${token}@${domain}`;
 
   async function send(from: string): Promise<Response> {
     return fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST",
       headers: {
-        "api-key": e.BREVO_API_KEY!,
+        "api-key": apiKey,
         "content-type": "application/json",
       },
       body: JSON.stringify({
         sender: { email: from, name: displayName },
-        to: [{ email: contact.peer_email }],
+        to: [{ email: peerEmail }],
         replyTo: { email: replyTo },
         subject: "Relay chat",
         textContent: text,
@@ -206,7 +209,7 @@ export async function sendMailForRoom(env: Env, roomId: string, text: string): P
 
   let res = await send(fromEmail);
 
-  // 如果 Brevo 拒绝了用户名发件人，自动回退到 MAIL_FROM，避免消息完全发不出去
+  // 如果 Brevo 拒绝用户名发件人，自动回退到 MAIL_FROM
   if (!res.ok && fromEmail.toLowerCase() !== fallbackFrom.toLowerCase()) {
     res = await send(fallbackFrom);
   }
@@ -215,6 +218,7 @@ export async function sendMailForRoom(env: Env, roomId: string, text: string): P
     console.error("Brevo send failed", res.status);
     return false;
   }
+
   return true;
 }
 
@@ -333,8 +337,12 @@ export async function handleInboundEmail(
     return;
   }
 
+  const roomId = contact.room_id;
+  const virtualUserId = contact.virtual_user_id;
+  const peerEmail = contact.peer_email;
+
   const from = extractEmail(message.from);
-  if (from !== contact.peer_email.toLowerCase()) {
+  if (from !== peerEmail.toLowerCase()) {
     message.setReject("Sender does not match this conversation.");
     return;
   }
@@ -347,6 +355,6 @@ export async function handleInboundEmail(
     `INSERT INTO messages (id, room_id, user_id, body, created_at)
      VALUES (?1, ?2, ?3, ?4, ?5)`,
   )
-    .bind(newId(), contact.room_id, contact.virtual_user_id, text, Date.now())
+    .bind(newId(), roomId, virtualUserId, text, Date.now())
     .run();
 }
