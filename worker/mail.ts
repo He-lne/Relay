@@ -1,4 +1,5 @@
 import type { Env } from "./env";
+import type { Message } from "../shared/types";
 
 type MailEnv = Env & {
   BREVO_API_KEY?: string;
@@ -142,8 +143,8 @@ export async function startMailChat(
     roomId = newId();
     await db
       .prepare(
-        `INSERT INTO rooms (id, type, name, dm_key, created_at, created_by)
-         VALUES (?1, 'dm', NULL, ?2, ?3, ?4)`,
+        `INSERT INTO rooms (id, type, name, dm_key, created_at, created_by, status)
+         VALUES (?1, 'dm', NULL, ?2, ?3, ?4, 'accepted')`,
       )
       .bind(roomId, dmKey, now, ownerUserId)
       .run();
@@ -179,7 +180,12 @@ export async function startMailChat(
   return { roomId, email, token, virtualUserId };
 }
 
-export async function sendMailForRoom(env: Env, roomId: string, text: string): Promise<boolean> {
+export async function sendMailForRoom(
+  env: Env,
+  roomId: string,
+  text: string,
+  senderUserId?: string,
+): Promise<boolean> {
   const e = env as MailEnv;
   const rawKey = e.BREVO_API_KEY;
   if (!rawKey) return false;
@@ -188,6 +194,7 @@ export async function sendMailForRoom(env: Env, roomId: string, text: string): P
   const contact = await env.DB.prepare(
     `SELECT mc.peer_email,
             mc.token,
+            mc.owner_user_id,
             u.username,
             u.display_name
        FROM mail_contacts mc
@@ -199,11 +206,13 @@ export async function sendMailForRoom(env: Env, roomId: string, text: string): P
     .first<{
       peer_email: string;
       token: string;
+      owner_user_id: string;
       username: string;
       display_name: string | null;
     }>();
 
   if (!contact) return false;
+  if (senderUserId && contact.owner_user_id !== senderUserId) return false;
 
   const peerEmail: string = contact.peer_email;
   const token: string = contact.token;
@@ -327,9 +336,14 @@ export async function handleInboundEmail(
   const token = local.slice(2);
 
   const contact = await env.DB.prepare(
-    `SELECT room_id, virtual_user_id, peer_email
-       FROM mail_contacts
-      WHERE token = ?1
+    `SELECT mc.room_id,
+            mc.virtual_user_id,
+            mc.peer_email,
+            u.username,
+            u.display_name
+       FROM mail_contacts mc
+       JOIN users u ON u.id = mc.virtual_user_id
+      WHERE mc.token = ?1
       LIMIT 1`,
   )
     .bind(token)
@@ -337,6 +351,8 @@ export async function handleInboundEmail(
       room_id: string;
       virtual_user_id: string;
       peer_email: string;
+      username: string;
+      display_name: string | null;
     }>();
 
   if (!contact) {
@@ -358,10 +374,43 @@ export async function handleInboundEmail(
   const text = extractReadableText(raw);
   if (!text) return;
 
+  const messageId = newId();
+  const now = Date.now();
+
   await env.DB.prepare(
-    `INSERT INTO messages (id, room_id, user_id, body, created_at)
-     VALUES (?1, ?2, ?3, ?4, ?5)`,
+    `INSERT INTO messages (id, room_id, user_id, body, created_at, kind)
+     VALUES (?1, ?2, ?3, ?4, ?5, 'text')`,
   )
-    .bind(newId(), roomId, virtualUserId, text, Date.now())
+    .bind(messageId, roomId, virtualUserId, text, now)
     .run();
+
+  const msg: Message = {
+    id: messageId,
+    roomId,
+    userId: virtualUserId,
+    username: contact.username || virtualUsernameFor(peerEmail),
+    displayName: contact.display_name || peerEmail,
+    kind: "text",
+    body: text,
+    mediaId: null,
+    meta: null,
+    replyTo: null,
+    reactions: {},
+    viewedBy: [],
+    editedAt: null,
+    deletedAt: null,
+    createdAt: now,
+    pinnedAt: null,
+    expiresAt: null,
+  };
+
+  const ns = (env as unknown as { CHAT_ROOM?: DurableObjectNamespace }).CHAT_ROOM;
+  if (ns) {
+    try {
+      const stub = ns.get(ns.idFromName(roomId));
+      await (stub as unknown as { notifyIncoming(msg: Message): Promise<void> }).notifyIncoming(msg);
+    } catch (err) {
+      console.error("mail notify failed", err instanceof Error ? err.name : "error");
+    }
+  }
 }
