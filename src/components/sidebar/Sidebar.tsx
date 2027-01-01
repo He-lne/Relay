@@ -111,6 +111,9 @@ export function Sidebar({
   const s = me.settings;
   const drafts = useDrafts();
 
+  const [mailOpening, setMailOpening] = useState(false);
+  const [pendingMailRoom, setPendingMailRoom] = useState<string | null>(null);
+
   const requests = rooms.filter((r) => isIncomingRequest(r, me.id));
   const visible = rooms.filter((r) => !isIncomingRequest(r, me.id));
   const archived = visible.filter((r) => r.archived).sort(byListOrder);
@@ -202,6 +205,56 @@ export function Sidebar({
       setOpening(null);
     }
   }
+
+  async function startMailChat(email: string) {
+    setMailOpening(true);
+    setError(null);
+    setPendingMailRoom(null);
+    try {
+      const res = await fetch("/api/mail/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { roomId?: string; error?: string };
+      if (!res.ok || !data.roomId) {
+        throw new Error(data.error || t("sidebar.openError"));
+      }
+
+      const roomId: string = data.roomId;
+      setQuery("");
+      setResults([]);
+
+      if (rooms.some((r) => r.id === roomId)) {
+        onSelect(roomId);
+        setMailOpening(false);
+      } else {
+        setPendingMailRoom(roomId);
+        window.setTimeout(() => {
+          setPendingMailRoom((cur) => {
+            if (cur === roomId) {
+              onSelect(roomId);
+              return null;
+            }
+            return cur;
+          });
+          setMailOpening(false);
+        }, 2000);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("sidebar.openError"));
+      setMailOpening(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!pendingMailRoom) return;
+    if (rooms.some((r) => r.id === pendingMailRoom)) {
+      onSelect(pendingMailRoom);
+      setPendingMailRoom(null);
+      setMailOpening(false);
+    }
+  }, [pendingMailRoom, rooms, onSelect]);
 
   function clearSearch() {
     setQuery("");
@@ -451,7 +504,15 @@ export function Sidebar({
                 </ul>
               </>
             )}
-            <SearchResults results={results} searching={searching} opening={opening} onPick={startChat} />
+            <SearchResults
+              results={results}
+              searching={searching}
+              opening={opening}
+              onPick={startChat}
+              query={q}
+              emailOpening={mailOpening}
+              onPickEmail={startMailChat}
+            />
             {messageHits.length > 0 && (
               <>
                 <p className="px-3 pt-3 pb-2 text-xs font-medium tracking-wide text-zinc-500 uppercase dark:text-zinc-400">
