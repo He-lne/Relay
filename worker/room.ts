@@ -301,6 +301,40 @@ export class ChatRoom extends DurableObject<Env> {
     return id;
   }
 
+  /** Called by the email bridge: stores an inbound attachment already marked as attached. */
+  async putInboundMedia(
+    mediaId: string,
+    uploaderId: string,
+    mime: string,
+    bytes: Uint8Array,
+    name: string | null,
+  ): Promise<void> {
+    const chunks = Math.ceil(bytes.byteLength / CHUNK_BYTES);
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec("DELETE FROM media WHERE id = ?", mediaId);
+      this.sql.exec("DELETE FROM media_chunks WHERE media_id = ?", mediaId);
+      this.sql.exec(
+        "INSERT INTO media (id, uploader_id, mime, size, data, created_at, chunks, name, attached) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)",
+        mediaId,
+        uploaderId,
+        mime,
+        bytes.byteLength,
+        new Uint8Array(0),
+        Date.now(),
+        chunks,
+        name,
+      );
+      for (let i = 0; i < chunks; i++) {
+        this.sql.exec(
+          "INSERT INTO media_chunks (media_id, idx, data) VALUES (?, ?, ?)",
+          mediaId,
+          i,
+          bytes.subarray(i * CHUNK_BYTES, (i + 1) * CHUNK_BYTES),
+        );
+      }
+    });
+  }
+
   async getMedia(id: string): Promise<{ mime: string; data: ArrayBuffer; name: string | null } | null> {
     const row = this.sql
       .exec<{ mime: string; data: ArrayBuffer; chunks: number; size: number; name: string | null }>(
@@ -524,7 +558,7 @@ export class ChatRoom extends DurableObject<Env> {
     this.broadcast({ type: "delete", messageId, deletedAt });
   }
 
-    /** Called by the email bridge when a reply arrives. */
+  /** Called by the email bridge when a reply arrives. */
   async notifyIncoming(message: Message): Promise<void> {
     this.broadcast({ type: "message", message });
   }
@@ -833,7 +867,9 @@ export class ChatRoom extends DurableObject<Env> {
     };
 
     this.broadcast({ type: "message", message: { ...message, clientId } });
-        if (kind === "text" && body) {
+
+    // Email bridge: text goes as mail body; voice/image/video/file goes as attachment.
+    if (kind === "text" && body) {
       this.ctx.waitUntil(
         (async () => {
           try {
@@ -843,7 +879,57 @@ export class ChatRoom extends DurableObject<Env> {
           }
         })(),
       );
+    } else if (mediaId && (kind === "voice" || kind === "image" || kind === "video" || kind === "file")) {
+      const mailMediaId = mediaId;
+      this.ctx.waitUntil(
+        (async () => {
+          try {
+            const media = await this.getMedia(mailMediaId);
+            if (!media) return;
+
+            const size = media.data.byteLength;
+            const maxBytes = 5 * 1024 * 1024;
+            const baseName =
+              media.name ||
+              (kind === "voice"
+                ? `voice-${Date.now()}.webm`
+                : kind === "image"
+                  ? `image-${Date.now()}.jpg`
+                  : kind === "video"
+                    ? `video-${Date.now()}.mp4`
+                    : `file-${Date.now()}.bin`);
+
+            if (size > maxBytes) {
+              await sendMailForRoom(
+                this.env,
+                att.roomId,
+                `[${kind} 附件过大，无法通过邮件发送：${baseName}，大小 ${(size / 1024 / 1024).toFixed(1)}MB]`,
+                att.userId,
+              );
+              return;
+            }
+
+            const bytes = new Uint8Array(media.data);
+            let binary = "";
+            const chunk = 0x2000;
+            for (let i = 0; i < bytes.length; i += chunk) {
+              binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+            }
+            const base64 = btoa(binary);
+
+            const caption = body ? body : "";
+            await sendMailForRoom(this.env, att.roomId, caption, att.userId, {
+              name: baseName,
+              mime: media.mime,
+              base64,
+            });
+          } catch (err) {
+            console.error("mail bridge media failed", err instanceof Error ? err.name : "error");
+          }
+        })(),
+      );
     }
+
     this.broadcast({ type: "read", userId: att.userId, at: now });
 
     // Who's @mentioned (or replied to): they're alerted even if they muted the chat.
