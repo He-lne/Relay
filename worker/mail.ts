@@ -71,10 +71,6 @@ function virtualUsernameFor(email: string): string {
   return `mail_${cleaned}`;
 }
 
-function escapeRegExp(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 async function sendBrevoEmail(
   apiKey: string,
   fromEmail: string,
@@ -582,15 +578,6 @@ function kindForMime(mime: string): MessageKind {
   return "file";
 }
 
-function bytesToBase64(bytes: Uint8Array): string {
-  let binary = "";
-  const chunk = 0x2000;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
-  }
-  return btoa(binary);
-}
-
 export async function handleInboundEmail(
   message: InboundEmailMessage,
   env: Env,
@@ -711,7 +698,6 @@ export async function handleInboundEmail(
     }
   }
 
-  // 文本部分
   if (text) {
     const messageId = newId();
     await env.DB.prepare(
@@ -742,7 +728,6 @@ export async function handleInboundEmail(
     });
   }
 
-  // 邮件附件
   for (let i = 0; i < Math.min(attachments.length, 4); i++) {
     const att = attachments[i];
     if (att.bytes.byteLength > 10 * 1024 * 1024) {
